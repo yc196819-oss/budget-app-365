@@ -297,3 +297,21 @@ test('faster loading: the app\'s files go out compressed, and the fonts come fro
   assert.doesNotMatch(csp, /googleapis|gstatic/);
   for (const p of ['/privacy', '/terms', '/accessibility', '/security', '/download', '/delete-account']) assert.doesNotMatch(await (await fetch(BASE + p)).text(), /fonts\.g/, p);
 });
+
+test('search engines: robots.txt points to the sitemap, the sitemap lists the public pages, the app has a description', async () => {
+  const r = await fetch(BASE + '/robots.txt');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /text\/plain/);
+  const robots = await r.text();
+  assert.match(robots, /^User-agent: \*$/m);
+  assert.match(robots, /^Disallow: \/api\/$/m);
+  assert.match(robots, new RegExp('^Sitemap: ' + BASE.replace(/[.]/g, '\\.') + '/sitemap\\.xml$', 'm'));
+  const s = await fetch(BASE + '/sitemap.xml');
+  assert.equal(s.status, 200);
+  assert.match(s.headers.get('content-type'), /xml/);
+  const xml = await s.text();
+  for (const p of ['/app/', '/download', '/privacy', '/terms', '/accessibility']) assert.ok(xml.includes('<loc>' + BASE + p + '</loc>'), p);
+  const shell = await (await fetch(BASE + '/app/')).text();
+  assert.match(shell, /<meta name="description" content="[^"]{80,}">/);
+  assert.match(shell, /<meta property="og:title"/);
+});
