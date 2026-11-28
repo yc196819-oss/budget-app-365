@@ -8,20 +8,29 @@ export function shareLink(origin, code) {
 }
 
 export function shareText(link) {
+  // Plain text (an email from Gmail or Outlook and a chat message can carry
+  // nothing else), laid out to read well in both: a greeting, one line on
+  // what it is, short lines that each start with a picture, and the link
+  // on a line of its own so it stays whole and clickable.
   return [
-    'היי, רציתי להמליץ לך על "התקציב שלנו": אפליקציה בעברית, בחינם, שעוזרת לנהל את הכסף של הבית.',
+    'היי! 👋',
     '',
-    '✓ מעלים פירוט אשראי ורואים בדיוק לאן הכסף הולך',
-    '✓ רואים כמה נשאר להוציא החודש, ומה צפוי בחודשים הקרובים',
-    '✓ יועץ חכם שעונה על כל שאלה על הכסף שלכם',
-    '✓ אפשר לנהל ביחד עם בן או בת הזוג',
-    '✓ האתר פתוח למשתמשי נטפרי',
+    'רציתי להמליץ לך על "התקציב שלנו": אפליקציה בעברית ובחינם, שעוזרת לנהל את הכסף של הבית.',
     '',
-    'ההרשמה לוקחת דקה: ' + link
+    'מה יש בה:',
+    '',
+    '📊  מעלים פירוט אשראי ורואים בדיוק לאן הכסף הולך',
+    '💰  רואים כמה נשאר להוציא החודש, ומה צפוי בחודשים הקרובים',
+    '💬  יועץ חכם שעונה על כל שאלה על הכסף שלכם',
+    '👫  אפשר לנהל ביחד עם בן או בת הזוג',
+    '✅  פתוח גם למשתמשי נטפרי',
+    '',
+    'ההרשמה לוקחת דקה, דרך הקישור הזה:',
+    '👈 ' + link
   ].join('\n');
 }
 
-export const SHARE_TITLE = 'התקציב שלנו: ניהול התקציב של הבית';
+export const SHARE_TITLE = 'המלצה: "התקציב שלנו", ניהול התקציב של הבית בחינם';
 
 // For a computer (no share sheet, or the computer's own one, which often has
 // no email and no WhatsApp): Gmail in the browser (many have no mail
