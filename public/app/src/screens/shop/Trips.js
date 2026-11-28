@@ -2,7 +2,7 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Sheet } from '../../components/Sheet.js';
-import { finishSplit, tripsWithItems, staleItems, compareReceipt, compareSummary, shopCategory } from '../../domain/shopTrips.js';
+import { finishSplit, typedAmount, tripsWithItems, staleItems, compareReceipt, compareSummary, shopCategory } from '../../domain/shopTrips.js';
 import { shortName } from '../../domain/receipts.js';
 import { chainHe } from '../../domain/prices.js';
 import { finishTrip, setTripExpense, attachReceipt, loadReceipt, loadTripItems, removeItems } from '../../data/shopTrips.js';
@@ -53,13 +53,15 @@ export function FinishSheet({ data, items, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { getArea(data.hid).then((a) => setStores(((a && a.stores) || []).filter((s, i, all) => all.findIndex((x) => x.chain === s.chain) === i))).catch(() => setStores([])); }, [data.hid]);
   const picked = stores.find((s) => s.chain === chain) || null;
+  // Something typed that is not a sum is not saved silently as no sum.
+  const bad = String(typed).trim() !== '' && !typedAmount(typed);
   const chainName = picked ? label(picked) : null;
   const save = async (withReceipt) => {
     if (busy) return null;
     setBusy(true);
     try {
       let trip = await finishTrip(data.hid, { bought, left, chain: chain || null, chainName });
-      const amount = Number(String(typed).replace(/[^\d.]/g, ''));
+      const amount = typedAmount(typed);
       if (amount > 0) trip = await setTripExpense(data.hid, trip, { amount, store: chainName, cat: shopCategory(data.txs, data.categories, chainName || '') });
       track('shop_trip_done', { left: left.length, total: amount > 0, receipt: withReceipt });
       showToast('הקנייה נשמרה. ' + (left.length ? left.length + ' מוצרים נשארו ברשימה.' : 'הרשימה ריקה.'));
@@ -79,10 +81,11 @@ export function FinishSheet({ data, items, onClose, onDone }) {
           ${stores.map((s) => html`<option key=${s.chain} value=${s.chain}>${label(s)}${s.name ? ' · ' + s.name : ''}</option>`)}
         </select></label>`}
       <label class="trip-field">כמה שילמתם? <small class="muted">לא חובה. בלי קבלה זו הערכה</small>
-        <input class="input num" type="text" inputmode="decimal" placeholder="₪" value=${typed} onInput=${(e) => setTyped(e.currentTarget.value)} aria-label="כמה שילמתם" /></label>
+        <input class="input num" type="text" inputmode="decimal" placeholder="₪" value=${typed} onInput=${(e) => setTyped(e.currentTarget.value)} aria-label="כמה שילמתם" aria-invalid=${String(bad)} aria-describedby=${bad ? 'trip-sum-bad' : undefined} /></label>
+      ${bad && html`<small id="trip-sum-bad" class="trip-bad" role="alert">זה לא נראה כמו סכום. כתבו למשל 352.90</small>`}
       <p class="trip-why"><${Icon} name="receipt" size=${16} /> ${WHY}</p>
-      <button type="button" class="btn" disabled=${busy} onClick=${() => save(true)}><${Icon} name="camera" size=${17} /> לשמור ולצרף קבלה</button>
-      <button type="button" class="btn btn-ghost" disabled=${busy} onClick=${() => save(false)}>לשמור בלי קבלה</button>
+      <button type="button" class="btn" disabled=${busy || bad} onClick=${() => save(true)}><${Icon} name="camera" size=${17} /> לשמור ולצרף קבלה</button>
+      <button type="button" class="btn btn-ghost" disabled=${busy || bad} onClick=${() => save(false)}>לשמור בלי קבלה</button>
       <small class="muted trip-later">אפשר לצרף קבלה גם אחר כך, מ"הקניות שלי".</small>
     </div>
   <//>`;
@@ -178,10 +181,10 @@ function TripView({ data, trip, onBack, onChanged }) {
 }
 
 // "הקניות שלי": what is left to buy, the trips, and one trip with its receipt.
-export function TripsSheet({ data, trips, items, start = null, onClose, onChanged, onRemoved }) {
+export function TripsSheet({ data, trips, items, lists = null, start = null, onClose, onChanged, onRemoved }) {
   const [open, setOpen] = useState(start);
   const left = items.filter((i) => !i.cleared_at && !i.done);
-  const stale = staleItems(items, trips);
+  const stale = staleItems(items, trips, 3, Array.isArray(lists) && lists.length ? lists : null);
   const list = tripsWithItems(trips, items);
   const drop = async () => {
     try { await removeItems(data.hid, stale.map((i) => i.id)); onRemoved(stale.map((i) => i.id)); showToast('הורדו מהרשימה: ' + stale.map((i) => i.name).join(', ')); } catch (_e) { showToast('לא נמחק. נסו שוב.'); }
@@ -199,7 +202,7 @@ export function TripsSheet({ data, trips, items, start = null, onClose, onChange
       ${list.length === 0 ? html`<div class="card empty"><span>עוד אין קניות שמורות. כשתלחצו "סיימתי לקנות", הקנייה תישמר כאן.</span></div>`
         : html`<div class="card trip-list">${list.map((t) => { const { d, m } = day(t.finished_at); return html`<button type="button" class="trip-row" key=${t.id} onClick=${() => setOpen(t.id)}>
           <span class="trip-date"><b class="num">${d}</b><small>${m}</small></span>
-          <span class="trip-what"><b>${t.chain_name || 'קנייה'}</b><small class="muted">${t.bought} מוצרים${t.left_over ? ' · ' + t.left_over + ' נשארו' : ''}${t.total ? ' · ' + money(t.total) : ''}</small></span>
+          <span class="trip-what"><b>${t.chain_name || 'קנייה'}</b><small class="muted">${t.bought === 1 ? 'מוצר אחד' : t.bought + ' מוצרים'}${t.left_over ? ' · ' + (t.left_over === 1 ? 'אחד נשאר' : t.left_over + ' נשארו') : ''}${t.total ? ' · ' + money(t.total) : ''}</small></span>
           <span class=${'tag ' + (t.receipt_id ? 'tg' : 'tn')}>${t.receipt_id ? 'עם קבלה' : 'בלי קבלה'}</span>
         </button>`; })}</div>`}
     </div>`}

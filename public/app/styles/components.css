@@ -2154,6 +2154,7 @@ body.chat-open { overflow: hidden; }
 /* in the store: the list on the whole screen, big tiles to tap */
 body.store-on { overflow: hidden; }
 .store { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.store:focus { outline: none; }
 .store-top { position: relative; display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 14px; background: var(--surface); }
 .store-title { flex: 1; display: flex; flex-direction: column; }
 .store-title b { font-size: 22px; font-weight: 900; }
@@ -2174,7 +2175,7 @@ body.store-on { overflow: hidden; }
   border: 1.5px solid color-mix(in srgb, var(--text) 10%, transparent); border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s, transform .1s; }
 .store-tile:active { transform: scale(.97); }
-.store-n { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.store-n { font-size: 18px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; max-width: 100%; }
 .store-q { font-size: 14px; color: var(--accent); font-weight: 700; }
 .store-tick { position: absolute; top: 12px; inset-inline-end: 12px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); display: grid; place-items: center; }
 .store-tile.done { background: transparent; border-style: dashed; }
@@ -2190,13 +2191,14 @@ body.store-on { overflow: hidden; }
 .trip-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .trip-box { border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .trip-box b { font-size: 26px; font-weight: 800; }
-.trip-box.ok { background: color-mix(in srgb, #2F7A5B 12%, transparent); color: #2F7A5B; }
+.trip-box.ok { background: var(--income-tint); color: var(--income); }
 .trip-box.left { background: var(--accent-tint); color: var(--accent); }
 .trip-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; }
 .trip-field small { font-weight: 400; }
 .trip-why { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-tint); font-size: 14px; line-height: 1.5; }
 .trip-why svg { flex: none; margin-top: 3px; color: var(--accent); }
 .trip-later { text-align: center; font-size: 13px; }
+.trip-bad { color: var(--danger); font-size: 13px; margin-top: -6px; }
 .trips-card { display: flex; align-items: center; gap: 12px; text-align: start; font: inherit; color: var(--text); cursor: pointer; }
 .trips-card > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .trips-card small { font-size: 13px; }
@@ -2213,7 +2215,7 @@ body.store-on { overflow: hidden; }
 .trip-what { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .trip-what small { font-size: 13px; }
 .tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
-.tag.tg { background: color-mix(in srgb, #2F7A5B 12%, transparent); color: #2F7A5B; }
+.tag.tg { background: var(--income-tint); color: var(--income); }
 .tag.tn { background: var(--surface-2); color: var(--muted); }
 .trip-view { gap: 14px; }
 .trip-back { align-self: flex-start; }
@@ -2225,13 +2227,13 @@ body.store-on { overflow: hidden; }
 .trip-sum b { font-size: 18px; color: var(--text); }
 .trip-sum .warn { background: color-mix(in srgb, #B4541A 14%, transparent); }
 .trip-sum .warn b, .trip-sum .warn span { color: #B4541A; }
-.trip-sum .good b, .trip-sum .good span { color: #2F7A5B; }
+.trip-sum .good b, .trip-sum .good span { color: var(--income); }
 .trip-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .trip-table th { font-size: 12.5px; color: var(--muted); text-align: start; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .trip-table td { padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .trip-table td.num, .trip-table th:not(:first-child) { text-align: center; white-space: nowrap; }
 .trip-table .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; background: var(--muted); }
-.trip-table tr.st-ok .dot { background: #2F7A5B; }
+.trip-table tr.st-ok .dot { background: var(--income); }
 .trip-table tr.st-check .dot { background: #B4541A; }
 .trip-table tr.st-check td { background: color-mix(in srgb, #B4541A 10%, transparent); }
 .trip-table tr.st-promo .dot, .trip-table tr.st-cheaper .dot { background: #2F6FB4; }
@@ -2240,7 +2242,7 @@ body.store-on { overflow: hidden; }
 .trip-table tr.st-promo .trip-st, .trip-table tr.st-cheaper .trip-st { color: #2F6FB4; }
 .trip-table .trip-kg { display: block; font-size: 11.5px; }
 .trip-fair { margin: 0; font-size: 14.5px; line-height: 1.6; }
-.trip-fair .good-t { color: #2F7A5B; }
+.trip-fair .good-t { color: var(--income); }
 .twin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .twin-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
 .twin-where { font-size: 12px; font-weight: 700; color: var(--accent); }
@@ -2320,7 +2322,7 @@ body.store-on { overflow: hidden; }
 .sl-av { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; flex: none; background: var(--accent-tint); color: var(--accent); }
 .sl-av.sl-done { background: var(--surface-2); color: var(--muted); }
 .sl-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sl-mid b { font-size: 16px; }
+.sl-mid b { font-size: 16px; overflow-wrap: anywhere; }
 .sl-mid small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-end { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 12px; color: var(--muted); flex: none; }
 .sl-pg { width: 54px; height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }

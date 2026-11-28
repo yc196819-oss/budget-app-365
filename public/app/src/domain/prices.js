@@ -587,7 +587,8 @@ export function storeWhy(s) {
   // From the family's location, a branch in their settlement has a distance too.
   if (s.kind === 'hood') return 'בשכונה שלכם' + (Number(s.km) > 0 ? ', ' + dist : '');
   if (s.kind === 'city') return 'ביישוב שלכם' + (Number(s.km) > 0 ? ', ' + dist : '');
-  return s.city + ', ' + dist;
+  // A branch in no settlement (at a junction, say) shows its distance only.
+  return s.city ? s.city + ', ' + dist : dist;
 }
 // With the family's area set: only the chains with a branch near it, at
 // that branch's price (the server already put it in). A product no branch
@@ -772,14 +773,18 @@ export function chainListText(row, items) {
   const money = (n) => '₪' + (Math.round(n * 100) / 100).toFixed(2);
   const lines = [];
   const missing = [];
+  // What has no price (fresh food by weight, what was not found) is still
+  // to buy: the one who goes shopping gets the whole list.
+  const unpriced = [];
   for (const it of items) {
     const l = row.lines.find((x) => x.id === it.id);
-    if (!l) continue;
+    if (!l) { unpriced.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '')); continue; }
     if (!l.product) { missing.push(it.name); continue; }
     const z = sizeText(sizeOfProduct(l.product));
     lines.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '') + ': ' + l.product.name + (z && !l.product.name.includes(z) ? ' ' + z : '') + ' · ' + money(l.cost != null ? l.cost : l.price) + (l.promo ? ' (במבצע)' : ''));
   }
   return ['רשימה לקנייה ב' + row.name + (row.store ? ' (' + row.store + ')' : '') + ': בערך ' + money(row.total) + (row.delivery ? ' (כולל משלוח ' + money(row.delivery.fee) + ')' : ''), '', ...lines,
+    ...(unpriced.length ? ['', 'ועוד, בלי מחיר בהשוואה (טרי במשקל או לא נמצא):', ...unpriced] : []),
     ...(missing.length ? ['', 'אין ב' + row.name + ': ' + missing.join(', ')] : []), '', 'מ"התקציב שלנו"'].join('\n');
 }
 
