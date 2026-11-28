@@ -820,6 +820,13 @@ function ownerAction(body, now = new Date()) {
   row.updated_at = at;
   return { row, message: msg || null, note: note || null };
 }
+// The owner's unsent answer, kept in the reply box until sent: a string
+// (empty removes it), or undefined when the request is not about a draft.
+function ownerDraft(body) {
+  const b = body || {};
+  if (typeof b.draft !== 'string') return undefined;
+  return b.draft.replace(/\r/g, '').slice(0, 2000);
+}
 // The person's side: a reply (allowed while open, or once to reopen a
 // closed request: "still not working"), or "it helped".
 function userAction(body, thread, now = new Date()) {
@@ -854,7 +861,7 @@ function feedbackImage(dataUrl) {
 // A stored picture's path: <request id>/<random>.<ext>, nothing else.
 const IMAGE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 
-function threadView(f, messages = [], { name = '', label = '' } = {}) {
+function threadView(f, messages = [], { name = '', label = '', draft = '' } = {}) {
   const list = [{ author: 'user', text: f.text, created_at: f.created_at }, ...messages.map((m) => ({ author: m.author, text: m.text, created_at: m.created_at, image: m.image || null }))];
   const lastOwner = [...list].reverse().find((m) => m.author === 'owner');
   const unread = list.filter((m) => m.author === 'user' && (!f.owner_seen_at || m.created_at > f.owner_seen_at)).length;
@@ -863,6 +870,7 @@ function threadView(f, messages = [], { name = '', label = '' } = {}) {
     who: name || label, label, pinned: !!f.pinned, archived: !!f.archived, closed: !!f.closed, helped: f.helped ?? null,
     last_at: f.last_at || f.created_at, last_by: f.last_by || 'user', unread,
     readByUser: !!(lastOwner && f.user_seen_at && f.user_seen_at >= lastOwner.created_at),
+    draft: draft || '',
     messages: list
   };
 }
@@ -963,4 +971,4 @@ function isOwnerEmail(email, emails = [], hashes = []) {
   if (emails.includes(e)) return true;
   return hashes.includes(require('crypto').createHash('sha256').update(e).digest('hex'));
 }
-module.exports = { isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };
+module.exports = { isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };

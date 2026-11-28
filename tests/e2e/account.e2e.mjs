@@ -326,7 +326,7 @@ test('owner inbox: like a messaging app; unread first, the name, answer and clos
   await t.locator('.inbox-ai button:has-text("תוקן")').click();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="תשובה לרון"]').value.startsWith('היי רון'));
   assert.deepEqual(drafts, [{ status: 'fixed', hint: 'תיקנתי את הייבוא' }]);
-  assert.equal(acts.length, 1, 'only "seen"; the draft was not sent');
+  assert.equal(acts.filter((a) => !('draft' in a)).length, 1, 'only "seen"; the draft was not sent');
   // It checked: no fix found, so the owner is warned before sending.
   assert.match(await t.locator('.inbox-check').textContent(), /לא מצאתי שזה תוקן.*הייבוא נכשל פעמיים/s);
   await t.locator('.inbox-quick button:has-text("אפשר צילום מסך?")').click();
@@ -345,7 +345,44 @@ test('owner inbox: like a messaging app; unread first, the name, answer and clos
   await t.locator('button[aria-label="אפשרויות"]').click();
   await t.locator('button:has-text("להצמיד למעלה")').click();
   await page.waitForSelector('text=הוצמד למעלה');
-  assert.deepEqual(acts, [{ seen: true }, { message: 'אפשר צילום מסך?', close: false, mail: true }, { note: 'לבדוק את הקובץ של מקס' }, { message: 'תוקן, נסו שוב', close: true, mail: true }, { pinned: true }]);
+  assert.deepEqual(acts.filter((a) => !('draft' in a)), [{ seen: true }, { message: 'אפשר צילום מסך?', close: false, mail: true }, { note: 'לבדוק את הקובץ של מקס' }, { message: 'תוקן, נסו שוב', close: true, mail: true }, { pinned: true }]);
+  assert.ok(acts.every((a) => !('draft' in a) || !a.note), 'a note is never kept as the reply draft');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('owner inbox: an unsent answer waits in the reply box, is kept as typed, and is gone once sent', async () => {
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  const acts = [];
+  const items = [
+    { id: 'f1', who: 'רון', label: '#abc123', kind: 'idea', status: 'new', created_at: '2026-11-02T10:00:00Z', last_at: '2026-11-02T10:00:00Z', last_by: 'user', unread: 0, pinned: false, archived: false, closed: false, helped: null, readByUser: false,
+      draft: 'היי רון, זה כבר קיים.', messages: [{ author: 'user', text: 'רעיון', created_at: '2026-11-02T10:00:00Z' }] }
+  ];
+  await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 1, week: 1, month: 1 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
+  await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":0,"visitors":0,"screens":{},"devices":{"mobile":0,"desktop":0},"installed":0}' }));
+  await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
+  await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
+  await page.route('**/api/admin/feedback/f1', (r) => { acts.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  await page.click('.admin-hub-btn:has-text("פניות")');
+  await page.locator('.admin-inbox .inbox-row').first().click();
+  const box = page.locator('textarea[aria-label="תשובה לרון"]');
+  assert.equal(await box.inputValue(), 'היי רון, זה כבר קיים.', 'the saved draft is in the box');
+  assert.equal(acts.length, 0, 'opening it sends nothing');
+  await box.fill('היי רון, זה כבר קיים. תודה!');
+  for (let i = 0; i < 30 && !acts.length; i++) await page.waitForTimeout(100);
+  assert.deepEqual(acts, [{ draft: 'היי רון, זה כבר קיים. תודה!' }], 'kept a moment after typing stops, not sent');
+  // Leaving right after typing still keeps it.
+  await box.fill('היי רון, זה כבר קיים. תודה רבה!');
+  await page.click('.inbox-thread button[aria-label="חזרה לפניות"]');
+  for (let i = 0; i < 30 && acts.length < 2; i++) await page.waitForTimeout(100);
+  assert.deepEqual(acts[1], { draft: 'היי רון, זה כבר קיים. תודה רבה!' });
+  await page.locator('.admin-inbox .inbox-row').first().click();
+  assert.equal(await page.locator('textarea[aria-label="תשובה לרון"]').inputValue(), 'היי רון, זה כבר קיים. תודה רבה!', 'still there when opened again');
+  await page.click('button:has-text("לענות ולסגור")');
+  await page.waitForSelector('text=נשלח והפנייה נסגרה');
+  assert.deepEqual(acts[2], { message: 'היי רון, זה כבר קיים. תודה רבה!', close: true, mail: true });
   assert.deepEqual(errors, []);
   await page.close();
 });
