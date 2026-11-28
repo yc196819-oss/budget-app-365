@@ -69,7 +69,8 @@ const NONFOOD = new RegExp([
   'חיתול', 'טיטול', 'מגבונים', 'מוצץ',
   // cleaning and laundry
   'אקונומיקה', 'נוזל כלים', 'אבקת כביסה', 'ג\'?ל כביסה', 'מרכך כביסה', 'קפסולות כביסה', 'מסיר כתמים', 'למדיח', 'מבריק', 'ספוג', 'ספוגית', 'מטליות',
-  'ניקוי', 'מנקה', 'מטהר אוויר', 'מפיג ריח', 'קוטל', 'מלכודת',
+  'ניקוי', 'מנקה', 'מטהר אוויר', 'מפיג ריח', 'קוטל', 'מלכודת', 'תרסיס', 'אנטי קאלק', 'פותח סתימות', 'ריצפז', 'סנובון', 'סנוקליר',
+  'ג\'?ל אוקסיגן', 'אוקסיגן \\d', 'דוחה תיקנים', 'להסרת כתמים', 'מרכך מקסימה', 'מרכך בדין', 'מרכך פינוק', 'תחליב (רחצה|פינוק|גוף)',
   // paper, plastic and disposables
   'נייר טואלט', 'מגבות נייר', 'נייר מגבת', 'טישו', 'ממחטות', 'מפיות', 'נייר אפייה', 'נייר כסף', 'נייר אלומיניום', 'רדיד אלומיניום', 'ניילון נצמד',
   'שקיות אשפה', 'שקיות זבל', 'שקיות הקפאה', 'שקיות סנדוויץ', 'שקיות ניילון', 'שקיות לאחסון',
@@ -772,14 +773,18 @@ export function chainListText(row, items) {
   const money = (n) => '₪' + (Math.round(n * 100) / 100).toFixed(2);
   const lines = [];
   const missing = [];
+  // What has no price (fresh food by weight, what was not found) is still
+  // to buy: the one who goes shopping gets the whole list.
+  const unpriced = [];
   for (const it of items) {
     const l = row.lines.find((x) => x.id === it.id);
-    if (!l) continue;
+    if (!l) { unpriced.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '')); continue; }
     if (!l.product) { missing.push(it.name); continue; }
     const z = sizeText(sizeOfProduct(l.product));
     lines.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '') + ': ' + l.product.name + (z && !l.product.name.includes(z) ? ' ' + z : '') + ' · ' + money(l.cost != null ? l.cost : l.price) + (l.promo ? ' (במבצע)' : ''));
   }
   return ['רשימה לקנייה ב' + row.name + (row.store ? ' (' + row.store + ')' : '') + ': בערך ' + money(row.total) + (row.delivery ? ' (כולל משלוח ' + money(row.delivery.fee) + ')' : ''), '', ...lines,
+    ...(unpriced.length ? ['', 'ועוד, בלי מחיר בהשוואה (טרי במשקל או לא נמצא):', ...unpriced] : []),
     ...(missing.length ? ['', 'אין ב' + row.name + ': ' + missing.join(', ')] : []), '', 'מ"התקציב שלנו"'].join('\n');
 }
 

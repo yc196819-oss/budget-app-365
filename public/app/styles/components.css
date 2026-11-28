@@ -776,9 +776,27 @@ body.chat-open { overflow: hidden; }
 .shop-trial .btn-text { min-height: 0; padding: 0 4px; font-size: 14px; color: var(--accent); text-decoration: underline; }
 .shop-week { font-size: 14px; background: var(--surface-2); border-radius: 12px; padding: 8px 12px; }
 @media (min-width: 1024px) { .shop-benefits { grid-template-columns: repeat(3, 1fr); } }
-@media (min-width: 1024px) {
-  .shop { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 20px; }
+/* The shopping tab lays out by the room it really has (the advisor beside it
+   takes a third of a laptop screen), not by the window. */
+.shop-host { container: shop / inline-size; }
+.shop-groups { display: grid; gap: 14px; }
+.shop-main { container: shopmain / inline-size; }
+@container shopmain (min-width: 560px) {
+  .shop-groups { display: block; columns: 2; column-gap: 16px; }
+  .shop-groups .shop-group { break-inside: avoid; margin-bottom: 14px; }
+}
+@container shop (min-width: 600px) and (max-width: 879px) {
+  .shop-side { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+}
+@container shop (min-width: 880px) {
+  .shop { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 20px; }
+  .shop > .shop-listhead, .shop > .price-panel, .shop > .shop-asuser { grid-column: 1 / -1; }
   .shop-side { position: sticky; top: 16px; }
+  /* Prices: the products on the right, the sum and the chains stay in view beside them. */
+  .price-panel { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto auto auto 1fr; column-gap: 24px; align-items: start; }
+  .price-panel > * { grid-column: 1; }
+  .price-panel > .price-head { grid-column: 1 / -1; }
+  .price-panel > .pp-hero { grid-column: 2; grid-row: 2 / -1; position: sticky; top: 16px; }
 }
 @media print {
   body:has(.shop-print) * { visibility: hidden; }
@@ -2128,6 +2146,7 @@ body.chat-open { overflow: hidden; }
 /* in the store: the list on the whole screen, big tiles to tap */
 body.store-on { overflow: hidden; }
 .store { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.store:focus { outline: none; }
 .store-top { position: relative; display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 14px; background: var(--surface); }
 .store-title { flex: 1; display: flex; flex-direction: column; }
 .store-title b { font-size: 22px; font-weight: 900; }
@@ -2148,7 +2167,7 @@ body.store-on { overflow: hidden; }
   border: 1.5px solid color-mix(in srgb, var(--text) 10%, transparent); border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s, transform .1s; }
 .store-tile:active { transform: scale(.97); }
-.store-n { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.store-n { font-size: 18px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; max-width: 100%; }
 .store-q { font-size: 14px; color: var(--accent); font-weight: 700; }
 .store-tick { position: absolute; top: 12px; inset-inline-end: 12px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); display: grid; place-items: center; }
 .store-tile.done { background: transparent; border-style: dashed; }
@@ -2164,13 +2183,14 @@ body.store-on { overflow: hidden; }
 .trip-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .trip-box { border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .trip-box b { font-size: 26px; font-weight: 800; }
-.trip-box.ok { background: color-mix(in srgb, #2F7A5B 12%, transparent); color: #2F7A5B; }
+.trip-box.ok { background: var(--income-tint); color: var(--income); }
 .trip-box.left { background: var(--accent-tint); color: var(--accent); }
 .trip-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; }
 .trip-field small { font-weight: 400; }
 .trip-why { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-tint); font-size: 14px; line-height: 1.5; }
 .trip-why svg { flex: none; margin-top: 3px; color: var(--accent); }
 .trip-later { text-align: center; font-size: 13px; }
+.trip-bad { color: var(--danger); font-size: 13px; margin-top: -6px; }
 .trips-card { display: flex; align-items: center; gap: 12px; text-align: start; font: inherit; color: var(--text); cursor: pointer; }
 .trips-card > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .trips-card small { font-size: 13px; }
@@ -2187,7 +2207,7 @@ body.store-on { overflow: hidden; }
 .trip-what { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .trip-what small { font-size: 13px; }
 .tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
-.tag.tg { background: color-mix(in srgb, #2F7A5B 12%, transparent); color: #2F7A5B; }
+.tag.tg { background: var(--income-tint); color: var(--income); }
 .tag.tn { background: var(--surface-2); color: var(--muted); }
 .trip-view { gap: 14px; }
 .trip-back { align-self: flex-start; }
@@ -2199,13 +2219,13 @@ body.store-on { overflow: hidden; }
 .trip-sum b { font-size: 18px; color: var(--text); }
 .trip-sum .warn { background: color-mix(in srgb, #B4541A 14%, transparent); }
 .trip-sum .warn b, .trip-sum .warn span { color: #B4541A; }
-.trip-sum .good b, .trip-sum .good span { color: #2F7A5B; }
+.trip-sum .good b, .trip-sum .good span { color: var(--income); }
 .trip-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .trip-table th { font-size: 12.5px; color: var(--muted); text-align: start; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .trip-table td { padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .trip-table td.num, .trip-table th:not(:first-child) { text-align: center; white-space: nowrap; }
 .trip-table .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; background: var(--muted); }
-.trip-table tr.st-ok .dot { background: #2F7A5B; }
+.trip-table tr.st-ok .dot { background: var(--income); }
 .trip-table tr.st-check .dot { background: #B4541A; }
 .trip-table tr.st-check td { background: color-mix(in srgb, #B4541A 10%, transparent); }
 .trip-table tr.st-promo .dot, .trip-table tr.st-cheaper .dot { background: #2F6FB4; }
@@ -2214,7 +2234,7 @@ body.store-on { overflow: hidden; }
 .trip-table tr.st-promo .trip-st, .trip-table tr.st-cheaper .trip-st { color: #2F6FB4; }
 .trip-table .trip-kg { display: block; font-size: 11.5px; }
 .trip-fair { margin: 0; font-size: 14.5px; line-height: 1.6; }
-.trip-fair .good-t { color: #2F7A5B; }
+.trip-fair .good-t { color: var(--income); }
 .twin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .twin-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
 .twin-where { font-size: 12px; font-weight: 700; color: var(--accent); }
@@ -2265,8 +2285,15 @@ body.store-on { overflow: hidden; }
 .adv-msg .fix-card .fix-note, .fix-card small.fix-note { font-weight: 400; font-size: 12px; color: var(--muted); }
 
 /* "הרשימות שלי": the lists like chats */
-.shop-home { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
-.shop-lists { gap: 12px; }
+.shop-home { display: flex; flex-direction: column; gap: 14px; }
+.shop-lists { display: flex; flex-direction: column; gap: 14px; }
+@container shop (min-width: 720px) {
+  .shop-lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto 1fr; grid-template-areas: "main cmp" "main trips"; gap: 14px 24px; align-items: start; }
+  .shop-lists > .sl-compare { grid-area: cmp; }
+  .shop-lists > .sl-main { grid-area: main; }
+  .shop-lists > .sl-trips { grid-area: trips; }
+  .shop-lists:not(:has(> .sl-compare, > .sl-trips)) { grid-template-columns: minmax(0, 1fr); }
+}
 .sl-new-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .sl-new { flex: 1; min-width: 160px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 18px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; color: var(--accent); font: inherit; font-weight: 800; background: none; cursor: pointer; text-align: start; }
 .sl-new i { width: 32px; height: 32px; border-radius: 11px; background: var(--accent-tint); display: grid; place-items: center; font-style: normal; font-size: 20px; flex: none; }
@@ -2287,7 +2314,7 @@ body.store-on { overflow: hidden; }
 .sl-av { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; flex: none; background: var(--accent-tint); color: var(--accent); }
 .sl-av.sl-done { background: var(--surface-2); color: var(--muted); }
 .sl-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sl-mid b { font-size: 16px; }
+.sl-mid b { font-size: 16px; overflow-wrap: anywhere; }
 .sl-mid small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-end { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 12px; color: var(--muted); flex: none; }
 .sl-pg { width: 54px; height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
