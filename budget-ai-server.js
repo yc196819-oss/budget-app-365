@@ -2242,6 +2242,7 @@ async function savePromos(chainKey, storeId, priceRows, sid = '', saveAs = null)
   return out.length;
 }
 const online = require('./server/online');
+const loadResume = require('./server/loadResume');
 // A chain's online shop: its online warehouse's full price file (the first
 // that has a real catalog), kept as "<chain>-online" with its own deals.
 async function loadOnline(key, storeIds) {
@@ -2272,20 +2273,43 @@ async function loadOnline(key, storeIds) {
 // one chain at a time (one file in memory at a time), saved by barcode.
 const RETRY_WAIT_MS = Number(process.env.PRICE_RETRY_WAIT_MS || 180000);
 const LATE_RETRY_MS = Number(process.env.PRICE_LATE_RETRY_MS || 90 * 60000);
-async function runFreeLoad() {
-  Object.assign(seedJob, { running: true, part: 0, parts: pricefiles.CHAINS.length, added: 0, cost: 0, error: null, startedAt: new Date().toISOString(), endedAt: null, free: true, chainsDone: [] });
+// The load keeps its record as it goes (server/loadResume.js): which chains
+// are done, and a note that it is still running. A server that restarts in the
+// middle (a deploy) goes on from the next chain (resumeFreeLoad, at start).
+//   resume: { id, startedAt, chains, resumes } of a record to go on with.
+async function runFreeLoad(resume = null) {
+  const startedAt = resume ? resume.startedAt : new Date().toISOString();
+  const resumes = resume ? resume.resumes : 0;
+  const chainsDone = resume ? (resume.chains || []).filter(Boolean) : [];
+  Object.assign(seedJob, { running: true, part: 0, parts: pricefiles.CHAINS.length, added: loadResume.addedOf(chainsDone), cost: 0, error: null, startedAt, endedAt: null, free: true, chainsDone, resumed: resumes });
+  let runId = resume ? resume.id : null;
+  if (!runId) {
+    // No table: the load runs as before, and its record is added at the end.
+    const made = await Promise.resolve(supabaseAdmin.from('price_load_runs').insert({ started_at: startedAt, ended_at: null, added: 0, error: loadResume.runningMark(0), chains: [] }).select('id').single()).catch(() => ({}));
+    runId = made && made.data && made.data.id ? made.data.id : null;
+  }
+  const save = () => (runId ? Promise.resolve(supabaseAdmin.from('price_load_runs').update({ added: seedJob.added, error: loadResume.runningMark(resumes), chains: seedJob.chainsDone }).eq('id', runId)).then(() => {}, () => {}) : Promise.resolve());
+  // Alive every minute, also through the long waits before a retry.
+  const beat = runId ? setInterval(() => { Promise.resolve(supabaseAdmin.from('price_load_runs').update({ error: loadResume.runningMark(resumes) }).eq('id', runId)).then(() => {}, () => {}); }, loadResume.HEARTBEAT_MS) : null;
+  if (beat && beat.unref) beat.unref();
+  if (resumes) console.log('prices: going on with the load of ' + startedAt + ' (' + chainsDone.length + ' done, restart ' + resumes + ')');
   try {
     const keys = pricefiles.CHAINS.map((c) => c.key);
     // Each chain's online warehouse (from the branch lists): not taken as its
     // shop branch, and read as "<chain> אונליין", a chain of its own.
     const { data: storeNames } = await allRows(() => supabaseAdmin.from('price_stores').select('chain,store_id,name').order('chain').order('store_id'));
     const onlineMap = online.onlineStores(storeNames || []);
+    const steps = loadResume.pendingSteps(keys, seedJob.chainsDone, onlineMap, online.onlineKey);
+    seedJob.part = keys.length - steps.length;
     // Each chain is saved as soon as it is read, and let go: holding every
     // chain's file until the end ran the server out of memory at night,
     // and then nothing was saved.
-    for (const key of keys) {
+    for (const step of steps) {
+      const key = step.key;
       seedJob.part++;
       seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
+      // Done before the restart, all but its online shop.
+      if (!step.chain) { seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); continue; }
       let [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
       // A chain that failed (a site busy for a moment) is asked once more.
       if (r.error) { await new Promise((ok) => setTimeout(ok, 5000)); [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap }); }
@@ -2297,16 +2321,18 @@ async function runFreeLoad() {
       if (!error && r.rows.length) deals = await savePromos(r.key, r.storeId, r.rows).catch((e) => { console.error('deals ' + r.key + ':', e.message); return null; });
       seedJob.chainsDone.push({ key: r.key, name: r.name, count: r.count, error, deals });
       console.log('prices:', r.key, r.count, error || 'ok');
+      await save();
       // Its online shop, when it has one: a price of its own.
-      if (onlineMap[key]) seedJob.chainsDone.push(await loadOnline(key, onlineMap[key]));
+      if (step.online) { seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); }
     }
     // A site that did not answer at all (a few minutes down at night), or had
     // no files yet, gets more tries at the end. A site that refuses us (403)
     // would only fail again.
     // Twice: a few minutes later, and once more an hour and a half later
     // (after Shabbat, Osher Ad had no files yet at 3:30 in the morning).
+    // (A load picked up after a restart skips a round it already did.)
     for (const wait of [RETRY_WAIT_MS, LATE_RETRY_MS]) {
-      const again = prices.retryLater(seedJob.chainsDone.filter((c) => !c.retriedLate));
+      const again = prices.retryLater(seedJob.chainsDone.filter((c) => !c.retriedLate && (wait === LATE_RETRY_MS || !c.retried)));
       if (!again.length) break;
       await new Promise((ok) => setTimeout(ok, wait));
       const late = wait === LATE_RETRY_MS;
@@ -2314,14 +2340,15 @@ async function runFreeLoad() {
         seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
         const [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
         // Failed again: said so, so the morning check knows it was tried.
-        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; continue; }
+        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
         let error = null;
         await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
         const deals = error ? null : await savePromos(r.key, r.storeId, r.rows).catch(() => null);
         const at = seedJob.chainsDone.findIndex((c) => c.key === key);
-        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, deals, retried: true };
+        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, deals, retried: true, retriedLate: late };
         if (!error) seedJob.added += r.count;
         console.log('prices (again):', r.key, r.count, error || 'ok');
+        await save();
       }
     }
     // Every chain's branches, then the branches families live near (their
@@ -2345,16 +2372,42 @@ async function runFreeLoad() {
     seedJob.error = String(err.message || err).slice(0, 200);
     console.error('free price load failed:', seedJob.error);
   }
+  if (beat) clearInterval(beat);
   seedJob.running = false;
   seedJob.current = null;
   seedJob.endedAt = new Date().toISOString();
   // Kept, so how each chain did can be read the next morning (no table: skipped).
-  await supabaseAdmin.from('price_load_runs').insert({ started_at: seedJob.startedAt, ended_at: seedJob.endedAt, added: seedJob.added, error: seedJob.error, chains: seedJob.chainsDone }).then(() => {}, () => {});
+  const record = { started_at: seedJob.startedAt, ended_at: seedJob.endedAt, added: seedJob.added, error: seedJob.error, chains: seedJob.chainsDone };
+  if (runId) await Promise.resolve(supabaseAdmin.from('price_load_runs').update(record).eq('id', runId)).then(() => {}, () => {});
+  else await Promise.resolve(supabaseAdmin.from('price_load_runs').insert(record)).then(() => {}, () => {});
+}
+// When the server starts: a load that a restart stopped in the middle goes on
+// from the next chain. Checked a few minutes after start (in a deploy the old
+// server still runs for a minute or two next to the new one), and again while
+// the old one is still alive.
+const RESUME_DELAY_MS = Number(process.env.PRICE_RESUME_DELAY_MS || 5 * 60000);
+async function resumeFreeLoad(tries = 8) {
+  if (!supabaseAdmin || seedJob.running) return { act: 'none' };
+  const { data: run, error } = await supabaseAdmin.from('price_load_runs').select('id,started_at,ended_at,error,chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  if (error || !run) return { act: 'none' };
+  const plan = loadResume.resumePlan(run);
+  if (plan.act === 'wait' && tries > 1) {
+    const t = setTimeout(() => resumeFreeLoad(tries - 1).catch((e) => console.error('price load resume failed:', e.message)), loadResume.STALE_MS);
+    if (t.unref) t.unref();
+  }
+  if (plan.act === 'close') {
+    console.error('prices: the load of ' + run.started_at + ' is not picked up: ' + plan.error);
+    await Promise.resolve(supabaseAdmin.from('price_load_runs').update({ ended_at: new Date().toISOString(), error: plan.error, added: loadResume.addedOf(run.chains) }).eq('id', run.id)).then(() => {}, () => {});
+  }
+  if (plan.act === 'resume') runFreeLoad({ id: run.id, startedAt: run.started_at, chains: Array.isArray(run.chains) ? run.chains : [], resumes: plan.resumes });
+  return plan;
 }
 async function checkCoverage() {
   const { data: cover, error } = await supabaseAdmin.rpc('price_coverage', { p_top: 500 });
   if (error) throw new Error(error.message);
-  const { data: last } = await supabaseAdmin.from('price_load_runs').select('chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  // The night before: the last load that finished (tonight's own record is
+  // already in the table, not finished yet).
+  const { data: last } = await supabaseAdmin.from('price_load_runs').select('chains').not('ended_at', 'is', null).order('started_at', { ascending: false }).limit(1).maybeSingle();
   seedJob.chainsDone = prices.withCoverage(seedJob.chainsDone, cover, last && Array.isArray(last.chains) ? last.chains : null, 500);
   const dropped = seedJob.chainsDone.filter((c) => c && c.coverDrop);
   if (dropped.length) console.error('prices: fewer common products at ' + dropped.map((c) => c.key + ' ' + c.coverDrop + ' -> ' + c.cover).join(', '));
@@ -4253,4 +4306,9 @@ app.use((err, req, res, _next) => {
 
 app.listen(PORT, () => {
   console.log(`Budget app server listening on http://localhost:${PORT}`);
+  // A price load that a restart stopped goes on (see resumeFreeLoad).
+  if (supabaseAdmin) {
+    const t = setTimeout(() => resumeFreeLoad().catch((e) => console.error('price load resume failed:', e.message)), RESUME_DELAY_MS);
+    if (t.unref) t.unref();
+  }
 });
