@@ -23,14 +23,25 @@ export function shareText(link) {
 
 export const SHARE_TITLE = 'התקציב שלנו: ניהול התקציב של הבית';
 
-// For a computer (no share sheet): WhatsApp, email, and copying the text.
+// For a computer (no share sheet, or the computer's own one, which often has
+// no email and no WhatsApp): Gmail in the browser (many have no mail
+// program, so a mailto link does nothing), the mail program, WhatsApp, and
+// copying the text.
 export function shareTargets(link) {
   const text = shareText(link);
   return {
     whatsapp: 'https://wa.me/?text=' + encodeURIComponent(text),
+    gmail: 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(SHARE_TITLE) + '&body=' + encodeURIComponent(text),
     email: 'mailto:?subject=' + encodeURIComponent(SHARE_TITLE) + '&body=' + encodeURIComponent(text),
     text
   };
+}
+
+// The phone's share sheet only on a phone or tablet. On a computer the
+// browser's share sheet (Windows, Chrome) usually offers neither email nor a
+// chat, so the buttons are shown at once instead.
+export function wantsShareSheet(nav, coarse) {
+  return !!(nav && typeof nav.share === 'function') && !!coarse;
 }
 
 // A "?ref=" in the address when someone arrives from a friend's link.
