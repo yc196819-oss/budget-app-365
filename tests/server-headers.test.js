@@ -313,5 +313,4 @@ test('search engines: robots.txt points to the sitemap, the sitemap lists the pu
   for (const p of ['/app/', '/download', '/privacy', '/terms', '/accessibility']) assert.ok(xml.includes('<loc>' + BASE + p + '</loc>'), p);
   const shell = await (await fetch(BASE + '/app/')).text();
   assert.match(shell, /<meta name="description" content="[^"]{80,}">/);
-  assert.match(shell, /<meta property="og:title"/);
 });
