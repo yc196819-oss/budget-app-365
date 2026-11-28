@@ -31,7 +31,7 @@ test('sharing on a computer: Gmail, the mail program, copy and WhatsApp at once,
   const gmail = await more.locator('a:has-text("Gmail")').getAttribute('href');
   assert.match(gmail, /^https:\/\/mail\.google\.com\/mail\/\?view=cm/);
   assert.match(new URL(gmail).searchParams.get('body'), /\?ref=a1b2c3/);
-  assert.match(await more.locator('a:has-text("בתוכנת מייל")').getAttribute('href'), /^mailto:\?subject=/);
+  assert.match(await more.locator('a:has-text("Outlook או מייל אחר")').getAttribute('href'), /^mailto:\?subject=/);
   assert.match(await more.locator('a:has-text("וואטסאפ")').getAttribute('href'), /^https:\/\/wa\.me\/\?text=/);
   assert.equal(await more.locator('button:has-text("להעתיק את ההודעה")').count(), 1);
   assert.deepEqual(errors, []);

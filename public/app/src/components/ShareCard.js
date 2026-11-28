@@ -36,7 +36,7 @@ export function ShareCard() {
     ${info && !more && html`<button type="button" class="btn" onClick=${share}><${Icon} name="share" />לשתף עם חברים</button>`}
     ${info && more && html`<div class="share-more" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       <a class="btn" style="width:auto;text-decoration:none;white-space:nowrap" href=${t.gmail} target="_blank" rel="noopener" onClick=${() => track('share')}><${Icon} name="mail" />במייל (Gmail)</a>
-      <a class="btn btn-ghost" style="width:auto;text-decoration:none;white-space:nowrap" href=${t.email} onClick=${() => track('share')}>בתוכנת מייל</a>
+      <a class="btn btn-ghost" style="width:auto;text-decoration:none;white-space:nowrap" href=${t.email} onClick=${() => track('share')}>Outlook או מייל אחר</a>
       <button type="button" class="btn btn-ghost" style="width:auto;white-space:nowrap" onClick=${() => { track('share'); copy(); }}>${copied ? 'הועתק ✓ אפשר להדביק' : 'להעתיק את ההודעה'}</button>
       <a class="btn btn-ghost" style="width:auto;text-decoration:none;white-space:nowrap" href=${t.whatsapp} target="_blank" rel="noopener" onClick=${() => track('share')}>וואטסאפ</a>
     </div>`}
