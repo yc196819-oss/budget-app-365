@@ -297,3 +297,14 @@ test('faster loading: the app\'s files go out compressed, and the fonts come fro
   assert.doesNotMatch(csp, /googleapis|gstatic/);
   for (const p of ['/privacy', '/terms', '/accessibility', '/security', '/download', '/delete-account']) assert.doesNotMatch(await (await fetch(BASE + p)).text(), /fonts\.g/, p);
 });
+
+test('a link to the app shared with a friend shows a preview card: title, description and a full-address picture', async () => {
+  const shell = await (await fetch(BASE + '/app/?ref=a1b2c3')).text();
+  assert.match(shell, /<meta property="og:title" content="[^"]+">/);
+  assert.match(shell, /<meta property="og:description" content="[^"]{40,}">/);
+  assert.ok(shell.includes('<meta property="og:image" content="' + BASE + '/share-card.png">'), 'the picture has the full address');
+  assert.ok(!shell.includes('__ORIGIN__'));
+  const img = await fetch(BASE + '/share-card.png');
+  assert.equal(img.status, 200);
+  assert.match(img.headers.get('content-type'), /image\/png/);
+});
