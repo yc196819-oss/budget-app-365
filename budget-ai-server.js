@@ -4288,7 +4288,9 @@ app.use(express.static(PUBLIC_DIR, { index: false }));
 app.use('/app', (req, res, next) => {
   if (req.method !== 'GET') return next();
   res.setHeader('Cache-Control', 'no-cache');
-  return res.type('html').send(appShell());
+  // A link to the app shared on WhatsApp or by email shows a preview card;
+  // its picture needs the site's full address.
+  return res.type('html').send(appShell().replace(/__ORIGIN__/g, publicOrigin(req)));
 });
 app.get('/app-config.js', (req, res) => {
   res.type('application/javascript');

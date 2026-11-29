@@ -285,6 +285,48 @@ test('a picture with a request: shrunk on the device, sent after the text, and s
   await page.close();
 });
 
+// A screenshot that is only on the clipboard: Ctrl+V in the text box.
+async function pastePng(page, selector, png, text) {
+  await page.locator(selector).evaluate((el, { b64, text }) => {
+    const dt = new DataTransfer();
+    if (b64) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
+    if (text) dt.setData('text/plain', text);
+    el.focus();
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, { b64: png ? png.toString('base64') : '', text });
+}
+
+test('a screenshot pasted into the request (Ctrl+V) is attached, in a new request and in a reply', async () => {
+  const sentImg = [];
+  const { page, errors } = await open({ width: 1280, setup: (d) => {
+    d.tables.feedback = [{ id: '44444444-4444-4444-4444-444444444444', user_id: 'u1', kind: 'bug', text: 'הכפתור לא עובד', status: 'new', closed: false, last_by: 'user', last_at: '2026-11-07T10:00:00Z', created_at: '2026-11-07T10:00:00Z' }];
+    d.tables.feedback_messages = [];
+  } });
+  await page.route('**/api/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"33333333-3333-3333-3333-333333333333"}' }));
+  await page.route('**/api/feedback/*/image', (r) => { sentImg.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.goto(server.base + '/app/?go=profile%2Ffeedback#/home');
+  await page.click('button:has-text("+ פנייה חדשה")');
+  await page.waitForSelector('.img-pick-paste:has-text("להדביק")');
+  await page.fill('textarea[aria-label="הפנייה"]', 'הכפתור למטה מרצד');
+  // Text pastes as usual; a picture becomes the attachment.
+  await pastePng(page, 'textarea[aria-label="הפנייה"]', null, 'טקסט');
+  assert.equal(await page.locator('.img-pick-chosen').count(), 0);
+  await pastePng(page, 'textarea[aria-label="הפנייה"]', PNG);
+  await page.waitForSelector('.img-pick-chosen img');
+  if (process.env.SHOT_DIR) await page.locator('.feedback').screenshot({ path: process.env.SHOT_DIR + '/paste-after.png' });
+  assert.equal(await page.inputValue('textarea[aria-label="הפנייה"]'), 'הכפתור למטה מרצד', 'the picture is not pasted as text');
+  await page.click('.feedback button[type=submit]');
+  await page.waitForSelector('text=נשלח. תודה!');
+  assert.match(sentImg[0], /\/api\/feedback\/33333333-3333-3333-3333-333333333333\/image$/);
+  // In a reply to an open request.
+  await page.locator('.feedback .fb-item').first().click();
+  await pastePng(page, 'textarea[aria-label="הודעה"]', PNG);
+  await page.waitForSelector('.fb-compose .img-pick-chosen img');
+  assert.ok(await page.locator('.fb-compose button[type=submit]').isEnabled(), 'a picture alone can be sent');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('owner inbox: like a messaging app; unread first, the name, answer and close or ask, notes, read ticks', async () => {
   const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
   const acts = [];
