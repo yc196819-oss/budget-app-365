@@ -180,3 +180,28 @@ test('a product that is not in the catalog, or a bad barcode, is refused', async
   assert.equal(await k.detail('7290000009999'), null);
   assert.match((await k.addSource('7290000009999', good)).error, /לא נמצא/);
 });
+
+test('everything still waiting, for a file: food only, most important first, without what was handed out', async () => {
+  const { k } = setup();
+  const all = await k.remaining();
+  assert.deepEqual(all.map((p) => p.barcode), ['7290000000035', '7290000000011'], 'toilet paper left out');
+  assert.equal(all[0].name, 'קפה נמס 200 גרם');
+  assert.deepEqual((await k.remaining({ skip: ['7290000000035'] })).map((p) => p.barcode), ['7290000000011']);
+  // A confirmed product is not sent again.
+  const { db } = setup();
+  db.tables.kashrut_reviews[0].status = 'verified';
+  const k2 = makeKashrut({ db, rules, prices, ownerVote: OWNER, now: () => NOW });
+  assert.deepEqual((await k2.remaining()).map((p) => p.barcode), ['7290000000035']);
+});
+
+test('the file in parts: 5,000 a file, numbered on, with the columns to fill', async () => {
+  const { toCsvParts, csvRows, readFilled } = await import('../public/app/src/domain/kashrutFile.js');
+  const products = Array.from({ length: 12 }, (_, i) => ({ barcode: '72900000001' + String(i).padStart(2, '0'), name: 'מוצר "' + i + '", לדוגמה', maker: 'יצרן', chains: 20 - i }));
+  const parts = toCsvParts(products, 5, () => '500 גרם');
+  assert.deepEqual(parts.map((p) => [p.name, p.rows]), [['kashrut-part-01.csv', 5], ['kashrut-part-02.csv', 5], ['kashrut-part-03.csv', 2]]);
+  const rows = csvRows(parts[1].text);
+  assert.deepEqual(rows[0], ['#', 'barcode', 'name', 'maker', 'size', 'chains', 'kashrut', 'source_url', 'confidence', 'notes']);
+  assert.deepEqual(rows[1].slice(0, 6), ['6', '7290000000105', 'מוצר "5", לדוגמה', 'יצרן', '500 גרם', '15']);
+  // Sent back empty, it reads as all unknown.
+  assert.equal(readFilled(parts[2].text).unknown, 2);
+});

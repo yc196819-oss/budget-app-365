@@ -7,7 +7,9 @@
 import { html } from '../../lib/html.js';
 import { useEffect, useState } from 'preact/hooks';
 import { showToast } from '../../lib/toast.js';
-import { kashrutList, kashrutDetail, kashrutAddSource, kashrutVerify, kashrutMissing } from '../../data/prices.js';
+import { kashrutList, kashrutDetail, kashrutAddSource, kashrutVerify, kashrutMissing, kashrutRemaining } from '../../data/prices.js';
+import { download } from '../../data/account.js';
+import { toCsvParts } from '../../domain/kashrutFile.js';
 import { CERTS, NOT_KOSHER, certFromText, sizeOfProduct, sizeText } from '../../domain/prices.js';
 import { STATUS, KINDS, VIEWS, canVerify, disagree } from '../../domain/kashrutReview.js';
 
@@ -91,6 +93,33 @@ function Product({ barcode, onChanged }) {
   </div>`;
 }
 
+// Everything still waiting, as files to fill in outside the app (for
+// example with an AI that searches the web): parts of 5,000, each its own
+// button, so they can be sent one at a time. The lists already handed out
+// are left out by the server.
+function RemainingFiles() {
+  const [parts, setParts] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [got, setGot] = useState(() => new Set());
+  const load = async () => {
+    setBusy(true);
+    try {
+      const { products } = await kashrutRemaining();
+      setParts({ total: products.length, list: toCsvParts(products, 5000, (p) => sizeText(sizeOfProduct(p))) });
+    } catch (x) { showToast(x.message || 'לא הצלחנו להכין את הקבצים.'); }
+    setBusy(false);
+  };
+  const save = (p) => { download(p.name, p.text, 'text/csv;charset=utf-8'); setGot((g) => new Set(g).add(p.name)); };
+  return html`<details class="kr-files"><summary>קובץ לכל מה שנשאר, למילוי מחוץ לאפליקציה</summary>
+    <div class="stack" style="gap:8px">
+      <span class="muted kr-small">כל מוצרי המזון שעוד מחכים, לפי הסדר בתור, בלי 2,200 המוצרים שכבר נשלחו. כל קובץ הוא עד 5,000 מוצרים. הקובץ שמולא חוזר כהצעות לבדיקה, ושום דבר לא עולה לאתר בלי אישור.</span>
+      ${!parts ? html`<button type="button" class="btn btn-ghost kr-ok" disabled=${busy} onClick=${load}>${busy ? 'מכין… (עד דקה)' : 'להכין את הקבצים'}</button>`
+        : html`<span class="kr-small"><b class="num">${n(parts.total)}</b> מוצרים ב-<b class="num">${parts.list.length}</b> קבצים</span>
+          <div class="kr-actions">${parts.list.map((p, i) => html`<button type="button" key=${p.name} class="btn btn-ghost" onClick=${() => save(p)}>${got.has(p.name) ? '✓ ' : ''}חלק ${i + 1} · <span class="num">${n(p.rows)}</span></button>`)}</div>`}
+    </div>
+  </details>`;
+}
+
 export function KashrutTab() {
   const [view, setView] = useState('todo');
   const [q, setQ] = useState('');
@@ -110,6 +139,7 @@ export function KashrutTab() {
   return html`<div class="card stack kr">
     <span class="muted kr-small">כל מוצר חדש בקטלוג נכנס לתור לבד אחרי טעינת הלילה. קודם מה שמשפחות שמו ברשימה, אחר כך מה שהכי הרבה רשתות מוכרות. מה שתאשרו מופיע מיד בחיפוש המוצרים כ"אושר על ידינו".</span>
     ${d && html`<span class="kr-small">${n(c.verified)} אושרו · ${n((c.pending || 0) + (c.manual || 0) + (c.conflict || 0))} מחכים${c.free ? ' · ' + n(c.free) + ' לא צריכים כשרות' : ''}</span>`}
+    <${RemainingFiles} />
     <div class="chips" role="group" aria-label="איזו רשימה">${Object.entries(VIEWS).map(([k, v]) => html`<button type="button" key=${k} class="chip" aria-pressed=${String(view === k)} onClick=${() => setView(k)}>${v.name}${d ? html` · <span class="num">${n(viewCount(k, c))}</span>` : ''}</button>`)}</div>
     <form class="kr-search" onSubmit=${(e) => { e.preventDefault(); setD(undefined); load(view, q); }}><input class="input" value=${q} placeholder="שם מוצר או ברקוד" aria-label="חיפוש מוצר" onInput=${(e) => setQ(e.currentTarget.value)} /><button class="btn btn-ghost">לחפש</button></form>
     ${d === undefined && html`<span class="muted">טוען…</span>`}

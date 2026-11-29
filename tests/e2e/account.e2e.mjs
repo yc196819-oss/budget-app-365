@@ -841,6 +841,7 @@ test('owner: the kashrut tab: a queue, sources with a link, confirm only from a 
   await page.route('**/api/admin/kashrut**', (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (u.pathname === '/api/admin/kashrut-remaining') return json(200, { products: Array.from({ length: 7 }, (_, i) => ({ barcode: '72900000002' + i + '0', name: 'מוצר לדוגמה ' + i, maker: 'יצרן', qty: 500, unit: 'גרם', chains: 20 - i })) });
     if (u.pathname === '/api/admin/kashrut') {
       views.push(u.searchParams.get('view'));
       return json(200, { counts: { pending: 1, manual: 0, conflict: 0, verified: 0, missing: 0, free: 5, due: 0 }, items: [{ ...review, product }], next: null });
@@ -894,6 +895,16 @@ test('owner: the kashrut tab: a queue, sources with a link, confirm only from a 
   await notFound.click();
   await page.waitForFunction(() => document.querySelectorAll('.kr-detail').length === 1);
   assert.deepEqual(sent[3], ['missing', { note: 'חיפשתי באתר היצרן' }]);
+  // Everything still waiting, as files to fill in outside the app.
+  await k.locator('.kr-files summary').click();
+  await k.locator('.kr-files button:has-text("להכין את הקבצים")').click();
+  await k.locator('.kr-files button:has-text("חלק 1")').waitFor();
+  assert.match(await k.locator('.kr-files').textContent(), /7 מוצרים ב-1 קבצים/);
+  const [file] = await Promise.all([page.waitForEvent('download'), k.locator('.kr-files button:has-text("חלק 1")').click()]);
+  assert.equal(file.suggestedFilename(), 'kashrut-part-01.csv');
+  const text = await readFile(await file.path(), 'utf8');
+  assert.match(text, /#,barcode,name,maker,size,chains,kashrut,source_url,confidence,notes/);
+  assert.match(text, /7290000000200,מוצר לדוגמה 0,יצרן,500 גרם,20/);
   // The lists: each chip asks for its own.
   await Promise.all([page.waitForResponse((q) => q.url().includes('view=conflict')), k.locator('.chip:has-text("סותר")').click()]);
   assert.deepEqual([...new Set(views)], ['todo', 'conflict']);

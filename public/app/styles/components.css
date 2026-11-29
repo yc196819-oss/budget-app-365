@@ -2364,3 +2364,4 @@ body.store-on { overflow: hidden; }
 .kr-history summary, .kr-old summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); min-height: 44px; display: flex; align-items: center; }
 .kr-history ol { margin: 4px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; }
 .kr-old { padding: 0 4px; }
+.kr-files summary { cursor: pointer; font-size: 14px; font-weight: 700; min-height: 44px; display: flex; align-items: center; }

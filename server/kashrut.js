@@ -145,6 +145,26 @@ function makeKashrut({ db, rules, prices, ownerVote, now = () => new Date() }) {
     return { ok: true, status: 'missing' };
   }
 
+  // Every food product still waiting (not confirmed, not "not found"), most
+  // important first, without the barcodes in `skip` (lists already handed
+  // out): for a file to fill in once, outside the app.
+  async function remaining({ skip = [] } = {}) {
+    const left = new Set((skip || []).map(String));
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('kashrut_reviews').select('barcode,chains,families,priority,price_products!inner(' + PRODUCT + ')').in('status', ['pending', 'manual', 'conflict'])
+        .order('priority', { ascending: false }).order('barcode').range(from, from + 999);
+      if (error) throw error;
+      for (const r of data || []) {
+        const p = r.price_products || {};
+        if (left.has(r.barcode) || prices.kashrutFree(p)) continue;
+        out.push({ barcode: r.barcode, name: p.name, maker: p.maker || '', qty: p.qty, unit: p.unit, chains: r.chains, families: r.families });
+      }
+      if (!data || data.length < 1000) break;
+    }
+    return out;
+  }
+
   // After the nightly load: new products join the queue.
   async function fill() {
     const { data, error } = await db.rpc('kashrut_queue_fill');
@@ -152,7 +172,7 @@ function makeKashrut({ db, rules, prices, ownerVote, now = () => new Date() }) {
     return data || 0;
   }
 
-  return { list, detail, addSource, verify, missing, fill, counts };
+  return { list, detail, addSource, verify, missing, fill, counts, remaining };
 }
 
 module.exports = { makeKashrut, PAGE };
