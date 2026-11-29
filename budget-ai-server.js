@@ -3240,6 +3240,9 @@ const kashrutRoute = (fn) => async (req, res) => {
   }
 };
 app.get('/api/admin/kashrut', requireAuth, kashrutRoute((k, req) => k.list({ view: String(req.query.view || 'todo'), q: String(req.query.q || ''), offset: Number(req.query.offset) || 0 })));
+// Every food product still waiting, for a file to fill in outside the app,
+// without the lists already handed out (server/data/kashrut-sent.json).
+app.get('/api/admin/kashrut-remaining', requireAuth, kashrutRoute(async (k) => ({ products: await k.remaining({ skip: require('./server/data/kashrut-sent.json') }) })));
 app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.detail(String(req.params.barcode))));
 app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
 app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
