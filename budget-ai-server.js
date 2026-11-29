@@ -3547,14 +3547,29 @@ app.get('/api/admin/feedback', requireAuth, async (req, res) => {
   const ids = rows.map((f) => f.id);
   const { data: msgs } = ids.length ? await supabaseAdmin.from('feedback_messages').select('feedback_id,author,text,created_at,image').in('feedback_id', ids).order('created_at', { ascending: true }) : { data: [] };
   const names = await feedbackNames([...new Set(rows.map((f) => f.user_id))]);
+  // The owner's unsent answers (a missing table only means none yet).
+  const { data: drafts } = ids.length ? await supabaseAdmin.from('feedback_drafts').select('feedback_id,text').in('feedback_id', ids) : { data: [] };
+  const draftOf = {};
+  for (const d of drafts || []) draftOf[d.feedback_id] = d.text;
   const by = {};
   for (const m of msgs || []) (by[m.feedback_id] = by[m.feedback_id] || []).push(m);
-  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT) })) });
+  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '' })) });
 });
 // Answer (and close, or ask and keep open), a note only the owner sees,
 // status, pin, archive, unread/seen.
 app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
   if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+  // The reply box, kept as it is typed (nothing is sent to the person).
+  const draft = ops.ownerDraft(req.body);
+  if (draft !== undefined) {
+    const fid = String(req.params.id);
+    const q = draft.trim()
+      ? supabaseAdmin.from('feedback_drafts').upsert({ feedback_id: fid, text: draft, updated_at: new Date().toISOString() }, { onConflict: 'feedback_id' })
+      : supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', fid);
+    const { error: dErr } = await q;
+    if (dErr) return res.status(500).json({ error: 'failed' });
+    return res.json({ ok: true });
+  }
   const act = ops.ownerAction(req.body);
   if (!act) return res.status(400).json({ error: 'bad request' });
   const id = String(req.params.id);
@@ -3569,6 +3584,8 @@ app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
     const { error: mErr } = await supabaseAdmin.from('feedback_messages').insert(rows);
     if (mErr) return res.status(500).json({ error: 'failed' });
   }
+  // Sent: the draft it came from is done.
+  if (act.message) supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', id).then(() => {}, () => {});
   // An answer reaches the person as a notification and, if asked, by email.
   let mailed = false;
   if (act.message) {
