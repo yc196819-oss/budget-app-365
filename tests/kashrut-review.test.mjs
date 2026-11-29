@@ -1,0 +1,182 @@
+// The owner's kashrut review: the rules (no confirmation without a real
+// source, disagreeing sources wait, "not found" needs a note and shows
+// nothing) and the server steps, against an in-memory database.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import * as rules from '../public/app/src/domain/kashrutReview.js';
+import * as prices from '../public/app/src/domain/prices.js';
+
+const require = createRequire(import.meta.url);
+const { makeKashrut } = require('../server/kashrut.js');
+const NOW = new Date('2026-11-29T10:00:00Z');
+const OWNER = '00000000-0000-0000-0000-000000000000';
+const good = { cert: 'בד"ץ בית יוסף', url: 'https://example.org/cert/1', issuer: 'בד"ץ בית יוסף', kind: 'authority', source_date: '2026-11-20' };
+
+test('a source needs what was said, a link, who, a kind and a past date', () => {
+  assert.ok(rules.readSource(good, NOW).source);
+  assert.match(rules.readSource({ ...good, url: 'javascript:alert(1)' }, NOW).error, /קישור/);
+  assert.match(rules.readSource({ ...good, url: 'https://u:p@example.org/' }, NOW).error, /קישור/);
+  assert.match(rules.readSource({ ...good, issuer: '' }, NOW).error, /מי אמר/);
+  assert.match(rules.readSource({ ...good, kind: 'blog' }, NOW).error, /סוג/);
+  assert.match(rules.readSource({ ...good, source_date: '2027-01-01' }, NOW).error, /עוד לא הגיע/);
+  assert.match(rules.readSource({ ...good, cert: '', cert_text: '' }, NOW).error, /מה כתוב/);
+  // The words as written are read for one of our certifiers.
+  assert.equal(rules.readSource({ ...good, cert: '', cert_text: 'בהשגחת בד"ץ העדה החרדית' }, NOW).source.cert, 'בד"ץ העדה החרדית');
+  assert.equal(rules.readSource({ ...good, cert: '', cert_text: 'כשרות מקומית כלשהי' }, NOW).source.cert, null);
+});
+
+test('only a primary source with a known certifier can confirm', () => {
+  const s = rules.readSource(good, NOW).source;
+  assert.equal(rules.canVerify(s), true);
+  assert.equal(rules.canVerify({ ...s, kind: 'other' }), false);
+  assert.equal(rules.canVerify({ ...s, cert: null }), false);
+  assert.equal(rules.canVerify({ ...s, url: '' }), false);
+});
+
+test('sources that disagree make a conflict, and confirming one needs a note', () => {
+  const a = { id: 'a', ...rules.readSource(good, NOW).source };
+  const b = { id: 'b', ...rules.readSource({ ...good, cert: 'הרב לנדא' }, NOW).source };
+  assert.equal(rules.statusAfterSource('pending', [a]), 'manual');
+  assert.equal(rules.statusAfterSource('verified', [a, { ...a, id: 'c' }]), 'verified');
+  assert.equal(rules.statusAfterSource('manual', [a, b]), 'conflict');
+  assert.equal(rules.verifyProblem({ status: 'manual', sources: [a], sourceId: 'a' }), null);
+  assert.match(rules.verifyProblem({ status: 'conflict', sources: [a, b], sourceId: 'a', note: '' }), /סותרים/);
+  assert.equal(rules.verifyProblem({ status: 'conflict', sources: [a, b], sourceId: 'a', note: 'התעודה חדשה יותר' }), null);
+  assert.match(rules.verifyProblem({ status: 'manual', sources: [{ ...a, kind: 'other' }], sourceId: 'a' }), /משני/);
+  assert.match(rules.verifyProblem({ status: 'manual', sources: [a], sourceId: 'zzz' }), /בחרו/);
+});
+
+test('"no source found" needs a note; a confirmation older than a year is due', () => {
+  assert.ok(rules.missingProblem(''));
+  assert.equal(rules.missingProblem('חיפשתי באתר היצרן'), null);
+  assert.equal(rules.isDue({ status: 'verified', decided_at: '2025-11-01T00:00:00Z' }, NOW), true);
+  assert.equal(rules.isDue({ status: 'verified', decided_at: '2026-06-01T00:00:00Z' }, NOW), false);
+  assert.equal(rules.isDue({ status: 'missing', decided_at: '2024-01-01T00:00:00Z' }, NOW), false);
+  assert.ok(rules.priorityOf(1, 0) > rules.priorityOf(0, 28), 'one family on a list beats every chain');
+});
+
+// ── the server steps, on a small in-memory PostgREST ──
+function fakeDb(tables) {
+  let ids = 0;
+  const T = (name) => (tables[name] = tables[name] || []);
+  function q(name) {
+    const st = { name, filters: [], op: 'select', order: [], range: null, single: false, maybe: false, row: null, returning: false, conflict: null };
+    const match = (r) => st.filters.every((f) => f(r));
+    const run = () => {
+      const rows = T(name);
+      if (st.op === 'insert') {
+        const list = (Array.isArray(st.row) ? st.row : [st.row]).map((r) => ({ ...(name === 'kashrut_sources' ? { id: 's' + ++ids } : {}), ...r }));
+        rows.push(...list);
+        return { data: st.single ? list[0] : list, error: null };
+      }
+      if (st.op === 'upsert') {
+        const keys = st.conflict.split(',');
+        const at = rows.findIndex((r) => keys.every((k) => r[k] === st.row[k]));
+        if (at >= 0) rows[at] = { ...rows[at], ...st.row }; else rows.push({ ...st.row });
+        return { data: null, error: null };
+      }
+      if (st.op === 'update') { rows.filter(match).forEach((r) => Object.assign(r, st.row)); return { data: null, error: null }; }
+      if (st.op === 'delete') { tables[name] = rows.filter((r) => !match(r)); return { data: null, error: null }; }
+      let out = rows.filter(match).map((r) => (name === 'kashrut_reviews' ? { ...r, price_products: T('price_products').find((p) => p.barcode === r.barcode) } : { ...r }));
+      for (const [k, asc] of [...st.order].reverse()) out.sort((a, b) => ((a[k] ?? '') < (b[k] ?? '') ? -1 : (a[k] ?? '') > (b[k] ?? '') ? 1 : 0) * (asc ? 1 : -1));
+      if (st.range) out = out.slice(st.range[0], st.range[1] + 1);
+      if (st.maybe || st.single) return { data: out[0] || null, error: null };
+      return { data: out, error: null };
+    };
+    const b = {
+      select() { if (st.op !== 'select') st.returning = true; return b; },
+      insert(row) { st.op = 'insert'; st.row = row; return b; },
+      upsert(row, o) { st.op = 'upsert'; st.row = row; st.conflict = o.onConflict; return b; },
+      update(row) { st.op = 'update'; st.row = row; return b; },
+      delete() { st.op = 'delete'; return b; },
+      eq(k, v) { st.filters.push((r) => r[k] === v); return b; },
+      in(k, v) { st.filters.push((r) => v.includes(r[k])); return b; },
+      lt(k, v) { st.filters.push((r) => r[k] != null && r[k] < v); return b; },
+      like(k, v) { st.filters.push((r) => String(r[k]).startsWith(v.replace(/%$/, ''))); return b; },
+      ilike(k, v) { const w = v.replace(/%/g, ''); st.filters.push((r) => String((r.price_products || {}).names || '').includes(w)); return b; },
+      order(k, o = {}) { st.order.push([k, o.ascending !== false]); return b; },
+      range(a, z) { st.range = [a, z]; return b; },
+      limit() { return b; },
+      maybeSingle() { st.maybe = true; return b; },
+      single() { st.single = true; return b; },
+      then(ok, bad) { return Promise.resolve(run()).then(ok, bad); }
+    };
+    return b;
+  }
+  return {
+    tables,
+    from: q,
+    rpc: async (fn) => {
+      if (fn === 'kashrut_counts') {
+        const c = {};
+        for (const r of T('kashrut_reviews')) c[r.status] = (c[r.status] || 0) + 1;
+        return { data: Object.entries(c).map(([status, n]) => ({ status, n })), error: null };
+      }
+      return { data: 0, error: null };
+    }
+  };
+}
+
+function setup() {
+  const db = fakeDb({
+    price_products: [
+      { barcode: '7290000000011', name: 'חומוס מוכן 400 גרם', names: 'חומוס מוכן 400 גרם', maker: 'יצרן לדוגמה', qty: 400, unit: 'גרם' },
+      { barcode: '7290000000028', name: 'נייר טואלט 32 גלילים', names: 'נייר טואלט 32 גלילים', maker: '', qty: null, unit: null },
+      { barcode: '7290000000035', name: 'קפה נמס 200 גרם', names: 'קפה נמס 200 גרם', maker: '', qty: 200, unit: 'גרם' }
+    ],
+    kashrut_reviews: [
+      { barcode: '7290000000011', status: 'pending', chains: 20, families: 0, priority: 20 },
+      { barcode: '7290000000028', status: 'pending', chains: 25, families: 0, priority: 25 },
+      { barcode: '7290000000035', status: 'pending', chains: 3, families: 1, priority: 103 }
+    ],
+    kashrut_sources: [], kashrut_decisions: [], kosher_votes: []
+  });
+  return { db, k: makeKashrut({ db, rules, prices, ownerVote: OWNER, now: () => NOW }) };
+}
+
+test('the queue: families first, and non-food set aside', async () => {
+  const { db, k } = setup();
+  const r = await k.list({ view: 'todo' });
+  assert.deepEqual(r.items.map((x) => x.barcode), ['7290000000035', '7290000000011']);
+  assert.equal(r.items[0].product.name, 'קפה נמס 200 גרם');
+  assert.equal(db.tables.kashrut_reviews.find((x) => x.barcode === '7290000000028').status, 'free');
+  assert.equal(r.counts.free, 1);
+});
+
+test('confirming: no source no confirmation; a good source writes the owner vote; "not found" takes it away', async () => {
+  const { db, k } = setup();
+  const code = '7290000000011';
+  assert.match((await k.verify(code, { source_id: 'nope' })).error, /בחרו/);
+  assert.match((await k.addSource(code, { ...good, url: 'not a link' })).error, /קישור/);
+  assert.equal(db.tables.kashrut_sources.length, 0);
+  assert.deepEqual(await k.addSource(code, { ...good, kind: 'other' }), { ok: true, status: 'manual' });
+  const weak = db.tables.kashrut_sources[0].id;
+  assert.match((await k.verify(code, { source_id: weak })).error, /משני/);
+  assert.equal(db.tables.kosher_votes.length, 0, 'nothing shown from a secondary source');
+  await k.addSource(code, good);
+  const strong = db.tables.kashrut_sources[1].id;
+  assert.deepEqual(await k.verify(code, { source_id: strong }), { ok: true, status: 'verified', cert: good.cert });
+  assert.deepEqual(db.tables.kosher_votes, [{ barcode: code, household_id: OWNER, level: 'mehadrin', cert: good.cert, by_owner: true }]);
+  const d = await k.detail(code);
+  assert.equal(d.review.status, 'verified');
+  assert.deepEqual(d.decisions.map((x) => x.action).sort(), ['source', 'source', 'verify']);
+  // A new source that disagrees: the confirmation is no longer shown.
+  assert.equal((await k.addSource(code, { ...good, cert: 'הרב לנדא' })).status, 'conflict');
+  assert.equal(db.tables.kosher_votes.length, 0);
+  assert.match((await k.verify(code, { source_id: strong })).error, /סותרים/);
+  assert.equal((await k.verify(code, { source_id: strong, note: 'התעודה של הבד"ץ עדכנית' })).status, 'verified');
+  assert.equal(db.tables.kosher_votes.length, 1);
+  // Not found: needs a note, and leaves nothing for families to see.
+  assert.match((await k.missing(code, { note: '' })).error, /איפה חיפשתם/);
+  assert.equal((await k.missing(code, { note: 'חיפשתי באתר היצרן ובמאגר' })).status, 'missing');
+  assert.equal(db.tables.kosher_votes.length, 0);
+  assert.equal(db.tables.kashrut_decisions.length, 6, 'every decision is kept');
+});
+
+test('a product that is not in the catalog, or a bad barcode, is refused', async () => {
+  const { k } = setup();
+  assert.equal(await k.detail('abc'), null);
+  assert.equal(await k.detail('7290000009999'), null);
+  assert.match((await k.addSource('7290000009999', good)).error, /לא נמצא/);
+});

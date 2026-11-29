@@ -2068,6 +2068,7 @@ app.get('/api/admin/today', requireAuth, async (req, res) => {
 // from abroad). Owner only; a few public pages, nothing is stored.
 const prices = require('./server/prices');
 const kosherOpen = require('./server/kosherOpen');
+const kashrut = require('./server/kashrut');
 app.get('/api/admin/prices/reach', requireAuth, async (req, res) => {
   try {
     if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
@@ -2368,6 +2369,8 @@ async function runFreeLoad(resume = null) {
     // the night before: a file that loaded but lost many products shows on
     // the owner's card. A few seconds, read-only; skipped if it fails.
     await checkCoverage().catch((e) => console.error('coverage check failed:', e.message));
+    // New products join the owner's kashrut queue (a few seconds).
+    { const k = kashrutApi(); if (k) await k.fill().then((n) => console.log('kashrut queue: +' + n), (e) => console.error('kashrut queue failed:', e.message)); }
   } catch (err) {
     seedJob.error = String(err.message || err).slice(0, 200);
     console.error('free price load failed:', seedJob.error);
@@ -3215,6 +3218,32 @@ app.post('/api/admin/kosher/open', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'failed' });
   }
 });
+// The "כשרות" tab of the owner's dashboard: a queue of products, the
+// sources for each, and the owner's decisions (server/kashrut.js).
+let kashrutRules = null;
+import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/kashrutReview.js')).href)
+  .then((m) => { kashrutRules = m; })
+  .catch((err) => console.error('Kashrut rules not loaded:', err.message));
+const kashrutApi = () => (supabaseAdmin && kashrutRules && priceDomain ? kashrut.makeKashrut({ db: supabaseAdmin, rules: kashrutRules, prices: priceDomain, ownerVote: prices.OWNER_VOTE }) : null);
+const kashrutRoute = (fn) => async (req, res) => {
+  try {
+    if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+    const k = kashrutApi();
+    if (!k) return res.status(503).json({ error: 'לא זמין כרגע.' });
+    const out = await fn(k, req);
+    if (out === null) return res.status(404).json({ error: 'המוצר לא נמצא.' });
+    if (out && out.error) return res.status(400).json(out);
+    return res.json(out);
+  } catch (err) {
+    console.error('kashrut failed:', err.message);
+    return res.status(500).json({ error: 'לא נשמר. נסו שוב.' });
+  }
+};
+app.get('/api/admin/kashrut', requireAuth, kashrutRoute((k, req) => k.list({ view: String(req.query.view || 'todo'), q: String(req.query.q || ''), offset: Number(req.query.offset) || 0 })));
+app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.detail(String(req.params.barcode))));
+app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
+app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
+app.post('/api/admin/kashrut/:barcode/missing', requireAuth, kashrutRoute((k, req) => k.missing(String(req.params.barcode), req.body || {})));
 // The owner's evening summary email (pg_cron job "owner-daily-digest").
 let todaySummary = null;
 import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/people-health.js')).href)

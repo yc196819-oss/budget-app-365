@@ -171,3 +171,10 @@ export const kosherOpenState = () => api('/api/admin/kosher/open');
 export const kosherOpenStart = (limit = 200) => api('/api/admin/kosher/open', { method: 'POST', body: { limit } });
 // The list of common food products whose kashrut is unknown, to fill in.
 export const kosherTodo = (limit = 2000) => api('/api/admin/kosher/todo?limit=' + limit);
+// The owner's kashrut review ("כשרות" in the owner's dashboard).
+const KR = '/api/admin/kashrut';
+export const kashrutList = ({ view = 'todo', q = '', offset = 0 } = {}) => api(KR + '?view=' + encodeURIComponent(view) + '&offset=' + offset + (q ? '&q=' + encodeURIComponent(q) : ''));
+export const kashrutDetail = (barcode) => api(KR + '/' + encodeURIComponent(barcode));
+export const kashrutAddSource = (barcode, source) => api(KR + '/' + encodeURIComponent(barcode) + '/source', { method: 'POST', body: source });
+export const kashrutVerify = (barcode, sourceId, note) => api(KR + '/' + encodeURIComponent(barcode) + '/verify', { method: 'POST', body: { source_id: sourceId, note } });
+export const kashrutMissing = (barcode, note) => api(KR + '/' + encodeURIComponent(barcode) + '/missing', { method: 'POST', body: { note } });
