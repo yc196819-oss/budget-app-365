@@ -4267,6 +4267,10 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   if (!links) return res.status(404).json([]);
   return res.json(links);
 });
+// For search engines: what to read, and the list of public pages.
+const seo = require('./server/seo');
+app.get('/robots.txt', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('text/plain').send(seo.robotsTxt(publicOrigin(req))); });
+app.get('/sitemap.xml', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('application/xml').send(seo.sitemapXml(publicOrigin(req))); });
 // The previous version of the app is gone; its old address opens the app.
 app.get(['/old', '/old/'], (req, res) => res.redirect(301, '/app/'));
 // The service worker carries a version made from the app's own files, so
@@ -4301,7 +4305,9 @@ app.use(express.static(PUBLIC_DIR, { index: false }));
 app.use('/app', (req, res, next) => {
   if (req.method !== 'GET') return next();
   res.setHeader('Cache-Control', 'no-cache');
-  return res.type('html').send(appShell());
+  // A link to the app shared on WhatsApp or by email shows a preview card;
+  // its picture needs the site's full address.
+  return res.type('html').send(appShell().replace(/__ORIGIN__/g, publicOrigin(req)));
 });
 app.get('/app-config.js', (req, res) => {
   res.type('application/javascript');
