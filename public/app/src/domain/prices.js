@@ -336,6 +336,25 @@ export function processed(name, query) {
   return /(^|\s)יבש/.test(String(name || '')) && !/יבש/.test(String(query || '')) && !/^\s*(בצל|שום)/.test(String(query || ''));
 }
 
+// ── the plain one of its kind ──
+// What a person who writes just "מלח", "שמן זית" or "קמח" never means: a
+// different thing that shares the name (dishwasher salt, olive oil for
+// lamps). Never priced for the item unless asked.
+const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור/;
+// A fancier kind of the same thing (a jar or a shaker, refined olive oil,
+// challah flour, basmati rice, Himalayan or sea salt): still it, but each
+// chain's plain one comes first, and only the plain ones stand in for each
+// other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
+// "שמן זית" each chain's cheapest olive oil).
+const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה/;
+const askedFor = (m, query) => !!m && String(query || '').includes(m[0].trim());
+export const notIt = (name, query) => { const m = String(name || '').match(NOT_IT); return !!m && !askedFor(m, query); };
+// A product that is not the plain kind of what was asked.
+export function notBasic(name, query) {
+  const m = String(name || '').match(NOT_BASIC);
+  return (!!m && !askedFor(m, query)) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
+}
+
 // ── the automatic choice for one item on the list ──
 // The best-matching products first; among them the cheapest (per liter or
 // kilo) that the household's kashrut allows. When something matches but
@@ -380,7 +399,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     // like several kilos (a kilo price written as the price of one).
     // (No size: priced as one.)
     const dear = ceiling && b && (sz && sz.unit === 'kg' ? b.perUnit > ceiling : !sz || sz.unit === 'unit' ? b.price > ceiling * Math.max(0.1, kind.g / 1000) * 3 : false);
-    return { p, s: pack || dear || (fresh && odd) ? 0 : s0 > 0 && odd ? s0 - 0.7 : s0, b };
+    return { p, s: pack || dear || (fresh && odd) || notIt(p.name, query) ? 0 : s0 > 0 && odd ? s0 - 0.7 : s0, b, plain: !notBasic(p.name, query) };
   }).filter((x) => x.s > 0 && x.b);
   if (!scored.length) return { query, status: fresh && products.length ? 'fresh' : 'none', pick: null, options: [], pool: [] };
   const top = Math.max(...scored.map((x) => x.s));
@@ -424,9 +443,12 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The plain one first, when there really are plain ones (every ice cream
   // has a taste: then the taste does not count).
   const plainCount = close.filter((x) => !flavoured(x.p.name, query)).length;
+  const basicCount = close.filter((x) => x.plain).length;
   const byPrice = (a, b) => {
     const af = plainCount >= 2 && flavoured(a.p.name, query), bf = plainCount >= 2 && flavoured(b.p.name, query);
     if (af !== bf) return af ? 1 : -1;
+    // (the plain kind before a fancier one: a bag of salt before a jar)
+    if (basicCount && a.plain !== b.plain) return a.plain ? -1 : 1;
     const au = usual(a), bu = usual(b);
     if (au !== bu) return au ? -1 : 1;
     const am = unitOf(a) === mainUnit, bm = unitOf(b) === mainUnit;
@@ -443,7 +465,11 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // sell (a small chain's own milk is still milk there).
   const okPool = near.filter((x) => allowed(x.p, pref)).map((x) => x.p);
   if (kept) return { query, status: 'chosen', pick: kept.p, options, pool: ok.includes(kept) ? okPool : near.map((x) => x.p) };
-  if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max, g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
+  // The plain products of the same kashrut standing: at each chain, the
+  // cheapest of them that it sells stands for the item (not one brand
+  // everywhere). Only when the pick is plain itself.
+  const plainOf = (xs) => (xs[0] && xs[0].plain ? near.filter((x) => x.plain && xs.includes(x)).map((x) => x.p) : null);
+  if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max, g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
   const maybe = strict ? [] : close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
   if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), hint: maybe[0].h === 0 };
   return { query, status: 'unsure', pick: null, options, pool: [] };
@@ -464,7 +490,7 @@ function hintFits(p, pref) {
 // do not write it: the chains sell "ביצים", "עגבניות", "לחמניות".
 const AS_SOLD = [
   [/^ביצה$/, 'ביצים'], [/^עגבני(?:י)?ה$/, 'עגבניות'], [/^לחמני(?:י)?ה$/, 'לחמניות'], [/^פיתה$/, 'פיתות'],
-  [/^נקניקי(?:י)?ה$/, 'נקניקיות'], [/^תפוח$/, 'תפוחים'], [/^תפוח אדמה$/, 'תפוחי אדמה'], [/^בננות$/, 'בננה'],
+  [/^נקניקי(?:י)?ה$/, 'נקניקיות'], [/^תפוח$/, 'תפוחים'], [/^תפוח(?:י)? אדמה$/, 'תפוח אדמה'], [/^בננות$/, 'בננה'],
   [/^מלפפונים$/, 'מלפפון'], [/^גזרים$/, 'גזר'], [/^בצלים$/, 'בצל'], [/^חלות$/, 'חלה'], [/^לימונים$/, 'לימון'],
   [/^קוטג['׳]?$/, "קוטג'"], [/^שמנת מתוקה$/, 'שמנת להקצפה'], [/^(שיני|שן|ראש|ראשי) שום$/, 'שום'],
 ];
@@ -643,6 +669,38 @@ function perKiloAfterAll(c, p, o) {
   return Math.abs(Math.log(o.price / K)) < Math.abs(Math.log(o.price / piece)) ? K : null;
 }
 
+// One of the two has no size in the chains' files ("נרות שבת מס 4" with no
+// weight, for one of 180 grams): at a chain with nothing closer, it stands
+// for the pick when it costs from half to twice what the pick usually does
+// (2026-11-30: Rami Levy had "no Shabbat candles").
+// Only the same product named shorter or longer: each word of one (but
+// numbers) is in the other's name.
+export function unsizedLike(pick, p, chain) {
+  if (!!sizeOfProduct(pick) === !!sizeOfProduct(p)) return 0;
+  const a = words(pick.name).filter((w) => !/\d/.test(w)), b = words(p.name).filter((w) => !/\d/.test(w));
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (!short.length || !short.every((w) => long.includes(w))) return 0;
+  const o = offerAt(p, chain), t = typicalPrice(pick);
+  return o && t && o.price >= t * 0.5 && o.price <= t * 2 ? 1 : 0;
+}
+
+// The cheapest plain product of the item a chain sells, from 80% to 125% of
+// the picked size, counted for the picked size (a 700 gram ketchup for a 750
+// gram one costs 750/700 of its price). null when the chain sells none.
+function cheapestPlain(c, chain, q, now, clubs) {
+  if (!c.plain || !c.plain.length) return null;
+  let best = null;
+  for (const p of c.plain) {
+    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p);
+    const po = r && offerAt(p, chain);
+    if (!po || tooDear(c, p, po)) continue;
+    const d = promoCost(po, q, now, clubs);
+    const per = (d.cost / q) * r;
+    if (!best || per < best.per - 0.005 || (Math.abs(per - best.per) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d, per };
+  }
+  return best;
+}
+
 // What the list costs at each chain, cheapest chain first. At a chain that
 // does not sell the exact product picked, the cheapest equivalent product it
 // does sell is counted (a "swap", shown as such), so a chain is not left out
@@ -668,6 +726,16 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       const o = o0 && !tooDear(c, c.pick, o0) ? o0 : null;
       // (Fresh food: the kilos needed, asked as if the pick were sold loose.)
       const kgNeed = c.byWeight ? qtyOf({ ...c, pick: { name: c.pick.name, qty: 1, unit: 'קילוגרם', offers: [] } }) : 0;
+      // Asked plainly ("שמן זית", no brand, not chosen by hand): the
+      // chain's own cheapest plain one of about the same size, whichever
+      // brand it is. Not "a similar product": it is what was asked for.
+      const cheap = !c.byWeight && c.status === 'auto' && cheapestPlain(c, chain, q, now, clubs);
+      if (cheap) {
+        // (counted for the picked size, as a swap is)
+        total += Math.round(cheap.per * 100) / 100 * q; saved += cheap.d.saved;
+        lines.push({ id: c.id, product: cheap.product, price: cheap.paid, cost: cheap.d.cost, promo: cheap.d.promo, other: cheap.d.other, swap: false, ...(cheap.product !== c.pick ? { cheaper: true } : {}) });
+        continue;
+      }
       if (o) {
         const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? promoCost({ ...o, promos: [] }, kgNeed, now, clubs) : promoCost(o, q, now, clubs);
         total += d.cost; saved += d.saved;
@@ -681,23 +749,32 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         const d = perKiloAfterAll(c, p, po) ? promoCost({ ...po, promos: [] }, kgNeed, now, clubs) : promoCost(po, qtyOf({ ...c, pick: p }), now, clubs);
         return { product: p, price: Math.round((d.cost / q) * 100) / 100, paid: po.price, d };
       };
-      for (const loose of [false, true]) {
-        for (const p of c.pool || []) {
-          if (p.barcode === c.pick.barcode) continue;
-          const r = equivalent(c.pick, p, loose);
-          const po = r && offerAt(p, chain);
-          if (!po || tooDear(c, p, po)) continue;
-          let o;
-          if (c.byWeight) o = own(p, po);
-          else {
-            // Counted for the picked size (a bigger package is not "dearer").
-            const d = promoCost(po, q, now, clubs);
-            o = { product: p, price: Math.round((d.cost / q) * r * 100) / 100, paid: po.price, d };
+      // (the plain ones first: a jar of salt only where no bag is sold, or
+      // where it costs under two thirds of the plain one)
+      const swapFrom = (list) => {
+        let found = null;
+        for (const loose of [false, true]) {
+          for (const p of list) {
+            if (p.barcode === c.pick.barcode) continue;
+            const r = equivalent(c.pick, p, loose) || (loose && !c.byWeight && unsizedLike(c.pick, p, chain));
+            const po = r && offerAt(p, chain);
+            if (!po || tooDear(c, p, po)) continue;
+            let o;
+            if (c.byWeight) o = own(p, po);
+            else {
+              // Counted for the picked size (a bigger package is not "dearer").
+              const d = promoCost(po, q, now, clubs);
+              o = { product: p, price: Math.round((d.cost / q) * r * 100) / 100, paid: po.price, d };
+            }
+            if (!found || o.price < found.price) found = o;
           }
-          if (!best || o.price < best.price) best = o;
+          if (found) break;
         }
-        if (best) break;
-      }
+        return found;
+      };
+      const plainSwap = c.plain && c.plain.length ? swapFrom(c.plain) : null;
+      const anySwap = swapFrom(c.pool || []);
+      best = plainSwap && !(anySwap && anySwap.price < plainSwap.price * (2 / 3)) ? plainSwap : anySwap;
       // Fresh food sold otherwise at this chain (by the piece where the pick
       // is by the kilo, or the other way round). Not a pack by weight: a 3
       // kilo bag is not "3 carrots".
