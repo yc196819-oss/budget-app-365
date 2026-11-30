@@ -8,6 +8,8 @@ import { parseList } from './shopList.js';
 import { monthPlan } from './home.js';
 import { householdForecast, verdict } from './forecast.js';
 import { openLoans, loanPlan } from './assets.js';
+import { isCardCharge } from './statement.js';
+import { cardLabel } from './cards.js';
 
 const round = Math.round;
 const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
@@ -71,6 +73,8 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
     categorySpendingHistory,
     personalCategoryBreakdown,
     budgetsVsActual,
+    // Spending by card and by how it was paid ("how much on credit cards?").
+    spendingByPaymentMethod: byPaymentMethod({ txs, cards, accounts, today }),
     savingsGoals,
     memories: memories.slice(0, 30).map((m) => m.text),
     // What the household said it expects to earn each month (0 = not set).
@@ -95,6 +99,46 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
     loans: openLoans(loans, today).map((l) => { const p = loanPlan(l, today); return { with: l.counterparty, amount: p.left, direction: l.direction === 'tome' ? 'owed_to_us' : 'we_owe', ...(p.plan ? { monthly: p.monthly, payments_left: p.count - p.paid } : {}) }; }),
     installments: installments.map((i) => ({ what: i.description, total: Number(i.total_amount) || 0, payments: Number(i.payments_count) || 0, first: i.first_payment || null })),
     investmentsTotal: round(investments.reduce((s, x) => s + (Number(x.current_value ?? x.value ?? x.amount) || 0), 0))
+  };
+}
+
+// Spending by how it was paid, month by month: each credit card, the
+// bank's monthly card charge (a card whose own statement was not loaded),
+// standing orders, cash, checks, transfers, each bank account, and what is
+// not known. A line's card is the sure sign of credit; "credit" alone is
+// the default of every manual and imported line, so without a card it
+// counts as not known. Averages are of full months (not this month), so
+// the advisor does not have to work them out. Pure.
+const PAID_NAMES = { cash: 'מזומן', standing_order: 'הוראת קבע', check: "צ'ק", transfer: 'העברה' };
+export function byPaymentMethod({ txs, cards = [], accounts = [], today = new Date(), months: n = 6 }) {
+  const months = monthsBack(today, n);
+  const full = months.slice(0, -1).slice(-3);
+  const cardBy = new Map((cards || []).map((c) => [c.id, c]));
+  const accBy = new Map((accounts || []).map((a) => [a.id, a]));
+  const lines = new Map();
+  const put = (key, what, kind, t) => {
+    if (!lines.has(key)) lines.set(key, { what, kind, amounts: months.map(() => 0) });
+    const l = lines.get(key);
+    months.forEach((mo, i) => { l.amounts[i] += monthShare(t, mo); });
+  };
+  for (const t of txs || []) {
+    if (t.type === 'income') continue;
+    const card = t.card_id && cardBy.get(t.card_id);
+    if (t.card_id) put('card:' + t.card_id, card ? 'כרטיס אשראי ' + cardLabel(card).replace(/[\u2066\u2069]/g, '') : 'כרטיס אשראי שנמחק', 'credit_card', t);
+    else if (isCardCharge(t)) put('bank_card_charge', 'חיוב חודשי של כרטיס אשראי מדף הבנק', 'credit_card', t);
+    else if (PAID_NAMES[t.payment_method]) put(t.payment_method, PAID_NAMES[t.payment_method], 'other', t);
+    else if (t.account_id) put('acc:' + t.account_id, 'מחשבון הבנק ' + ((accBy.get(t.account_id) || {}).name || ''), 'other', t);
+    else put('unknown', 'לא ידוע באיזה אמצעי (בלי כרטיס)', 'unknown', t);
+  }
+  const avg = (amounts) => round(sum(full.map((mo) => months.indexOf(mo)), (i) => amounts[i]) / (full.length || 1));
+  const out = [...lines.values()].filter((l) => l.amounts.some((a) => a > 0)).map((l) => ({ what: l.what.trim(), kind: l.kind, monthly: l.amounts.map(round), avgFullMonths: avg(l.amounts) }));
+  const credit = out.filter((l) => l.kind === 'credit_card');
+  const creditAmounts = months.map((_mo, i) => sum(credit, (l) => l.monthly[i]));
+  return {
+    months: months.map((mo, i) => MONTH_NAMES[mo.m] + ' ' + mo.y + (i === months.length - 1 ? ' (עד היום)' : '')),
+    avgOf: full.map((mo) => MONTH_NAMES[mo.m] + ' ' + mo.y).join(', '),
+    allCreditCards: { monthly: creditAmounts, avgFullMonths: avg(creditAmounts) },
+    lines: out.sort((a, b) => b.avgFullMonths - a.avgFullMonths || b.monthly.at(-1) - a.monthly.at(-1))
   };
 }
 
