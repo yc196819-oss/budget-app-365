@@ -1116,7 +1116,8 @@ const ADVISOR_STYLE = `מספרים: העתק כל סכום בדיוק כמו ש
 ${advisorRules.OWN_NUMBERS_RULE}
 עדכונים: האפליקציה מעדכנת לבד את היתרות בחשבונות, ההכנסה הצפויה של כל אחד, יעדים, תקציבים, הלוואות, תשלומים קבועים או בתשלומים למספר ידוע של חודשים (הם נכנסים לתחזית), וגם רושמת לבד הכנסה שכבר נכנסה או הוצאה שכבר ירדה ("המשכורת נכנסה", "הלימודים ירדו"), מתוך מה שמספרים לך, אלא אם ביקשו לא לעדכן. במקרה כזה כתוב בקצרה שזה נרשם (יופיע מתחת לתשובה עם אפשרות ביטול). אל תבקש להזין ביד או "דרך ה-+" משהו שכבר סיפרו לך, ואל תטען שמשהו מופיע במערכת אם הוא לא בנתונים.
 מחיקת תנועות: כשהמשתמש מבקש למחוק תנועה שגויה, אמור שהאפליקציה תציג מתחת לשיחה את התנועות למחיקה לאישור שלו (ומה שנמחק אפשר לשחזר 30 יום). אל תאמר שאינך יכול.
-טעויות בנתונים: אל תטען שיש טעות, כפילות או חיוב כפול בלי לראות אותו בתנועות עצמן. ב-topMerchants, total3Months הוא סך כל החיובים ב-3 החודשים (charges חיובים, ואם eachCharge מופיע כל חיוב הוא בסכום הזה), לא סכום של חיוב אחד.`;
+טעויות בנתונים: אל תטען שיש טעות, כפילות או חיוב כפול בלי לראות אותו בתנועות עצמן. ב-topMerchants, total3Months הוא סך כל החיובים ב-3 החודשים (charges חיובים, ואם eachCharge מופיע כל חיוב הוא בסכום הזה), לא סכום של חיוב אחד.
+שמות שדות: אל תכתוב בתשובה שמות באנגלית מהנתונים (כמו topMerchants, recurring, avgFullMonths, comingMonths). תאר אותם במילים פשוטות, למשל "בתי העסק שהכי הרבה כסף הלך אליהם", "החיובים הקבועים", "התחזית לחודשים הקרובים".`;
 // A shopping list written in the conversation (when the data has `shopping`):
 // the app shows it as a list the person can size, check and add to "קניות".
 const SHOP_LIST_RULE = `
@@ -1167,7 +1168,7 @@ function chatRules() {
 ${ADVISOR_STYLE}${appGuidePart()}
 בהחלטות גדולות (משכנתא, השקעות) תן מידע, חישובים ושאלות לבדיקה, וציין שכדאי להתייעץ עם יועץ מורשה; אל תמליץ על נייר ערך או מוצר ספציפי.
 אם בנתונים יש memories (החלטות והעדפות שבני הזוג קבעו בעבר): התחשב בהן כעובדה, אל תציע משהו שסותר אותן אלא אם שואלים, ואם משהו השתנה — שאל.
-בנתונים יש גם את פירוט ההוצאה: topMerchants (בתי העסק שהכי הרבה כסף הלך אליהם ב-3 החודשים האחרונים), recurring (חיובים שחוזרים כל חודש בסכום דומה: מנויים וחשבונות קבועים), recentTransactions (התנועות האחרונות), וגם accounts, cards, loans, installments. כשהשאלה נוגעת להם, ענה לפי השורות האמיתיות ושמות בתי העסק (למשל איזה מנוי לבטל, לאן הלך הכסף באוכל), ולא בהכללות.
+בנתונים יש גם את פירוט ההוצאה: topMerchants (בתי העסק שהכי הרבה כסף הלך אליהם ב-3 החודשים האחרונים), recurring (חיובים שחוזרים כל חודש בסכום דומה: מנויים וחשבונות קבועים), recentTransactions (התנועות האחרונות), וגם accounts, cards, loans, installments. יש גם spendingByPaymentMethod: ההוצאה בכל חודש (months) לפי אמצעי תשלום. allCreditCards הוא סך כל כרטיסי האשראי יחד, וב-lines יש שורה לכל כרטיס (וגם חיוב חודשי של כרטיס מדף הבנק), הוראת קבע, מזומן, העברה, חשבון בנק ו"לא ידוע". avgFullMonths הוא כבר הממוצע החודשי של החודשים המלאים שב-avgOf (בלי החודש הנוכחי שעוד לא נגמר): כשמבקשים ממוצע, העתק אותו ואל תחשב בעצמך. שורת "לא ידוע" היא בעיקר הוצאות שהוזנו ביד בלי לבחור כרטיס, והיא לא חלק מ-allCreditCards. כששואלים על אשראי: אם ב-memories יש החלטה איך לספור הוצאות בלי כרטיס, פעל לפיה (אם לספור אותן באשראי, העתק את creditCardsWithUnknown ואמור שזה כולל אותן). אם אין החלטה כזו ובשורה "לא ידוע" יש סכום משמעותי (מעל 10% מהאשראי), תן את שני המספרים ושאל פעם אחת אם לספור אותן מעכשיו באשראי; התשובה תישמר כהעדפה של הבית. כשהשאלה נוגעת להם, ענה לפי השורות האמיתיות ושמות בתי העסק (למשל איזה מנוי לבטל, לאן הלך הכסף באוכל), ולא בהכללות.
 אם בנתונים יש sharedDecisions (קניות שבני הזוג מחליטים עליהן יחד, עם הסטטוס): כשזה רלוונטי, עזור להחליט לפי המספרים, הצג את השיקולים של שני הצדדים ואל תיקח צד.
 אם בנתונים יש feelings (איך בני הזוג מרגישים השבוע עם הכסף): כשמישהו "stressed" — טון רגוע, צעד אחד קטן בכל פעם, הזכר מה כבר הולך טוב; כשכולם "calm" — אפשר להציע יעד גדול יותר. אל תכתוב "ראיתי שאתה לחוץ" אלא אם שאלו.
 בסוף התשובה, בשורה נפרדת, כתוב בדיוק: ${SUGG_MARK} ואחריו 2-3 שאלות המשך קצרות (עד 5 מילים כל אחת) מופרדות ב-|.`;
@@ -2068,6 +2069,7 @@ app.get('/api/admin/today', requireAuth, async (req, res) => {
 // from abroad). Owner only; a few public pages, nothing is stored.
 const prices = require('./server/prices');
 const kosherOpen = require('./server/kosherOpen');
+const kashrut = require('./server/kashrut');
 app.get('/api/admin/prices/reach', requireAuth, async (req, res) => {
   try {
     if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
@@ -2368,6 +2370,8 @@ async function runFreeLoad(resume = null) {
     // the night before: a file that loaded but lost many products shows on
     // the owner's card. A few seconds, read-only; skipped if it fails.
     await checkCoverage().catch((e) => console.error('coverage check failed:', e.message));
+    // New products join the owner's kashrut queue (a few seconds).
+    { const k = kashrutApi(); if (k) await k.fill().then((n) => console.log('kashrut queue: +' + n), (e) => console.error('kashrut queue failed:', e.message)); }
   } catch (err) {
     seedJob.error = String(err.message || err).slice(0, 200);
     console.error('free price load failed:', seedJob.error);
@@ -3215,6 +3219,35 @@ app.post('/api/admin/kosher/open', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'failed' });
   }
 });
+// The "כשרות" tab of the owner's dashboard: a queue of products, the
+// sources for each, and the owner's decisions (server/kashrut.js).
+let kashrutRules = null;
+import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/kashrutReview.js')).href)
+  .then((m) => { kashrutRules = m; })
+  .catch((err) => console.error('Kashrut rules not loaded:', err.message));
+const kashrutApi = () => (supabaseAdmin && kashrutRules && priceDomain ? kashrut.makeKashrut({ db: supabaseAdmin, rules: kashrutRules, prices: priceDomain, ownerVote: prices.OWNER_VOTE }) : null);
+const kashrutRoute = (fn) => async (req, res) => {
+  try {
+    if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+    const k = kashrutApi();
+    if (!k) return res.status(503).json({ error: 'לא זמין כרגע.' });
+    const out = await fn(k, req);
+    if (out === null) return res.status(404).json({ error: 'המוצר לא נמצא.' });
+    if (out && out.error) return res.status(400).json(out);
+    return res.json(out);
+  } catch (err) {
+    console.error('kashrut failed:', err.message);
+    return res.status(500).json({ error: 'לא נשמר. נסו שוב.' });
+  }
+};
+app.get('/api/admin/kashrut', requireAuth, kashrutRoute((k, req) => k.list({ view: String(req.query.view || 'todo'), q: String(req.query.q || ''), offset: Number(req.query.offset) || 0 })));
+// Every food product still waiting, for a file to fill in outside the app,
+// without the lists already handed out (server/data/kashrut-sent.json).
+app.get('/api/admin/kashrut-remaining', requireAuth, kashrutRoute(async (k) => ({ products: await k.remaining({ skip: require('./server/data/kashrut-sent.json') }) })));
+app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.detail(String(req.params.barcode))));
+app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
+app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
+app.post('/api/admin/kashrut/:barcode/missing', requireAuth, kashrutRoute((k, req) => k.missing(String(req.params.barcode), req.body || {})));
 // The owner's evening summary email (pg_cron job "owner-daily-digest").
 let todaySummary = null;
 import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/people-health.js')).href)
@@ -3547,14 +3580,29 @@ app.get('/api/admin/feedback', requireAuth, async (req, res) => {
   const ids = rows.map((f) => f.id);
   const { data: msgs } = ids.length ? await supabaseAdmin.from('feedback_messages').select('feedback_id,author,text,created_at,image').in('feedback_id', ids).order('created_at', { ascending: true }) : { data: [] };
   const names = await feedbackNames([...new Set(rows.map((f) => f.user_id))]);
+  // The owner's unsent answers (a missing table only means none yet).
+  const { data: drafts } = ids.length ? await supabaseAdmin.from('feedback_drafts').select('feedback_id,text').in('feedback_id', ids) : { data: [] };
+  const draftOf = {};
+  for (const d of drafts || []) draftOf[d.feedback_id] = d.text;
   const by = {};
   for (const m of msgs || []) (by[m.feedback_id] = by[m.feedback_id] || []).push(m);
-  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT) })) });
+  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '' })) });
 });
 // Answer (and close, or ask and keep open), a note only the owner sees,
 // status, pin, archive, unread/seen.
 app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
   if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+  // The reply box, kept as it is typed (nothing is sent to the person).
+  const draft = ops.ownerDraft(req.body);
+  if (draft !== undefined) {
+    const fid = String(req.params.id);
+    const q = draft.trim()
+      ? supabaseAdmin.from('feedback_drafts').upsert({ feedback_id: fid, text: draft, updated_at: new Date().toISOString() }, { onConflict: 'feedback_id' })
+      : supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', fid);
+    const { error: dErr } = await q;
+    if (dErr) return res.status(500).json({ error: 'failed' });
+    return res.json({ ok: true });
+  }
   const act = ops.ownerAction(req.body);
   if (!act) return res.status(400).json({ error: 'bad request' });
   const id = String(req.params.id);
@@ -3569,6 +3617,8 @@ app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
     const { error: mErr } = await supabaseAdmin.from('feedback_messages').insert(rows);
     if (mErr) return res.status(500).json({ error: 'failed' });
   }
+  // Sent: the draft it came from is done.
+  if (act.message) supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', id).then(() => {}, () => {});
   // An answer reaches the person as a notification and, if asked, by email.
   let mailed = false;
   if (act.message) {
@@ -4250,6 +4300,10 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   if (!links) return res.status(404).json([]);
   return res.json(links);
 });
+// For search engines: what to read, and the list of public pages.
+const seo = require('./server/seo');
+app.get('/robots.txt', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('text/plain').send(seo.robotsTxt(publicOrigin(req))); });
+app.get('/sitemap.xml', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('application/xml').send(seo.sitemapXml(publicOrigin(req))); });
 // The previous version of the app is gone; its old address opens the app.
 app.get(['/old', '/old/'], (req, res) => res.redirect(301, '/app/'));
 // The service worker carries a version made from the app's own files, so
@@ -4284,7 +4338,9 @@ app.use(express.static(PUBLIC_DIR, { index: false }));
 app.use('/app', (req, res, next) => {
   if (req.method !== 'GET') return next();
   res.setHeader('Cache-Control', 'no-cache');
-  return res.type('html').send(appShell());
+  // A link to the app shared on WhatsApp or by email shows a preview card;
+  // its picture needs the site's full address.
+  return res.type('html').send(appShell().replace(/__ORIGIN__/g, publicOrigin(req)));
 });
 app.get('/app-config.js', (req, res) => {
   res.type('application/javascript');

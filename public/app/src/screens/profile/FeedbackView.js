@@ -2,7 +2,7 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { sendFeedback, myFeedback, replyFeedback, attachImage, FEEDBACK_KIND } from '../../data/feedback.js';
-import { FbImage, ImagePick } from '../../components/FbImage.js';
+import { FbImage, ImagePick, onPasteImage } from '../../components/FbImage.js';
 import { showToast } from '../../lib/toast.js';
 
 const dm = (iso) => String(iso || '').slice(0, 10).split('-').reverse().slice(0, 2).join('.');
@@ -68,7 +68,7 @@ function NewRequest({ onBack, onSent }) {
     <button type="button" class="btn-text" style="align-self:flex-start" onClick=${onBack}>→ הפניות שלי</button>
     <b style="font-size:19px">פנייה חדשה</b>
     <div class="chips" role="radiogroup" aria-label="סוג הפנייה">${Object.entries(FEEDBACK_KIND).map(([k, v]) => html`<button type="button" role="radio" class="chip" aria-checked=${String(kind === k)} aria-pressed=${String(kind === k)} onClick=${() => setKind(k)}><${Icon} name=${v.icon} size=${16} />${v.label}</button>`)}</div>
-    <textarea class="input" rows="5" maxlength="2000" aria-label="הפנייה" value=${text} onInput=${(e) => setText(e.target.value)}
+    <textarea class="input" rows="5" maxlength="2000" aria-label="הפנייה" value=${text} onInput=${(e) => setText(e.target.value)} onPaste=${onPasteImage(setFile)}
       placeholder=${kind === 'bug' ? 'מה ניסיתם לעשות, ומה קרה במקום?' : kind === 'idea' ? 'מה היה עוזר לכם?' : 'כתבו כאן'}></textarea>
     <${ImagePick} file=${file} onFile=${setFile} />
     <span class="muted" style="font-size:14px">לא צריך לכתוב פרטים אישיים או מספרי חשבון. בצילום מסך אפשר להסתיר סכומים, אבל לא חובה: רק אנחנו רואים אותו.</span>
@@ -125,7 +125,7 @@ function Thread({ f, onBack, reload }) {
     ${canWrite && html`<form class="fb-compose" onSubmit=${send}>
       ${reopening && html`<b style="font-size:15px">מה עדיין לא עובד? ההודעה תפתח את הפנייה מחדש.</b>`}
       <div style="display:flex;gap:8px;align-items:flex-end">
-        <textarea class="input" rows="2" maxlength="2000" aria-label=${reopening ? 'מה עדיין לא עובד' : 'הודעה'} placeholder=${reopening ? 'כתבו מה קורה' : 'כתבו כאן'} value=${draft} onInput=${(e) => setDraft(e.target.value)} style="flex:1;min-width:0"></textarea>
+        <textarea class="input" rows="2" maxlength="2000" aria-label=${reopening ? 'מה עדיין לא עובד' : 'הודעה'} placeholder=${reopening ? 'כתבו מה קורה' : 'כתבו כאן'} value=${draft} onInput=${(e) => setDraft(e.target.value)} onPaste=${onPasteImage(setFile)} style="flex:1;min-width:0"></textarea>
         <button type="submit" class="btn" style="width:auto" disabled=${busy || (draft.trim().length < 2 && !file)}>${busy ? 'שולח…' : 'לשלוח'}</button>
       </div>
       <${ImagePick} file=${file} onFile=${setFile} />

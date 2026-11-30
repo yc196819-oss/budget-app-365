@@ -134,7 +134,7 @@ test('owner dashboard: only for the owner, with active people, return rate and f
   const s = page.locator('.admin-stats');
   // A main screen with a button for each part, on a computer too; never sideways scrolling.
   await s.locator('.admin-tool').first().waitFor();
-  assert.deepEqual(await s.locator('.admin-tool b').allTextContents(), ['פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'חשבון הדמו', 'מצב המערכת']);
+  assert.deepEqual(await s.locator('.admin-tool b').allTextContents(), ['פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'כשרות', 'חשבון הדמו', 'מצב המערכת']);
   assert.equal(await s.locator('.per-user').count(), 0);
   await s.locator('.admin-tool:has-text("מצב המערכת")').click();
   assert.match(await s.textContent(), /boom/);
@@ -285,6 +285,48 @@ test('a picture with a request: shrunk on the device, sent after the text, and s
   await page.close();
 });
 
+// A screenshot that is only on the clipboard: Ctrl+V in the text box.
+async function pastePng(page, selector, png, text) {
+  await page.locator(selector).evaluate((el, { b64, text }) => {
+    const dt = new DataTransfer();
+    if (b64) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
+    if (text) dt.setData('text/plain', text);
+    el.focus();
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, { b64: png ? png.toString('base64') : '', text });
+}
+
+test('a screenshot pasted into the request (Ctrl+V) is attached, in a new request and in a reply', async () => {
+  const sentImg = [];
+  const { page, errors } = await open({ width: 1280, setup: (d) => {
+    d.tables.feedback = [{ id: '44444444-4444-4444-4444-444444444444', user_id: 'u1', kind: 'bug', text: 'הכפתור לא עובד', status: 'new', closed: false, last_by: 'user', last_at: '2026-11-07T10:00:00Z', created_at: '2026-11-07T10:00:00Z' }];
+    d.tables.feedback_messages = [];
+  } });
+  await page.route('**/api/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"33333333-3333-3333-3333-333333333333"}' }));
+  await page.route('**/api/feedback/*/image', (r) => { sentImg.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.goto(server.base + '/app/?go=profile%2Ffeedback#/home');
+  await page.click('button:has-text("+ פנייה חדשה")');
+  await page.waitForSelector('.img-pick-paste:has-text("להדביק")');
+  await page.fill('textarea[aria-label="הפנייה"]', 'הכפתור למטה מרצד');
+  // Text pastes as usual; a picture becomes the attachment.
+  await pastePng(page, 'textarea[aria-label="הפנייה"]', null, 'טקסט');
+  assert.equal(await page.locator('.img-pick-chosen').count(), 0);
+  await pastePng(page, 'textarea[aria-label="הפנייה"]', PNG);
+  await page.waitForSelector('.img-pick-chosen img');
+  if (process.env.SHOT_DIR) await page.locator('.feedback').screenshot({ path: process.env.SHOT_DIR + '/paste-after.png' });
+  assert.equal(await page.inputValue('textarea[aria-label="הפנייה"]'), 'הכפתור למטה מרצד', 'the picture is not pasted as text');
+  await page.click('.feedback button[type=submit]');
+  await page.waitForSelector('text=נשלח. תודה!');
+  assert.match(sentImg[0], /\/api\/feedback\/33333333-3333-3333-3333-333333333333\/image$/);
+  // In a reply to an open request.
+  await page.locator('.feedback .fb-item').first().click();
+  await pastePng(page, 'textarea[aria-label="הודעה"]', PNG);
+  await page.waitForSelector('.fb-compose .img-pick-chosen img');
+  assert.ok(await page.locator('.fb-compose button[type=submit]').isEnabled(), 'a picture alone can be sent');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('owner inbox: like a messaging app; unread first, the name, answer and close or ask, notes, read ticks', async () => {
   const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
   const acts = [];
@@ -326,7 +368,7 @@ test('owner inbox: like a messaging app; unread first, the name, answer and clos
   await t.locator('.inbox-ai button:has-text("תוקן")').click();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="תשובה לרון"]').value.startsWith('היי רון'));
   assert.deepEqual(drafts, [{ status: 'fixed', hint: 'תיקנתי את הייבוא' }]);
-  assert.equal(acts.length, 1, 'only "seen"; the draft was not sent');
+  assert.equal(acts.filter((a) => !('draft' in a)).length, 1, 'only "seen"; the draft was not sent');
   // It checked: no fix found, so the owner is warned before sending.
   assert.match(await t.locator('.inbox-check').textContent(), /לא מצאתי שזה תוקן.*הייבוא נכשל פעמיים/s);
   await t.locator('.inbox-quick button:has-text("אפשר צילום מסך?")').click();
@@ -345,7 +387,44 @@ test('owner inbox: like a messaging app; unread first, the name, answer and clos
   await t.locator('button[aria-label="אפשרויות"]').click();
   await t.locator('button:has-text("להצמיד למעלה")').click();
   await page.waitForSelector('text=הוצמד למעלה');
-  assert.deepEqual(acts, [{ seen: true }, { message: 'אפשר צילום מסך?', close: false, mail: true }, { note: 'לבדוק את הקובץ של מקס' }, { message: 'תוקן, נסו שוב', close: true, mail: true }, { pinned: true }]);
+  assert.deepEqual(acts.filter((a) => !('draft' in a)), [{ seen: true }, { message: 'אפשר צילום מסך?', close: false, mail: true }, { note: 'לבדוק את הקובץ של מקס' }, { message: 'תוקן, נסו שוב', close: true, mail: true }, { pinned: true }]);
+  assert.ok(acts.every((a) => !('draft' in a) || !a.note), 'a note is never kept as the reply draft');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('owner inbox: an unsent answer waits in the reply box, is kept as typed, and is gone once sent', async () => {
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  const acts = [];
+  const items = [
+    { id: 'f1', who: 'רון', label: '#abc123', kind: 'idea', status: 'new', created_at: '2026-11-02T10:00:00Z', last_at: '2026-11-02T10:00:00Z', last_by: 'user', unread: 0, pinned: false, archived: false, closed: false, helped: null, readByUser: false,
+      draft: 'היי רון, זה כבר קיים.', messages: [{ author: 'user', text: 'רעיון', created_at: '2026-11-02T10:00:00Z' }] }
+  ];
+  await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 1, week: 1, month: 1 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
+  await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":0,"visitors":0,"screens":{},"devices":{"mobile":0,"desktop":0},"installed":0}' }));
+  await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
+  await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
+  await page.route('**/api/admin/feedback/f1', (r) => { acts.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  await page.click('.admin-hub-btn:has-text("פניות")');
+  await page.locator('.admin-inbox .inbox-row').first().click();
+  const box = page.locator('textarea[aria-label="תשובה לרון"]');
+  assert.equal(await box.inputValue(), 'היי רון, זה כבר קיים.', 'the saved draft is in the box');
+  assert.equal(acts.length, 0, 'opening it sends nothing');
+  await box.fill('היי רון, זה כבר קיים. תודה!');
+  for (let i = 0; i < 30 && !acts.length; i++) await page.waitForTimeout(100);
+  assert.deepEqual(acts, [{ draft: 'היי רון, זה כבר קיים. תודה!' }], 'kept a moment after typing stops, not sent');
+  // Leaving right after typing still keeps it.
+  await box.fill('היי רון, זה כבר קיים. תודה רבה!');
+  await page.click('.inbox-thread button[aria-label="חזרה לפניות"]');
+  for (let i = 0; i < 30 && acts.length < 2; i++) await page.waitForTimeout(100);
+  assert.deepEqual(acts[1], { draft: 'היי רון, זה כבר קיים. תודה רבה!' });
+  await page.locator('.admin-inbox .inbox-row').first().click();
+  assert.equal(await page.locator('textarea[aria-label="תשובה לרון"]').inputValue(), 'היי רון, זה כבר קיים. תודה רבה!', 'still there when opened again');
+  await page.click('button:has-text("לענות ולסגור")');
+  await page.waitForSelector('text=נשלח והפנייה נסגרה');
+  assert.deepEqual(acts[2], { message: 'היי רון, זה כבר קיים. תודה רבה!', close: true, mail: true });
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -572,7 +651,7 @@ test('owner on a phone: the main screen has the numbers and a button for each pa
   await page.click('text=לוח בעלים');
   const s = page.locator('.admin-stats');
   await s.locator('.admin-hub').waitFor();
-  assert.deepEqual((await s.locator('.admin-hub-btn b').allTextContents()), ['שאלו את הנתונים', 'פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'חשבון הדמו', 'מצב המערכת']);
+  assert.deepEqual((await s.locator('.admin-hub-btn b').allTextContents()), ['שאלו את הנתונים', 'פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'כשרות', 'חשבון הדמו', 'מצב המערכת']);
   // The numbers come a moment after the buttons (while they load, "טוען…").
   await s.locator('.admin-kpi').first().waitFor();
   // The numbers count up to their value.
@@ -620,7 +699,7 @@ test('owner dashboard, part two: a greeting, what is happening now, a month char
   // A record of the month: today is the busiest of 30 days.
   assert.match(await s.locator('.admin-record').textContent(), /שיא חודשי: 9 פעילים היום/);
   // Tools are tiles; each part opens on its own page.
-  assert.deepEqual(await s.locator('.admin-tool b').allTextContents(), ['פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'חשבון הדמו', 'מצב המערכת']);
+  assert.deepEqual(await s.locator('.admin-tool b').allTextContents(), ['פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'כשרות', 'חשבון הדמו', 'מצב המערכת']);
   // A question: the answer shows, and the stats sent along are whitelisted on the server.
   await s.locator('.admin-ask-chips .chip').first().click();
   await s.locator('.admin-ask-answer:has-text("השבוע נרשמו 5.")').waitFor();
@@ -679,7 +758,10 @@ test('owner: which kashrut exactly: what families buy first, a whole product lin
   });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.locator('.admin-hub-btn:has-text("מחירי סופר")').click();
+  await page.route('**/api/admin/kashrut?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"counts":{},"items":[],"next":null}' }));
+  // The earlier tools are kept, folded, under the kashrut tab.
+  await page.locator('.admin-hub-btn:has-text("כשרות")').click();
+  await page.locator('.kr-old summary').click();
   const k = page.locator('.kosher-admin');
   await k.locator('button:has-text("להציג מוצרים")').click();
   await k.locator('.kosher-list li').first().waitFor();
@@ -742,6 +824,93 @@ test('owner: which kashrut exactly: what families buy first, a whole product lin
   await k.locator('.kashrut-file button:has-text("לשמור 1")').click();
   await page.waitForFunction(() => !document.querySelector('.kashrut-file .kosher-list'));
   assert.deepEqual(confirmed.slice(before), [{ barcodes: ['7290000000011'], cert: 'בד"ץ בית יוסף' }]);  assert.deepEqual(errors.filter((e) => !/503/.test(e)), []);
+  await page.close();
+});
+
+test('owner: the kashrut tab: a queue, sources with a link, confirm only from a primary source, "not found" needs a note', async () => {
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 1, week: 1, month: 1 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
+  await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":0,"visitors":0,"screens":{},"devices":{"mobile":0,"desktop":0},"installed":0}' }));
+  await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' }));
+  await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
+  const product = { name: 'חומוס מוכן 400 גרם', names: 'חומוס מוכן 400 גרם', maker: 'יצרן לדוגמה', qty: 400, unit: 'גרם', kosher_cert: null };
+  const review = { barcode: '7290000000011', status: 'pending', cert: null, chains: 26, families: 4, priority: 426, decided_at: null, note: null };
+  const sources = [];
+  const sent = [];
+  const views = [];
+  await page.route('**/api/admin/kashrut**', (r) => {
+    const u = new URL(r.request().url());
+    const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (u.pathname === '/api/admin/kashrut-remaining') return json(200, { products: Array.from({ length: 7 }, (_, i) => ({ barcode: '72900000002' + i + '0', name: 'מוצר לדוגמה ' + i, maker: 'יצרן', qty: 500, unit: 'גרם', chains: 20 - i })) });
+    if (u.pathname === '/api/admin/kashrut') {
+      views.push(u.searchParams.get('view'));
+      return json(200, { counts: { pending: 1, manual: 0, conflict: 0, verified: 0, missing: 0, free: 5, due: 0 }, items: [{ ...review, product }], next: null });
+    }
+    const step = u.pathname.split('/')[5];
+    if (!step) return json(200, { review, product: { barcode: review.barcode, ...product }, sources, decisions: [] });
+    const body = JSON.parse(r.request().postData() || '{}');
+    sent.push([step, body]);
+    if (step === 'source') { sources.push({ id: 's' + sources.length, cert_text: body.cert_text || body.cert, cert: body.cert || null, url: body.url, issuer: body.issuer, kind: body.kind, source_date: body.source_date, note: null }); review.status = 'manual'; return json(200, { ok: true, status: 'manual' }); }
+    if (step === 'verify') { review.status = 'verified'; review.cert = 'בד"ץ בית יוסף'; return json(200, { ok: true, status: 'verified' }); }
+    return json(200, { ok: true, status: 'missing' });
+  });
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  await page.locator('.admin-hub-btn:has-text("כשרות")').click();
+  const k = page.locator('.kr');
+  await k.locator('.kr-row').first().waitFor();
+  assert.match(await k.textContent(), /0 אושרו · 1 מחכים · 5 לא צריכים כשרות/);
+  assert.match(await k.locator('.kr-row').first().textContent(), /ב-26 רשתות · 4 משפחות.*מחכה לבדיקה/s);
+  await k.locator('.kr-row').first().click();
+  await k.locator('.kr-detail b:has-text("מקורות")').waitFor();
+  // "Not found" waits for a note on where it was looked for.
+  const notFound = k.locator('button:has-text("לא נמצא מקור")');
+  assert.equal(await notFound.isDisabled(), true);
+  // A secondary source is kept but cannot confirm.
+  await k.locator('button:has-text("להוסיף מקור")').click();
+  const form = k.locator('.kr-form');
+  await form.locator('select').first().selectOption('בד"ץ בית יוסף');
+  await form.locator('label:has-text("סוג המקור") select').selectOption('other');
+  await form.locator('label:has-text("מי אמר") input').fill('אתר רשת לדוגמה');
+  await form.locator('label:has-text("קישור") input').fill('https://example.com/p/1');
+  assert.match(await form.textContent(), /לא מספיק לאישור לבד/);
+  await form.locator('button:has-text("לשמור את המקור")').click();
+  await k.locator('.kr-sources li').first().waitFor();
+  assert.match(await k.locator('.kr-sources li').first().textContent(), /מקור משני: לא מספיק לאישור/);
+  assert.equal(await k.locator('.kr-sources button:has-text("לאשר")').count(), 0);
+  // A primary source: confirm it with one tap.
+  await k.locator('button:has-text("להוסיף מקור")').click();
+  await form.locator('select').first().selectOption('בד"ץ בית יוסף');
+  await form.locator('label:has-text("סוג המקור") select').selectOption('authority');
+  await form.locator('label:has-text("מי אמר") input').fill('בד"ץ בית יוסף');
+  await form.locator('label:has-text("קישור") input').fill('https://example.org/cert/1');
+  await form.locator('button:has-text("לשמור את המקור")').click();
+  await k.locator('.kr-sources li').nth(1).waitFor();
+  assert.equal(sent[1][1].kind, 'authority');
+  assert.match(sent[1][1].source_date, /^\d{4}-\d{2}-\d{2}$/, 'today by default');
+  await k.locator('.kr-sources button:has-text("לאשר: בד\\"ץ בית יוסף")').click();
+  await k.locator('.kr-sources .kosher:has-text("זה מה שאושר")').waitFor();
+  assert.deepEqual(sent[2], ['verify', { source_id: 's1', note: '' }]);
+  await k.locator('.kr-detail .input[placeholder^="למשל"]').fill('חיפשתי באתר היצרן');
+  await notFound.click();
+  await page.waitForFunction(() => document.querySelectorAll('.kr-detail').length === 1);
+  assert.deepEqual(sent[3], ['missing', { note: 'חיפשתי באתר היצרן' }]);
+  // Everything still waiting, as files to fill in outside the app.
+  await k.locator('.kr-files summary').click();
+  await k.locator('.kr-files button:has-text("להכין את הקבצים")').click();
+  await k.locator('.kr-files button:has-text("חלק 1")').waitFor();
+  assert.match(await k.locator('.kr-files').textContent(), /7 מוצרים ב-1 קבצים/);
+  const [file] = await Promise.all([page.waitForEvent('download'), k.locator('.kr-files button:has-text("חלק 1")').click()]);
+  assert.equal(file.suggestedFilename(), 'kashrut-part-01.csv');
+  const text = await readFile(await file.path(), 'utf8');
+  assert.match(text, /#,barcode,name,maker,size,chains,kashrut,source_url,confidence,notes/);
+  assert.match(text, /7290000000200,מוצר לדוגמה 0,יצרן,500 גרם,20/);
+  // The lists: each chip asks for its own.
+  await Promise.all([page.waitForResponse((q) => q.url().includes('view=conflict')), k.locator('.chip:has-text("סותר")').click()]);
+  assert.deepEqual([...new Set(views)], ['todo', 'conflict']);
+  const noSideways = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  assert.ok(noSideways, 'nothing scrolls sideways on a phone');
+  assert.deepEqual(errors.filter((e) => !/503/.test(e)), []);
   await page.close();
 });
 
