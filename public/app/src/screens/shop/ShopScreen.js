@@ -17,7 +17,7 @@ import { go } from '../../lib/go.js';
 import { PricePanel, PriceTeaser } from './PricePanel.js';
 import { CartBuilder } from './CartBuilder.js';
 import { StoreMode } from './StoreMode.js';
-import { FinishSheet, TripsCard, TripsSheet } from './Trips.js';
+import { FinishSheet, TripsSheet } from './Trips.js';
 import { loadTrips } from '../../data/shopTrips.js';
 import { takeRecipe } from '../../lib/advisorInbox.js';
 import { Receipts } from './Receipts.js';
@@ -58,6 +58,41 @@ function Intro({ onClose }) {
   </section>`;
 }
 
+// The list's "⋯" menu: everything that is not adding or buying, in one place
+// (share, the advisor, a receipt, past shopping, delete), so the screen itself
+// is the list. Closes on a choice, Escape or a tap outside.
+function ListMenu({ canShare, mailHref, waHref, onCopy, onAdvisor, onReceipt, onTrips, onWhat, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const isOpen = useRef(false);
+  isOpen.current = open;
+  useEffect(() => {
+    const out = (e) => { if (isOpen.current && box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (isOpen.current && e.key === 'Escape') { setOpen(false); box.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('pointerdown', out);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+  }, []);
+  const pick = (fn) => () => { setOpen(false); fn(); };
+  const off = !canShare;
+  return html`<span class="shop-menu" ref=${box}>
+    <button type="button" class="icon-btn shop-menu-btn" aria-label="עוד פעולות לרשימה" aria-expanded=${open} aria-controls="shop-menu-list" onClick=${() => setOpen(!open)}><span aria-hidden="true">⋯</span></button>
+    ${open && html`<span class="shop-menu-list" id="shop-menu-list">
+      <small class="shop-menu-h">לשתף את הרשימה</small>
+      <a class="btn-text" href=${mailHref} aria-disabled=${String(off)} onClick=${() => setOpen(false)}><${Icon} name="mail" size=${17} />לשלוח במייל</a>
+      <a class="btn-text" href=${waHref} target="_blank" rel="noopener" aria-disabled=${String(off)} onClick=${() => setOpen(false)}><${Icon} name="chat" size=${17} />וואטסאפ</a>
+      <button type="button" class="btn-text" disabled=${off} onClick=${pick(onCopy)}><${Icon} name="file" size=${17} />להעתיק</button>
+      <button type="button" class="btn-text" disabled=${off} onClick=${pick(() => window.print())}><${Icon} name="receipt" size=${17} />להדפיס</button>
+      <hr />
+      ${onAdvisor && html`<button type="button" class="btn-text shop-menu-adv" onClick=${pick(onAdvisor)}><${Icon} name="spark" size=${17} />היועץ ממלא את הרשימה</button>`}
+      ${onReceipt && html`<button type="button" class="btn-text shop-menu-receipt" onClick=${pick(onReceipt)}><${Icon} name="camera" size=${17} />לצלם קבלה מהסופר</button>`}
+      ${onTrips && html`<button type="button" class="btn-text shop-menu-trips" onClick=${pick(onTrips)}><${Icon} name="clock" size=${17} />הקניות שלי</button>`}
+      <button type="button" class="btn-text shop-what" onClick=${pick(onWhat)}><${Icon} name="bulb" size=${17} />מה הטאב הזה עושה?</button>
+      ${onDelete && html`<hr /><button type="button" class="btn-text danger shop-archive" onClick=${pick(onDelete)}><${Icon} name="trash" size=${17} />למחוק את הרשימה</button>`}
+    </span>`}
+  </span>`;
+}
+
 // "Shopping": one list for the whole household, live, sorted by department,
 // remembered from one shopping to the next. Built for a computer first (type
 // several items and press Enter; email, copy or print it; WhatsApp last), and works on a phone.
@@ -68,7 +103,8 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const [area, setAreaText] = useState(null);
   const [listening, setListening] = useState(false);
   const input = useRef(null);
-  const [intro, setIntro] = useState(() => !readLocal(INTRO_KEY, ''));
+  // In an open list it waits for "מה הטאב הזה עושה?" in the menu; one list (not the owner) shows it once.
+  const [intro, setIntro] = useState(() => !owner && !readLocal(INTRO_KEY, ''));
   const [prices, setPrices] = useState(false);
   const [advisor, setAdvisor] = useState(false);
   // In the store: the list on the whole screen (the owner first).
@@ -95,6 +131,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const [lists, setLists] = useState(owner ? undefined : null);
   const [openList, setOpenList] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   useEffect(() => {
     if (!owner || !data.hid) return;
     loadLists(data.hid).then(setLists).catch(() => setLists(null));
@@ -139,6 +176,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const groups = grouped(items);
   const open = items.filter((i) => !i.cleared_at);
   const bought = open.filter((i) => i.done).length;
+  const left = open.length - bought;
   const usualList = usual(all);
   // "The previous list" is this list's last shopping (the Shabbat shopping is
   // not offered back on the pharmacy list); what you usually buy is the home's.
@@ -223,8 +261,17 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   return html`<div class="shop-host"><div class="shop">
     ${asUser && html`<div class="card shop-asuser" role="status"><span><b>תצוגת משתמש רגיל</b><small class="muted">כך משפחה רגילה רואה את הקניות, בלי הניסויים של לוח הבעלים.</small></span>
       ${onOwnerView && html`<button type="button" class="btn btn-ghost" onClick=${onOwnerView}>לחזור לתצוגת הבעלים</button>`}</div>`}
-    ${current && html`<div class="shop-listhead"><button type="button" class="back-btn" aria-label="לכל הרשימות" onClick=${() => { setOpenList(null); setPrices(false); }}>→</button><h2>${current.name}</h2>
-      <button type="button" class="btn-text shop-archive" onClick=${() => (open.length ? setDeleting(true) : dropList())}><${Icon} name="trash" size=${15} />למחוק את הרשימה</button></div>`}
+    <div class="shop-listhead">
+      ${current && html`<button type="button" class="back-btn" aria-label="לכל הרשימות" onClick=${() => { setOpenList(null); setPrices(false); }}>→</button>`}
+      <span class="shop-title"><h2>${current ? current.name : 'רשימת הקניות'}</h2>
+        <small class="muted num">${open.length ? (bought ? bought + ' מתוך ' + open.length + ' נקנו' : (open.length === 1 ? 'מוצר אחד' : open.length + ' מוצרים')) : 'ריקה'}</small></span>
+      <${ListMenu} canShare=${left > 0} mailHref=${mailHref} waHref=${waHref} onCopy=${copy}
+        onAdvisor=${owner ? () => { setAdvisor(true); track('shop_advisor_open'); } : null}
+        onReceipt=${owner ? () => { setReceiptOpen(true); window.scrollTo(0, 0); } : null}
+        onTrips=${owner && trips.length ? () => { setHistory(''); track('shop_trips_open'); } : null}
+        onWhat=${() => setIntro(true)}
+        onDelete=${current ? () => (open.length ? setDeleting(true) : dropList()) : null} />
+    </div>
     ${deleting && current && html`<${Sheet} title=${'למחוק את "' + current.name + '"?'} onClose=${() => setDeleting(false)}>
       <div class="stack shop-dellist">
         <p>${open.length === 1 ? 'ברשימה יש עוד מוצר אחד' : 'ברשימה יש עוד ' + open.length + ' מוצרים'}. הם יימחקו יחד עם הרשימה.</p>
@@ -235,25 +282,28 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     <//>`}
     ${owner && prices && html`<${PricePanel} hid=${data.hid} items=${items} receipts=${receipts} onClose=${() => setPrices(false)} onPicked=${(id, barcode) => shop.patch((all) => all.map((x) => (x.id === id ? { ...x, barcode } : x)))} />`}
     <section class="shop-main stack">
-      <div class="shop-head">
-        <span class="muted" style="font-size:14px">עוזרים לכם לחסוך בסופר: רשימה אחת לכל הבית, וכמה נשאר לסופר החודש. ${!intro && html`<button type="button" class="btn-text shop-what" onClick=${() => setIntro(true)}>מה זה?</button>`}</span>
-        <span class="shop-tools">
-          ${owner && html`<button type="button" class="btn store-go" onClick=${() => { setStore(true); track('shop_store'); }} disabled=${!open.some((i) => !i.done)}><${Icon} name="cart" size=${17} />מצב בחנות</button>`}
-          <a class="btn btn-ghost" href=${mailHref} aria-disabled=${String(!open.some((i) => !i.done))}><${Icon} name="mail" size=${17} />לשלוח במייל</a>
-          <button type="button" class="btn btn-ghost" onClick=${copy} disabled=${!open.some((i) => !i.done)}>להעתיק</button>
-          <button type="button" class="btn btn-ghost" onClick=${() => window.print()} disabled=${!open.some((i) => !i.done)}>להדפיס</button>
-          <a class="btn btn-ghost" href=${waHref} target="_blank" rel="noopener" aria-disabled=${String(!open.some((i) => !i.done))}>וואטסאפ</a>
-        </span>
-      </div>
-      <p class="shop-trial" role="note"><b>בהרצה:</b> הטאב חדש ועוד משתפר, וייתכנו תקלות. ראיתם משהו לא תקין? <button type="button" class="btn-text shop-trial-talk" onClick=${() => go('profile/feedback')}>כתבו לנו</button>.</p>
+      ${!withLists && html`<p class="shop-trial" role="note"><b>בהרצה:</b> הטאב חדש ועוד משתפר, וייתכנו תקלות. ראיתם משהו לא תקין? <button type="button" class="btn-text shop-trial-talk" onClick=${() => go('profile/feedback')}>כתבו לנו</button>.</p>`}
       ${intro && html`<${Intro} onClose=${closeIntro} />`}
+      ${owner && receiptOpen && html`<div class="shop-rcpt">
+        <button type="button" class="icon-btn shop-rcpt-x" aria-label="לסגור את הקבלות" onClick=${() => setReceiptOpen(false)}><${Icon} name="x" size=${16} /></button>
+        <${Receipts} hid=${data.hid} receipts=${receipts}
+          onSaved=${(out) => { if (out.saved) setReceipts((r) => [out.saved, ...r]); if (out.history.length) shop.patch((all) => [...all, ...out.history.filter((h) => !all.some((a) => a.id === h.id))]); }}
+          onAddToList=${(list) => add(list, 'receipt')} />
+      </div>`}
+      ${owner && left > 0 && html`<div class="shop-do">
+        <button type="button" class="btn store-go" onClick=${() => { setStore(true); track('shop_store'); }}><${Icon} name="cart" size=${17} />מצב בחנות</button>
+        ${!prices && html`<button type="button" class="btn btn-ghost shop-cost" onClick=${() => { setPrices(true); track('price_open'); }}><${Icon} name="tag" size=${17} />כמה זה יעלה?</button>`}
+      </div>`}
       <form class="shop-add" onSubmit=${submit}>
         <input ref=${input} class="input" value=${text} onInput=${(e) => setText(e.target.value)} onPaste=${(e) => pasteList(e, setText)} maxLength="2000"
           aria-label="מה להוסיף לרשימה" placeholder="מה להוסיף? אפשר כמה ביחד: חלב, 2 ביצים, לחם" />
         ${canListen() && html`<button type="button" class=${'icon-btn shop-mic' + (listening ? ' on' : '')} aria-label="להוסיף בקול" onClick=${voice}><${Icon} name="mic" size=${19} /></button>`}
         <button type="submit" class="btn" disabled=${busy || !text.trim()}>להוסיף</button>
       </form>
-      ${owner && html`<button type="button" class="card adv-cta" onClick=${() => { setAdvisor(true); track('shop_advisor_open'); }}><span class="adv-spark" aria-hidden="true"><${Icon} name="spark" size=${18} /></span><span><b>היועץ מכין עגלה</b><small class="muted">לשבוע, לשבת, לחג או לאורחים: לפי מספר האנשים ומה שאתם קונים בדרך כלל.</small></span><span aria-hidden="true">‹</span></button>`}
+      ${(prev.length > 0 || usualList.length > 0) && html`<div class="shop-ideas" role="group" aria-label="להוסיף מהר">
+        ${prev.length > 0 && html`<button type="button" class="chip shop-again" onClick=${() => add(prev.map((i) => ({ name: i.name, qty: i.qty, aisle: i.aisle && i.aisle !== 'other' ? i.aisle : aisleOf(i.name) })), 'reuse')}>↺ כמו בפעם הקודמת (${prev.length})</button>`}
+        ${usualList.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'reuse')}>+ ${n}</button>`)}
+      </div>`}
       ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} />`}
       ${owner && finishing && html`<${FinishSheet} data=${data} items=${items} onClose=${() => setFinishing(false)}
         onDone=${(trip, withReceipt) => { setFinishing(false); setTrips((t) => [trip, ...t]); shop.reload(); if (withReceipt) setHistory(trip.id); }} />`}
@@ -261,7 +311,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         onChanged=${(t) => setTrips((all) => all.map((x) => (x.id === t.id ? { ...x, ...t } : x)))}
         onRemoved=${(ids) => shop.patch((all) => all.filter((x) => !ids.includes(x.id)))} />`}
       ${owner && advisor && html`<${CartBuilder} hid=${data.hid} items=${items} receipts=${receipts} people=${data.people} shared=${sharedRecipe} onClose=${() => { setAdvisor(false); setSharedRecipe(null); }} toList=${withLists ? async () => openList : null} onAdded=${() => { shop.reload && shop.reload(); track('shop_advisor_add'); }} />`}
-      ${open.length === 0 && html`<div class="card empty shop-empty"><b style="color:var(--text)">הרשימה ריקה</b><span>כותבים למעלה מה צריך, או לוחצים על משהו מ"מה שאתם קונים בדרך כלל".</span></div>`}
+      ${open.length === 0 && html`<div class="card empty shop-empty"><b style="color:var(--text)">הרשימה ריקה</b><span>כותבים למעלה מה צריך${prev.length || usualList.length ? ', או לוחצים על אחד הכפתורים מתחת' : ''}.</span></div>`}
       <div class="shop-groups">${groups.map((g) => html`<div class="shop-group" key=${g.aisle}>
         <h2 class="shop-aisle"><${Icon} name=${AISLE_ICON[g.aisle] || 'cart'} size=${15} stroke=${1.8} />${g.label}<span class="shop-aisle-n">${g.items.filter((i) => !i.done).length || ''}</span></h2>
         <div class="card shop-items">
@@ -277,34 +327,15 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       <div class="shop-print" aria-hidden="true">
         <h1>רשימת קניות</h1>
         <p>${new Date().toLocaleDateString('he-IL')}${fb ? ' · נשאר לסופר החודש: ' + money(Math.max(0, fb.left)) : ''}</p>
-        ${groups.map((g) => { const left = g.items.filter((i) => !i.done); return left.length ? html`<div class="pg"><b>${g.label}</b>${left.map((i) => html`<div class="pl"><span class="pc"></span>${i.name}${i.qty ? ' (' + i.qty + ')' : ''}</div>`)}</div>` : null; })}
+        ${groups.map((g) => { const l = g.items.filter((i) => !i.done); return l.length ? html`<div class="pg"><b>${g.label}</b>${l.map((i) => html`<div class="pl"><span class="pc"></span>${i.name}${i.qty ? ' (' + i.qty + ')' : ''}</div>`)}</div>` : null; })}
       </div>
     </section>
     <aside class="shop-side stack">
       ${!owner && html`<${PriceTeaser} />`}
-      ${owner && !prices && open.some((i) => !i.done) && html`<div class="card stack shop-prices-cta">
-        <b>כמה הרשימה תעלה?</b>
-        <span class="muted" style="font-size:14px;line-height:1.5">לכל מוצר נבחר המוצר הזול ביותר בכשרות שבחרתם, ורואים כמה כל הרשימה עולה בכל רשת.</span>
-        <button type="button" class="btn" onClick=${() => { setPrices(true); track('price_open'); }}><${Icon} name="cart" size=${17} />השוואת מחירים</button>
-      </div>`}
-      ${fb && html`<div class="card stack shop-budget">
-        <div class="sec-row"><b>נשאר לסופר החודש</b><b class="num">${money(Math.max(0, fb.left))}</b></div>
+      ${fb && html`<div class="card shop-budget">
+        <div class="sec-row"><span>נשאר לסופר החודש</span><b class="num">${money(Math.max(0, fb.left))}</b></div>
         <span class="bar"><span style=${'width:' + Math.min(100, Math.round((fb.spent / fb.budget) * 100)) + '%;background:' + (fb.left < 0 ? 'var(--danger)' : 'var(--accent)')}></span></span>
-        <span class="muted" style="font-size:13px">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + ' · הוצאתם ' + money(fb.spent)}</span>
-        ${fb.left > 0 && html`<span class="shop-week">כדי לעמוד בתקציב: עד <b class="num">${money(perWeek(fb.left))}</b> לשבוע עד סוף החודש</span>`}
-      </div>`}
-      ${owner && html`<${TripsCard} trips=${trips} onOpen=${() => { setHistory(''); track('shop_trips_open'); }} />`}
-      ${owner && html`<${Receipts} hid=${data.hid} receipts=${receipts}
-        onSaved=${(out) => { if (out.saved) setReceipts((r) => [out.saved, ...r]); if (out.history.length) shop.patch((all) => [...all, ...out.history.filter((h) => !all.some((a) => a.id === h.id))]); }}
-        onAddToList=${(list) => add(list, 'receipt')} />`}
-      ${prev.length > 0 && html`<div class="card stack" style="gap:8px">
-        <b>הרשימה מהפעם הקודמת</b>
-        <span class="muted" style="font-size:14px;line-height:1.5">${prev.slice(0, 6).map((i) => i.name).join(', ')}${prev.length > 6 ? ' ועוד ' + (prev.length - 6) : ''}</span>
-        <button type="button" class="btn btn-ghost" onClick=${() => add(prev.map((i) => ({ name: i.name, qty: i.qty, aisle: i.aisle && i.aisle !== 'other' ? i.aisle : aisleOf(i.name) })), 'reuse')}>להחזיר את כל ${prev.length} לרשימה</button>
-      </div>`}
-      ${usualList.length > 0 && html`<div class="card stack" style="gap:8px">
-        <b>מה שאתם קונים בדרך כלל</b>
-        <div class="chips">${usualList.map((n) => html`<button type="button" class="chip" onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'reuse')}>+ ${n}</button>`)}</div>
+        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left)) + ' לשבוע עד סוף החודש' : '')}</small>
       </div>`}
       ${!owner && html`<form class="card stack shop-area" style="gap:8px" onSubmit=${saveArea}>
         <b>איפה אתם קונים?</b>

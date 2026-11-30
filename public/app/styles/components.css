@@ -2322,7 +2322,37 @@ body.store-on { overflow: hidden; }
 .sl-pg i { display: block; height: 100%; background: var(--income); }
 .sl-more { justify-content: center; color: var(--accent); font-weight: 700; font-size: 14px; }
 .shop-listhead { display: flex; align-items: center; gap: 10px; }
-.shop-listhead h2 { margin: 0; flex: 1; font-family: var(--font-display); font-size: 24px; }
+.shop-listhead h2 { margin: 0; font-family: var(--font-display); font-size: 24px; overflow-wrap: anywhere; }
+.shop-title { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.shop-title small { font-size: 13px; }
+/* The list's "⋯" menu: share, the advisor, a receipt, past shopping, delete. */
+.shop-menu { position: relative; display: inline-flex; flex: none; }
+.shop-menu-btn { width: 42px; height: 42px; font-size: 22px; line-height: 1; }
+.shop-menu-list { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 6; width: min(270px, calc(100vw - 32px)); display: grid; gap: 1px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: 0 12px 30px var(--scrim); animation: fade-in .14s ease; }
+.shop-menu-list .btn-text { display: flex; align-items: center; gap: 10px; justify-content: flex-start; min-height: 44px; padding: 0 12px; border-radius: var(--radius-s); color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; text-align: start; }
+.shop-menu-list .btn-text:hover { background: var(--surface-2); }
+.shop-menu-list .btn-text.danger { color: var(--danger); }
+.shop-menu-list a[aria-disabled="true"], .shop-menu-list .btn-text:disabled { opacity: .45; pointer-events: none; }
+.shop-menu-list svg { color: var(--muted); flex: none; }
+.shop-menu-list .danger svg { color: var(--danger); }
+.shop-menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+.shop-menu-h { padding: 6px 12px 2px; color: var(--muted); font-size: 12px; font-weight: 700; }
+/* The two things you do with a list: shop it, and see what it costs. */
+.shop-do { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shop-do .btn { min-height: 46px; gap: 6px; padding-inline: 10px; }
+.shop-do .btn:only-child { grid-column: 1 / -1; }
+/* Add quickly: last time, and what you usually buy, in one scrolling row. */
+.shop-ideas { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 2px; }
+.shop-ideas::-webkit-scrollbar { display: none; }
+.shop-ideas .chip { flex: none; color: var(--text); }
+.shop-again { border-color: var(--accent); color: var(--accent) !important; }
+.shop-budget { display: grid; gap: 6px; padding: 12px 14px; }
+/* A receipt, opened from ⋯: the receipts card above the list, with a way to close it. */
+.shop-rcpt { position: relative; }
+.shop-rcpt .rcpt-head { padding-inline-end: 40px; }
+.shop-rcpt-x { position: absolute; top: 10px; inset-inline-end: 10px; z-index: 1; width: 36px; height: 36px; }
+.shop-budget .sec-row span { font-size: 14px; color: var(--muted); }
+.shop-budget small { font-size: 13px; }
 .shop-listhead .back-btn { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
 .shop-archive { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
 .shop-dellist p { margin: 0; line-height: 1.5; }
