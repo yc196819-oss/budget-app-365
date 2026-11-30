@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chooseAll, basket, sizeOfProduct, validOffers, notIt, notBasic } from '../public/app/src/domain/prices.js';
+import { chooseAll, basket, sizeOfProduct, validOffers, notIt, notBasic, searchTerm } from '../public/app/src/domain/prices.js';
 
 // An item written plainly ("שמן זית", "מלח", "קמח"), with no brand and no
 // kind, is each chain's cheapest plain product of it (2026-11-30): not one
@@ -118,4 +118,40 @@ test('a product chosen by hand stays the same at every chain that sells it', () 
   const [c] = chooseAll([{ id: 1, name: 'שמן זית', barcode: habib.barcode }], { 'שמן זית': products });
   assert.equal(c.status, 'chosen');
   for (const r of basket([c])) if (habib.offers.some((o) => o.chain === r.chain)) assert.equal(r.lines[0].product.barcode, habib.barcode, r.chain);
+});
+
+// 2026-11-30, kobi: "לא יכול להיות שאין ברמי לוי תפוחי אדמה". The list said
+// "תפוחי אדמה" and the search asked for that, but most chains write "תפוח
+// אדמה". And Rami Levy's Shabbat candles have no weight in its file, so they
+// did not stand for candles of 180 grams. (Real rows of that day.)
+const R = (barcode, name, qty, unit, offers) => ({ barcode, name, names: [], qty, unit, kosher: {}, offers: offers.map(([chain, price]) => ({ chain, chain_name: chain, price })) });
+test('potatoes are searched as the chains write them, and found at Rami Levy', () => {
+  assert.equal(searchTerm('תפוחי אדמה'), 'תפוח אדמה');
+  assert.equal(searchTerm('תפוח אדמה'), 'תפוח אדמה');
+  assert.equal(searchTerm('תפוחי אדמה אדומים'), 'תפוח אדמה אדום');
+  const products = [
+    R('7290018825020', 'תפוח אדמה גורמה דודו', 1, 'קילוגרם', [['shufersal', 9.9], ['osher-ad', 21.9], ['salach-dabach', 7.9], ['tiv-taam', 8.9]]),
+    R('7290000002111', 'תפוח אדמה לבן ארוז', 1, 'קילוגרם', [['rami-levy', 5]]),
+    R('7290001867037', 'תפוח אדמה לבן ארוז', 1, '1קילוגרם', [['shufersal', 6.9], ['super-yuda', 5.9]]),
+    R('7290009002997', 'תפוח אדמה תפזורת', 1, 'יחידה', [['osher-ad', 6.9]]),
+    R('7290018825013', 'תפוחי אדמה אדום ארוז', 1, 'קילוגרם', [['fresh-market', 5.8], ['osher-ad', 29.9], ['salach-dabach', 5.9], ['tiv-taam', 5.9]]),
+  ];
+  const [c] = chooseAll([{ id: 1, name: 'תפוחי אדמה' }], { 'תפוחי אדמה': products });
+  const rows = basket([c]);
+  for (const chain of ['rami-levy', 'shufersal', 'osher-ad']) {
+    const l = rows.find((r) => r.chain === chain).lines[0];
+    assert.ok(l.product, chain + ' has potatoes');
+    assert.ok(l.cost <= 8, chain + ' ' + l.product.name + ' ₪' + l.cost);
+  }
+});
+test('Shabbat candles with no size in a chain\'s file still count there', () => {
+  const products = [
+    R('7290005095467', 'נרות שבת מס 4 180גרם', 180, '100 גרם', [['keshet', 4.9], ['shufersal', 4.9], ['stop-market', 4.5], ['tiv-taam', 6.4]]),
+    R('7290002128403', 'נרות שבת מס 4', null, null, [['fresh-market', 3.9], ['rami-levy', 3], ['super-yuda', 3.9]]),
+    R('7290002128137', 'נרות שבת 8/72 מנורה', 1, 'יחידות', [['rami-levy', 32.3]]),
+  ];
+  const [c] = chooseAll([{ id: 1, name: 'נרות שבת' }], { 'נרות שבת': products });
+  const l = basket([c]).find((r) => r.chain === 'rami-levy').lines[0];
+  assert.ok(l.product, 'Rami Levy has candles');
+  assert.equal(l.price, 3, l.product.name);
 });
