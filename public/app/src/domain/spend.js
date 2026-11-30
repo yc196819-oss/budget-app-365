@@ -32,3 +32,10 @@ export function chainQuery(description) {
   const first = key.split(' ')[0] || '';
   return first.length >= 3 ? first : key;
 }
+
+// The transactions behind one period (a month, or the 12 months), newest
+// first: what a category's sheet lists under the bars.
+export function periodTxs(txs, periodMonths, match = () => true) {
+  return (txs || []).filter((t) => isExpense(t) && match(t) && periodMonths.some((mo) => monthShare(t, mo) > 0))
+    .sort((a, b) => (a.tx_date < b.tx_date ? 1 : -1));
+}
