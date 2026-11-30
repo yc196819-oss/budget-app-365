@@ -77,6 +77,8 @@ test('spending by payment method: each card, the bank card charge, and what is n
   assert.equal(line('עו"ש').monthly[4], 80);
   // "credit" without a card is only the default: it is not counted as a card.
   assert.equal(line('לא ידוע').monthly[3], 45);
+  // Ready for a household that counts them as credit: Sep 600+45, Oct 2250.
+  assert.deepEqual(r.creditCardsWithUnknown, { monthly: [0, 0, 300, 645, 2250, 100], avgFullMonths: 1065 });
   assert.equal(r.lines[0].what, 'הוראת קבע');
   assert.ok(!JSON.stringify(r).includes('⁦'));
 });
@@ -85,4 +87,6 @@ test('the advisor summary carries spending by payment method', () => {
   const s = buildSummary({ txs: [{ type: 'expense', tx_date: '2026-10-03', amount: 400, card_id: 'k1', spread: 'month' }], categories: [], budgets: [], cards: [{ id: 'k1', name: 'ויזה כאל' }], today: new Date('2026-11-15T12:00:00') });
   assert.equal(s.spendingByPaymentMethod.allCreditCards.monthly[4], 400);
   assert.equal(s.spendingByPaymentMethod.lines[0].what, 'כרטיס אשראי ויזה כאל');
+  // Nothing without a card: no second total.
+  assert.equal(s.spendingByPaymentMethod.creditCardsWithUnknown, undefined);
 });

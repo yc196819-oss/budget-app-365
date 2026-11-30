@@ -134,10 +134,14 @@ export function byPaymentMethod({ txs, cards = [], accounts = [], today = new Da
   const out = [...lines.values()].filter((l) => l.amounts.some((a) => a > 0)).map((l) => ({ what: l.what.trim(), kind: l.kind, monthly: l.amounts.map(round), avgFullMonths: avg(l.amounts) }));
   const credit = out.filter((l) => l.kind === 'credit_card');
   const creditAmounts = months.map((_mo, i) => sum(credit, (l) => l.monthly[i]));
+  // For a household that said to count lines without a card as credit.
+  const unknown = out.find((l) => l.kind === 'unknown');
+  const withUnknown = unknown ? creditAmounts.map((a, i) => a + unknown.monthly[i]) : null;
   return {
     months: months.map((mo, i) => MONTH_NAMES[mo.m] + ' ' + mo.y + (i === months.length - 1 ? ' (עד היום)' : '')),
     avgOf: full.map((mo) => MONTH_NAMES[mo.m] + ' ' + mo.y).join(', '),
     allCreditCards: { monthly: creditAmounts, avgFullMonths: avg(creditAmounts) },
+    ...(withUnknown ? { creditCardsWithUnknown: { monthly: withUnknown, avgFullMonths: avg(withUnknown) } } : {}),
     lines: out.sort((a, b) => b.avgFullMonths - a.avgFullMonths || b.monthly.at(-1) - a.monthly.at(-1))
   };
 }
