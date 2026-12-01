@@ -1351,3 +1351,43 @@ test('on a computer the tab uses the width: lists beside the comparing, two colu
   assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
   await phone.page.close();
 });
+
+// 2026-12-01: where a chain has no package of about the size asked, its
+// plain one of another size is offered and marked ("גודל אחר: 570 גרם"),
+// not "missing"; "ביצים" alone is a tray of 30. (Made-up products and prices.)
+test('prices: another size is offered at a chain and marked with its size', async () => {
+  const { page, errors } = await open(390, (d) => {
+    d.tables.shopping_items = [
+      { id: 's1', household_id: d.hid, name: 'ביצים', qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null },
+      { id: 's2', household_id: d.hid, name: 'רסק עגבניות', qty: null, aisle: 'dry', done: false, created_at: '2026-11-08T08:01:00Z', cleared_at: null }
+    ];
+    d.tables.price_prefs = [{ household_id: d.hid, kosher: 'any' }];
+  }, OWNER);
+  const egg = (barcode, name, qty, offers) => ({ barcode, name, names: name, maker: 'משק', qty, unit: 'יחידות', offers, kosher: { open: 'רבנות' } });
+  const paste = (barcode, name, qty, offers) => ({ barcode, name, names: name, maker: 'שימורים', qty, unit: 'גרם', offers, kosher: { open: 'רבנות' } });
+  const { cat } = await priceRoutes(page);
+  cat['ביצים'] = [
+    egg('2030', 'ביצים 30 יחידות M', 30, [{ chain: 'x', chain_name: 'רשת א', price: 33.5 }, { chain: 'mishnat-yosef', chain_name: 'משנת יוסף', price: 34 }]),
+    egg('2012', 'ביצים 12 יחידות L', 12, [{ chain: 'y', chain_name: 'רשת ב', price: 12.9 }, { chain: 'x', chain_name: 'רשת א', price: 14.9 }])
+  ];
+  cat['רסק עגבניות'] = [
+    paste('4100', 'רסק עגבניות 100 גרם', 100, [{ chain: 'x', chain_name: 'רשת א', price: 2.5 }, { chain: 'mishnat-yosef', chain_name: 'משנת יוסף', price: 2.6 }]),
+    paste('4570', 'רסק עגבניות 570 גרם', 570, [{ chain: 'y', chain_name: 'רשת ב', price: 7.9 }])
+  ];
+  await page.click('.shop-cost');
+  await page.waitForSelector('.price-item');
+  // The cheapest chain here is רשת ב: a pack of 12 and a 570 gram jar, both marked.
+  const eggs = page.locator('.price-item', { hasText: 'ביצים' }).first();
+  await eggs.locator('.pp-tag.t-swap').waitFor();
+  assert.match(await eggs.textContent(), /ביצים 12 יחידות L/);
+  assert.match(await eggs.locator('.pp-tag.t-swap').textContent(), /גודל אחר: 12 יחידות/);
+  const tomato = page.locator('.price-item', { hasText: 'רסק עגבניות' }).first();
+  assert.match(await tomato.locator('.pp-tag.t-swap').textContent(), /גודל אחר: 570 גרם/);
+  assert.equal(await page.locator('.pp-tag.t-miss').count(), 0, 'nothing "missing"');
+  // The chain's line says how many are another size (not "similar products").
+  assert.match(await page.locator('.pp-bar-x', { hasText: 'בגודל אחר' }).first().textContent(), /2 בגודל אחר/);
+  assert.doesNotMatch(await page.locator('.pp-bar-x', { hasText: 'בגודל אחר' }).first().textContent(), /דומ/);
+  if (process.env.PREVIEW_DIR) { await eggs.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: process.env.PREVIEW_DIR + '/other-size.png' }); }
+  assert.deepEqual(errors, []);
+  await page.close();
+});

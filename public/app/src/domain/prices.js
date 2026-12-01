@@ -346,7 +346,7 @@ const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s
 // chain's plain one comes first, and only the plain ones stand in for each
 // other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
 // "שמן זית" each chain's cheapest olive oil).
-const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה/;
+const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה/;
 // Any of the words found that the list did not ask for (every one counts:
 // "אורז פרסי" for "אורז" is Persian rice, though "אורז" was asked).
 const NOT_IT_ALL = new RegExp(NOT_IT.source, 'g');
@@ -415,7 +415,11 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   const most = Math.max(...near.map(sold));
   // (Not fresh food by weight: each chain sells it under its own code, so
   // the one most chains sell is a pack, not the tomatoes themselves.)
-  const close = most >= 4 && !byWeight ? near.filter((x) => sold(x) >= most * 0.5) : near;
+  // What a family means by the bare word, in size: "ביצים" is a tray of 30
+  // (2026-12-01, kobi), even where trays are sold at fewer chains.
+  const preset = USUAL_SIZE.find(([re]) => re.test(String(what).trim()));
+  const isPreset = (x) => { const z = preset && sizeOfProduct(x.p); return !!z && z.unit === preset[1].unit && z.qty === preset[1].qty; };
+  const close = most >= 4 && !byWeight ? near.filter((x) => sold(x) >= most * 0.5 || isPreset(x)) : near;
   // Per liter, kilo or unit, only between products sized the same way (eggs
   // per egg are not compared with flour per kilo); the rest by package price,
   // after them.
@@ -430,6 +434,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // liter of milk, a kilo of rice) before a bigger or smaller one, so every
   // chain is compared on the same thing.
   const usualSize = (() => {
+    if (preset && mainUnit === preset[1].unit && close.some(isPreset)) return preset[1].qty;
     const w = new Map();
     // (from the plain products, when there are: the usual size of "במבה" is
     // the plain one's, not the flavours').
@@ -500,6 +505,9 @@ const AS_SOLD = [
 // What a family means by the bare word: the price-controlled standard one.
 // ("לחם" is the standard bread every chain has, "חלב" the regular 3% milk.)
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
+// The package a bare word means, when the chains sell several: "ביצים" is a
+// tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
+const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }]];
 // A chain's name as people know it: some old rows say "Osher Ad (אושר עד)".
 export function chainHe(name) {
   const m = /^[A-Za-z][^(]*\(([^)]+)\)\s*$/.exec(String(name || '').trim());
@@ -638,13 +646,24 @@ export function nearby(catalog, on, stores = null) {
 // price is counted for the picked size, so a bigger package is not "dearer".
 // `loose`: from half to twice the size, when a chain has nothing closer (a
 // 500 gram rice for a 1 kilo one is still rice there, counted per kilo).
+// `loose` 'any': any size up to ten times bigger or smaller, the last resort
+// before "missing" (2026-12-01, kobi: offer a 570 gram tomato paste where no
+// 100 gram one is sold, and say it is another size).
 export function equivalent(pick, other, loose = false) {
   const a = sizeOfProduct(pick), b = sizeOfProduct(other);
   if (!a && !b) return 1;
   if (!a || !b || a.unit !== b.unit) return 0;
   const r = a.qty / b.qty;
+  if (loose === 'any') return r >= 0.1 && r <= 10 ? r : 0;
   return loose ? (r >= 0.5 && r <= 2 ? r : 0) : r >= 0.8 && r <= 1.25 ? r : 0;
 }
+// Not about the same size (outside 80% to 125%): shown as "another size".
+const otherSize = (pick, p) => {
+  const a = sizeOfProduct(pick), b = sizeOfProduct(p);
+  if (!a || !b || a.unit !== b.unit) return false;
+  const r = a.qty / b.qty;
+  return r < 0.8 || r > 1.25;
+};
 const offerAt = (p, chain) => validOffers(p).find((o) => o.chain === chain);
 // Fresh food: a chain's price above what it can cost (a kilo dearer than the
 // ceiling, one piece priced like several kilos) is a mistake in its file.
@@ -721,7 +740,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
     if (o.store && !stores.has(o.chain)) stores.set(o.chain, o.store);
   }
   const rows = [...chains.entries()].map(([chain, name]) => {
-    let total = 0, missing = 0, swaps = 0, gap = 0, saved = 0;
+    let total = 0, missing = 0, swaps = 0, sizes = 0, gap = 0, saved = 0;
     const lines = [];
     for (const c of picks) {
       const q = qtyOf(c);
@@ -756,10 +775,15 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       // where it costs under two thirds of the plain one)
       const swapFrom = (list) => {
         let found = null;
-        for (const loose of [false, true]) {
+        for (const loose of c.byWeight ? [false, true] : [false, true, 'any']) {
           for (const p of list) {
             if (p.barcode === c.pick.barcode) continue;
-            const r = equivalent(c.pick, p, loose) || (loose && !c.byWeight && unsizedLike(c.pick, p, chain));
+            // (another size only of the plain kind: almond flour is not
+            // "flour" in another size)
+            // and every word asked is in its name: make-up wipes are not
+            // "wet wipes")
+            if (loose === 'any' && (notBasic(p.name, c.query) || !words(c.query).every((w) => hit(w, words(p.name))))) continue;
+            const r = equivalent(c.pick, p, loose) || (loose === true && !c.byWeight && unsizedLike(c.pick, p, chain));
             const po = r && offerAt(p, chain);
             if (!po || tooDear(c, p, po)) continue;
             let o;
@@ -773,6 +797,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
           }
           if (found) break;
         }
+        if (found && !c.byWeight && otherSize(c.pick, found.product)) found.otherSize = true;
         return found;
       };
       const plainSwap = c.plain && c.plain.length ? swapFrom(c.plain) : null;
@@ -791,14 +816,14 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         }
       }
       if (best) {
-        total += best.price * q; swaps++; saved += best.d.saved;
-        lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, promo: best.d.promo, other: best.d.other, swap: true });
+        total += best.price * q; swaps++; if (best.otherSize) sizes++; saved += best.d.saved;
+        lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
       } else { missing++; gap += typicalPrice(c.pick) * q; lines.push({ id: c.id, product: null, price: null, swap: false }); }
     }
     // An online shop: its delivery is part of what the list costs there.
     const delivery = deliveryOf(chain, total);
     if (delivery && lines.some((l) => l.product)) total += delivery.fee;
-    return { chain, name, store: stores.get(chain) || null, total: Math.round(total * 100) / 100, missing, swaps, lines,
+    return { chain, name, store: stores.get(chain) || null, total: Math.round(total * 100) / 100, missing, swaps, ...(sizes ? { sizes } : {}), lines,
       ...(delivery ? { delivery } : {}),
       saved: Math.round(saved * 100) / 100,
       // About what the missing products add, at their usual price elsewhere.
@@ -861,7 +886,7 @@ export function chainListText(row, items) {
     if (!l) { unpriced.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '')); continue; }
     if (!l.product) { missing.push(it.name); continue; }
     const z = sizeText(sizeOfProduct(l.product));
-    lines.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '') + ': ' + l.product.name + (z && !l.product.name.includes(z) ? ' ' + z : '') + ' · ' + money(l.cost != null ? l.cost : l.price) + (l.promo ? ' (במבצע)' : ''));
+    lines.push('☐ ' + it.name + (it.qty ? ' ' + it.qty : '') + ': ' + l.product.name + (z && !l.product.name.includes(z) ? ' ' + z : '') + ' · ' + money(l.cost != null ? l.cost : l.price) + (l.promo ? ' (במבצע)' : '') + (l.otherSize ? ' (גודל אחר)' : ''));
   }
   return ['רשימה לקנייה ב' + row.name + (row.store ? ' (' + row.store + ')' : '') + ': בערך ' + money(row.total) + (row.delivery ? ' (כולל משלוח ' + money(row.delivery.fee) + ')' : ''), '', ...lines,
     ...(unpriced.length ? ['', 'ועוד, בלי מחיר בהשוואה (טרי במשקל או לא נמצא):', ...unpriced] : []),
