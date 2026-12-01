@@ -1368,6 +1368,9 @@ test('prices: another size is offered at a chain and marked with its size', asyn
   const tomato = page.locator('.price-item', { hasText: 'רסק עגבניות' }).first();
   assert.match(await tomato.locator('.pp-tag.t-swap').textContent(), /גודל אחר: 570 גרם/);
   assert.equal(await page.locator('.pp-tag.t-miss').count(), 0, 'nothing "missing"');
+  // The chain's line says how many are another size (not "similar products").
+  assert.match(await page.locator('.pp-bar-x', { hasText: 'בגודל אחר' }).first().textContent(), /2 בגודל אחר/);
+  assert.doesNotMatch(await page.locator('.pp-bar-x', { hasText: 'בגודל אחר' }).first().textContent(), /דומ/);
   if (process.env.PREVIEW_DIR) { await eggs.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: process.env.PREVIEW_DIR + '/other-size.png' }); }
   assert.deepEqual(errors, []);
   await page.close();

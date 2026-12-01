@@ -740,7 +740,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
     if (o.store && !stores.has(o.chain)) stores.set(o.chain, o.store);
   }
   const rows = [...chains.entries()].map(([chain, name]) => {
-    let total = 0, missing = 0, swaps = 0, gap = 0, saved = 0;
+    let total = 0, missing = 0, swaps = 0, sizes = 0, gap = 0, saved = 0;
     const lines = [];
     for (const c of picks) {
       const q = qtyOf(c);
@@ -816,14 +816,14 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         }
       }
       if (best) {
-        total += best.price * q; swaps++; saved += best.d.saved;
+        total += best.price * q; swaps++; if (best.otherSize) sizes++; saved += best.d.saved;
         lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
       } else { missing++; gap += typicalPrice(c.pick) * q; lines.push({ id: c.id, product: null, price: null, swap: false }); }
     }
     // An online shop: its delivery is part of what the list costs there.
     const delivery = deliveryOf(chain, total);
     if (delivery && lines.some((l) => l.product)) total += delivery.fee;
-    return { chain, name, store: stores.get(chain) || null, total: Math.round(total * 100) / 100, missing, swaps, lines,
+    return { chain, name, store: stores.get(chain) || null, total: Math.round(total * 100) / 100, missing, swaps, ...(sizes ? { sizes } : {}), lines,
       ...(delivery ? { delivery } : {}),
       saved: Math.round(saved * 100) / 100,
       // About what the missing products add, at their usual price elsewhere.
