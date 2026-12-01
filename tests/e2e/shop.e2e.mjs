@@ -1287,10 +1287,10 @@ test('"הרשימות שלי": the lists like chats; a new list opens, items go 
   await page.waitForFunction(() => document.querySelectorAll('.sl-chat').length === 2);
   const rows = await page.locator('.sl-chat').allTextContents();
   assert.ok(rows.some((r) => /לשבת.*חלות, יין/.test(r)) && rows.some((r) => /הרשימה שלי.*חלב/.test(r)), rows.join(' | '));
-  // A list with things on it is not closed.
+  // A list with things on it is not deleted without asking first.
   await page.locator('.sl-chat', { hasText: 'הרשימה שלי' }).click();
   await page.click('.shop-archive');
-  await page.waitForSelector('.toast');
+  await page.waitForSelector('.shop-dellist');
   assert.ok(!db.tables.shopping_lists.find((l) => l.name === 'הרשימה שלי').archived_at);
   assert.deepEqual(errors, []);
   await page.close();
