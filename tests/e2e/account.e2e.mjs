@@ -679,11 +679,30 @@ test('owner on a phone: the main screen has the numbers and a button for each pa
   // Nothing long on the main screen: the parts open on their own page.
   assert.equal(await s.locator('.admin-funnel').count(), 0);
   await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
-  await s.locator('.admin-funnel').waitFor();
+  // Inside, the same look: a big card with the number that matters, small tiles, then tabs.
+  await s.locator('.admin-page-hero').waitFor();
+  assert.match(await s.locator('.admin-page-hero').textContent(), /פעילות ומשתמשים7פעילים היום/);
+  assert.deepEqual(await s.locator('.admin-mini span').allTextContents(), ['השבוע', 'החודש', 'זמן באתר היום']);
   assert.equal(await s.locator('.admin-bento').count(), 0);
-  // The activity page: minutes each day, the estimate drawn lighter.
+  // The first tab: minutes each day, the estimate drawn lighter.
   assert.equal(await s.locator('.admin-time .admin-bar').count(), 2);
   assert.equal(await s.locator('.admin-time .admin-bar.is-guess').count(), 1);
+  assert.equal(await s.locator('.admin-funnel').count(), 0);
+  await s.locator('.admin-tabs button:has-text("צמיחה")').click();
+  await s.locator('.admin-funnel').waitFor();
+  await s.locator('button:has-text("לוח הבעלים")').click();
+  await s.locator('.admin-bento').waitFor();
+  // The live island opens into what is going on now; a row opens its part.
+  await s.locator('.admin-island-pill').click();
+  assert.match(await s.locator('.admin-island-body').textContent(), /מחוברים עכשיו: 3/);
+  await s.locator('.admin-island-row:has-text("מחוברים עכשיו")').click();
+  await s.locator('.admin-page-hero').waitFor();
+  await s.locator('button:has-text("לוח הבעלים")').click();
+  // The command bar: typing a part's name and Enter opens it.
+  await s.locator('.admin-cmd').click();
+  await s.locator('.admin-cmd-open input').fill('תקלות');
+  await s.locator('.admin-cmd-open input').press('Enter');
+  await s.locator('.admin-sec-system').waitFor();
   await s.locator('button:has-text("לוח הבעלים")').click();
   await s.locator('.admin-bento').waitFor();
   // A sideways swipe goes back too.
