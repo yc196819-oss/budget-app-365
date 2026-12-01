@@ -17,7 +17,7 @@ function learnPrompt(context, today) {
   return `אתה עוזר למשק בית בישראל לעדכן את האפליקציה שלו מתוך שיחה עם היועץ הפיננסי. היום: ${today}.
 קרא את השיחה והצע רק עדכונים שבני הזוג עצמם אמרו או אישרו במפורש. לא עצות של היועץ שלא אושרו, לא ניחושים, לא רגשות רגעיים, לא פרטים רפואיים.
 סוגי עדכונים (kind):
-- memory: החלטה, העדפה קבועה או עובדה יציבה שכדאי לזכור לשיחות הבאות. {"kind":"memory","text":"משפט קצר עד 80 תווים","memKind":"decision|preference|goal|fact"}
+- memory: החלטה, העדפה קבועה או עובדה יציבה שכדאי לזכור לשיחות הבאות. {"kind":"memory","text":"משפט קצר עד 80 תווים","memKind":"decision|preference|goal|fact"} — למשל כשהיועץ שאל אם לספור באשראי הוצאות שהוזנו בלי כרטיס והמשתמש ענה: {"kind":"memory","text":"הוצאות בלי כרטיס נספרות באשראי","memKind":"preference"} (או "לא נספרות באשראי").
 - goal: יעד חיסכון חדש או הוצאה גדולה מתוכננת. {"kind":"goal","name":"...","target_amount":0,"saved_amount":0,"target_date":"YYYY-MM-DD או null"}
 - goal_update: שינוי ביעד קיים (רק id מהרשימה). {"kind":"goal_update","goal_id":"...","set":{"target_amount":0,"saved_amount":0,"target_date":"YYYY-MM-DD"}} — כלול ב-set רק מה שמשתנה.
 - budget: תקציב חודשי חדש לקטגוריה קיימת (רק שם מהרשימה). {"kind":"budget","category":"...","amount":0}

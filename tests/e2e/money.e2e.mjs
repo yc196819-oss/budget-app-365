@@ -79,6 +79,30 @@ test('a sub-category alone (fuel within the car, the supermarket within food): t
   await page.close();
 });
 
+test('a month picked: the category lists only that month, the bars stay the 12 months; the 12 months list them all', async () => {
+  const { page, errors } = await openMoney();
+  await page.click('button[aria-label="החודש הקודם"]');
+  const month = (await page.locator('.month-nav b').textContent()).trim();
+  await page.click('.tabs >> text=קטגוריות');
+  await page.locator('.list .row', { hasText: 'אוכל' }).click();
+  const sheet = page.locator('.sheet');
+  await sheet.locator('.spend-kpis').waitFor();
+  const head = await sheet.locator('b', { hasText: 'התנועות' }).textContent();
+  assert.ok(head.includes('ב' + month.replace(/\s+/g, ' ')), head + ' names ' + month);
+  const inMonth = Number(head.match(/\((\d+)\)/)[1]);
+  assert.ok(inMonth > 0, 'the month has lines');
+  assert.match(await sheet.textContent(), /ב-12 חודשים.*12 החודשים האחרונים/s, 'the numbers and bars stay the 12 months');
+  await sheet.locator('button[aria-label="סגירה"], .sheet-close').first().click().catch(() => page.keyboard.press('Escape'));
+  await page.locator('.sheet').waitFor({ state: 'detached' });
+  await page.click('.seg >> text=12 החודשים האחרונים').catch(() => page.click('text=12 החודשים האחרונים'));
+  await page.locator('.list .row', { hasText: 'אוכל' }).click();
+  const yearHead = await page.locator('.sheet b', { hasText: 'התנועות' }).textContent();
+  assert.match(yearHead, /ב-12 החודשים האחרונים/);
+  assert.ok(Number(yearHead.match(/\((\d+)\)/)[1]) > inMonth, 'the year has more lines than one month');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('from a transaction: every purchase at the same place over 12 months, in one tap', async () => {
   const { page } = await openMoney();
   await page.click('text=12 החודשים האחרונים');

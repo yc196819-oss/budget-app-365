@@ -728,6 +728,7 @@ body.chat-open { overflow: hidden; }
 .att-btn2 { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 
 /* A picture with a request */
+.img-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .img-pick-btn { position: relative; width: auto; align-self: flex-start; height: 40px; font-size: 14px; }
 .img-pick-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .img-pick-chosen { display: flex; align-items: center; gap: 10px; }
@@ -2332,3 +2333,43 @@ body.store-on { overflow: hidden; }
 .shop-listhead h2 { margin: 0; flex: 0 1 auto; min-width: 0; font-family: var(--font-display); font-size: 24px; }
 .shop-listhead .back-btn { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
 .shop-archive { font-size: 13px; color: var(--muted); margin-inline-start: 4px; }
+/* payments from the phone (profile) */
+.phone-key { padding: 12px 14px; border-radius: var(--radius-m); background: var(--accent-tint); gap: 10px; }
+.phone-copy { display: flex; align-items: center; gap: 8px; }
+.phone-copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: var(--radius-s); background: var(--surface); text-align: left; }
+.phone-how summary { cursor: pointer; }
+.phone-how ol { margin: 10px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.6; }
+.phone-how code { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); }
+.phone-note { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
+.phone-note + .phone-note { border-top: 1px solid var(--line); }
+.phone-raw { font-size: 12px; overflow-wrap: anywhere; }
+
+/* Owner's dashboard: the kashrut review tab */
+.kr-small { font-size: 13px; line-height: 1.55; }
+.kr-search { display: flex; gap: 8px; }
+.kr-search .input { flex: 1; }
+.kr-search .btn { width: auto; }
+.kr-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.kr-list > li { border-bottom: 1px solid var(--line); }
+.kr-list > li.is-open { border: 1px solid var(--accent); border-radius: var(--radius-s); }
+.kr-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 8px 6px; background: none; border: 0; color: inherit; text-align: start; cursor: pointer; }
+.kr-row-t { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.kr-row-t small { font-size: 12px; }
+.kr-row-s { flex: none; max-width: 45%; }
+.kr-row-s .kosher { white-space: normal; }
+.kr-detail { padding: 4px 10px 14px; gap: 10px; }
+.kr-links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.kr-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.kr-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
+.kr-src-t { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.kr-src-t small { font-size: 12px; }
+.kr-src-t .btn-text { justify-self: start; font-size: 13px; }
+.kr-ok { width: auto; }
+.kr-why { font-size: 12px; }
+.kr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.kr-actions .btn { width: auto; }
+.kr-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
+.kr-history summary, .kr-old summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); min-height: 44px; display: flex; align-items: center; }
+.kr-history ol { margin: 4px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; }
+.kr-old { padding: 0 4px; }
+.kr-files summary { cursor: pointer; font-size: 14px; font-weight: 700; min-height: 44px; display: flex; align-items: center; }

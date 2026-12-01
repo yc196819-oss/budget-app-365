@@ -46,7 +46,29 @@ export function InboxView() {
 }
 
 function InboxThread({ f, onBack, reload, patchLocal }) {
-  const [draft, setDraft] = useState('');
+  // The reply box starts with the saved draft, and what is typed is kept a
+  // moment after typing stops (and on leaving), so an answer waits here, on
+  // any device, until it is sent. Nothing reaches the person before that.
+  const [draft, setDraftNow] = useState(f.draft || '');
+  const saved = useRef(f.draft || '');
+  const pending = useRef(null);
+  const timer = useRef(null);
+  const saveDraft = () => {
+    clearTimeout(timer.current);
+    const text = pending.current;
+    pending.current = null;
+    if (text === null || text === saved.current) return;
+    saved.current = text;
+    setFeedback(f.id, { draft: text }).then(() => patchLocal({ draft: text }), () => { saved.current = null; });
+  };
+  const setDraft = (text) => {
+    setDraftNow(text);
+    pending.current = text;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(saveDraft, 800);
+  };
+  useEffect(() => () => saveDraft(), []);
+  const [noteText, setNoteText] = useState('');
   const [mail, setMail] = useState(true);
   const [menu, setMenu] = useState(false);
   const [noting, setNoting] = useState(false);
@@ -72,9 +94,9 @@ function InboxThread({ f, onBack, reload, patchLocal }) {
     } catch (_e) { showToast('לא נשמר. נסו שוב.'); return false; } finally { setBusy(false); }
   };
   const answer = async (close) => {
-    const text = draft.trim();
+    const text = (noting ? noteText : draft).trim();
     if (!text) return;
-    if (noting) { if (await act({ note: text }, 'ההערה נשמרה (רק אתה רואה)')) { setDraft(''); setNoting(false); } return; }
+    if (noting) { if (await act({ note: text }, 'ההערה נשמרה (רק אתה רואה)')) { setNoteText(''); setNoting(false); } return; }
     if (await act({ message: text, close, mail }, (r) => (close ? 'נשלח והפנייה נסגרה' : 'נשלח, הפנייה נשארת פתוחה') + (r.mailed ? '. נשלח גם במייל' : ''))) setDraft('');
   };
   const lastOwner = [...f.messages].reverse().find((m) => m.author === 'owner');
@@ -112,10 +134,10 @@ function InboxThread({ f, onBack, reload, patchLocal }) {
     </div>`}
     ${!noting && html`<div class="chips inbox-quick">${QUICK.map((t) => html`<button type="button" class="chip" onClick=${() => setDraft(t)}>${t}</button>`)}</div>`}
     ${noting && html`<span class="inbox-note-mode">כותבים הערה פנימית: המשתמש לא יראה אותה. <button type="button" class="btn-text" onClick=${() => setNoting(false)}>ביטול</button></span>`}
-    <textarea class="input" rows="3" maxlength="2000" aria-label=${noting ? 'הערה פנימית' : 'תשובה ל' + f.who} placeholder=${noting ? 'הערה לעצמך' : 'תשובה'} value=${draft} onInput=${(e) => setDraft(e.target.value)}></textarea>
+    <textarea class="input" rows="3" maxlength="2000" aria-label=${noting ? 'הערה פנימית' : 'תשובה ל' + f.who} placeholder=${noting ? 'הערה לעצמך' : 'תשובה'} value=${noting ? noteText : draft} onInput=${(e) => (noting ? setNoteText : setDraft)(e.target.value)}></textarea>
     ${!noting && html`<label class="check" style="font-size:14px"><input type="checkbox" checked=${mail} onChange=${(e) => setMail(e.target.checked)} /><span>לשלוח גם במייל (בלי לראות את הכתובת)</span></label>`}
     ${noting
-      ? html`<button type="button" class="btn" disabled=${busy || !draft.trim()} onClick=${() => answer(true)}>לשמור הערה</button>`
+      ? html`<button type="button" class="btn" disabled=${busy || !noteText.trim()} onClick=${() => answer(true)}>לשמור הערה</button>`
       : html`<div class="inbox-send">
         <button type="button" class="btn" disabled=${busy || !draft.trim()} onClick=${() => answer(true)}>לענות ולסגור</button>
         <button type="button" class="btn btn-ghost" disabled=${busy || !draft.trim()} onClick=${() => answer(false)}>לשאול אותו</button>

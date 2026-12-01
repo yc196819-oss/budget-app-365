@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { adminStats, adminLive, adminAsk, adminReengage, testMonthlyMail, sendMonthlyMail, priceReach, demoSession, demoRefresh, download } from '../../data/account.js';
 import { MailBoard } from './MailBoard.js';
 import { InboxView } from './InboxView.js';
+import { KashrutTab } from './KashrutView.js';
 import { TodayCard, PeopleCard } from './PeopleView.js';
 import { showToast } from '../../lib/toast.js';
 import { greeting, ago, areas, record } from '../../domain/admin.js';
@@ -567,7 +568,8 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     { key: 'mail', icon: 'mail', title: 'מיילים', sub: 'מיילי עזרה וסיכום חודשי', body: () => html`
     ${back && back.campaigns && html`<${MailBoard} back=${back} setBack=${setBack} />`}
     ${back && html`<${MonthlyMailCard} />`}` },
-    { key: 'prices', icon: 'cart', title: 'מחירי סופר', sub: 'קטלוג המוצרים מהרשתות, ואישור כשרות', body: () => html`<${ShopAsUserCard} onLeave=${onClose} /><${GuestLinksCard} hid=${hid} />${back && html`<${SeedCard} />`}${back && html`<${KosherCard} />`}${back && html`<${PriceReachCard} />`}` },
+    { key: 'prices', icon: 'cart', title: 'מחירי סופר', sub: 'קטלוג המוצרים מהרשתות', body: () => html`<${ShopAsUserCard} onLeave=${onClose} /><${GuestLinksCard} hid=${hid} />${back && html`<${SeedCard} />`}${back && html`<${PriceReachCard} />`}` },
+    { key: 'kashrut', icon: 'shield', title: 'כשרות', sub: 'תור מוצרים, מקורות ואישור הכשר', body: () => html`${back && html`<${KashrutTab} />`}${back && html`<details class="kr-old"><summary>הכלים הקודמים: סימון מהיר, המאגר הפתוח וקובץ</summary><${KosherCard} /></details>`}` },
     { key: 'demo', icon: 'together', title: 'חשבון הדמו', sub: 'לפתוח בלי סיסמה, ולרענן את הנתונים', body: () => html`<${DemoCard} />` },
     { key: 'system', icon: 'wrench', title: 'מצב המערכת', sub: s ? 'תקלות השבוע: ' + s.errors.week : 'תקלות ומה שבור', body: () => html`${s && html`
       <div class="card stack"><b>תקלות השבוע: <span class="num">${s.errors.week}</span></b>

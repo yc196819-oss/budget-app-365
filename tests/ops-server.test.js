@@ -252,7 +252,7 @@ test('why an email did not go, in words the owner can act on', () => {
   assert.match(mailErrorText(new Error('weird')), /השליחה נכשלה: weird/);
 });
 
-const { firstName, ownerAction, userAction, threadView } = require('../server/ops');
+const { firstName, ownerAction, ownerDraft, userAction, threadView } = require('../server/ops');
 
 test('the owner sees a first name, never a username or an email', () => {
   assert.equal(firstName('יוסי כהן'), 'יוסי');
@@ -670,4 +670,17 @@ test('the owner is known by address or by a fingerprint of the email, never by a
     const found = (fs.readFileSync(path.join(__dirname, '..', f), 'utf8').match(/[\w.+-]+@gmail\.com/g) || []).filter((a) => a !== 'budgetapp2852@gmail.com');
     assert.deepEqual(found, [], f + ': no personal address, only the app\'s own mailbox');
   }
+});
+
+test('the owner\'s unsent answer: kept as typed (empty removes it), never on its own an answer, shown only in the owner\'s view', () => {
+  const { ownerDraft, ownerAction, threadView } = require('../server/ops');
+  assert.equal(ownerDraft({ draft: 'היי,\r\nזה תוקן' }), 'היי,\nזה תוקן');
+  assert.equal(ownerDraft({ draft: '' }), '', 'empty: the draft is removed');
+  assert.equal(ownerDraft({ draft: 'x'.repeat(2500) }).length, 2000);
+  assert.equal(ownerDraft({ message: 'תוקן' }), undefined, 'a real answer is not a draft');
+  assert.equal(ownerDraft({ draft: 5 }), undefined);
+  assert.equal(ownerAction({ draft: 'טיוטה' }), null, 'a draft never sends or changes the request');
+  const f = { id: 'f1', text: 'רעיון', created_at: '2026-11-02T10:00:00Z' };
+  assert.equal(threadView(f, [], { draft: 'היי' }).draft, 'היי');
+  assert.equal(threadView(f, []).draft, '');
 });
