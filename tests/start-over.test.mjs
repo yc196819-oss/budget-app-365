@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ops = require('../server/ops.js');
 const root = new URL('..', import.meta.url);
-const sql = readFileSync(new URL('supabase/migrations/20261127120000_start_over.sql', root), 'utf8');
+const sql = readFileSync(new URL('supabase/migrations/20261127120100_start_over.sql', root), 'utf8');
 const server = readFileSync(new URL('budget-ai-server.js', root), 'utf8');
 
 test('only an owner may start over', () => {

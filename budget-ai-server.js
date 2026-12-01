@@ -43,6 +43,7 @@ const news = require('./server/news');
 const limits = require('./server/limits');
 const ops = require('./server/ops');
 const insights = require('./server/insights');
+const capture = require('./server/capture');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const app = express();
@@ -1115,7 +1116,8 @@ const ADVISOR_STYLE = `מספרים: העתק כל סכום בדיוק כמו ש
 ${advisorRules.OWN_NUMBERS_RULE}
 עדכונים: האפליקציה מעדכנת לבד את היתרות בחשבונות, ההכנסה הצפויה של כל אחד, יעדים, תקציבים, הלוואות, תשלומים קבועים או בתשלומים למספר ידוע של חודשים (הם נכנסים לתחזית), וגם רושמת לבד הכנסה שכבר נכנסה או הוצאה שכבר ירדה ("המשכורת נכנסה", "הלימודים ירדו"), מתוך מה שמספרים לך, אלא אם ביקשו לא לעדכן. במקרה כזה כתוב בקצרה שזה נרשם (יופיע מתחת לתשובה עם אפשרות ביטול). אל תבקש להזין ביד או "דרך ה-+" משהו שכבר סיפרו לך, ואל תטען שמשהו מופיע במערכת אם הוא לא בנתונים.
 מחיקת תנועות: כשהמשתמש מבקש למחוק תנועה שגויה, אמור שהאפליקציה תציג מתחת לשיחה את התנועות למחיקה לאישור שלו (ומה שנמחק אפשר לשחזר 30 יום). אל תאמר שאינך יכול.
-טעויות בנתונים: אל תטען שיש טעות, כפילות או חיוב כפול בלי לראות אותו בתנועות עצמן. ב-topMerchants, total3Months הוא סך כל החיובים ב-3 החודשים (charges חיובים, ואם eachCharge מופיע כל חיוב הוא בסכום הזה), לא סכום של חיוב אחד.`;
+טעויות בנתונים: אל תטען שיש טעות, כפילות או חיוב כפול בלי לראות אותו בתנועות עצמן. ב-topMerchants, total3Months הוא סך כל החיובים ב-3 החודשים (charges חיובים, ואם eachCharge מופיע כל חיוב הוא בסכום הזה), לא סכום של חיוב אחד.
+שמות שדות: אל תכתוב בתשובה שמות באנגלית מהנתונים (כמו topMerchants, recurring, avgFullMonths, comingMonths). תאר אותם במילים פשוטות, למשל "בתי העסק שהכי הרבה כסף הלך אליהם", "החיובים הקבועים", "התחזית לחודשים הקרובים".`;
 // A shopping list written in the conversation (when the data has `shopping`):
 // the app shows it as a list the person can size, check and add to "קניות".
 const SHOP_LIST_RULE = `
@@ -1166,7 +1168,7 @@ function chatRules() {
 ${ADVISOR_STYLE}${appGuidePart()}
 בהחלטות גדולות (משכנתא, השקעות) תן מידע, חישובים ושאלות לבדיקה, וציין שכדאי להתייעץ עם יועץ מורשה; אל תמליץ על נייר ערך או מוצר ספציפי.
 אם בנתונים יש memories (החלטות והעדפות שבני הזוג קבעו בעבר): התחשב בהן כעובדה, אל תציע משהו שסותר אותן אלא אם שואלים, ואם משהו השתנה — שאל.
-בנתונים יש גם את פירוט ההוצאה: topMerchants (בתי העסק שהכי הרבה כסף הלך אליהם ב-3 החודשים האחרונים), recurring (חיובים שחוזרים כל חודש בסכום דומה: מנויים וחשבונות קבועים), recentTransactions (התנועות האחרונות), וגם accounts, cards, loans, installments. כשהשאלה נוגעת להם, ענה לפי השורות האמיתיות ושמות בתי העסק (למשל איזה מנוי לבטל, לאן הלך הכסף באוכל), ולא בהכללות.
+בנתונים יש גם את פירוט ההוצאה: topMerchants (בתי העסק שהכי הרבה כסף הלך אליהם ב-3 החודשים האחרונים), recurring (חיובים שחוזרים כל חודש בסכום דומה: מנויים וחשבונות קבועים), recentTransactions (התנועות האחרונות), וגם accounts, cards, loans, installments. יש גם spendingByPaymentMethod: ההוצאה בכל חודש (months) לפי אמצעי תשלום. allCreditCards הוא סך כל כרטיסי האשראי יחד, וב-lines יש שורה לכל כרטיס (וגם חיוב חודשי של כרטיס מדף הבנק), הוראת קבע, מזומן, העברה, חשבון בנק ו"לא ידוע". avgFullMonths הוא כבר הממוצע החודשי של החודשים המלאים שב-avgOf (בלי החודש הנוכחי שעוד לא נגמר): כשמבקשים ממוצע, העתק אותו ואל תחשב בעצמך. שורת "לא ידוע" היא בעיקר הוצאות שהוזנו ביד בלי לבחור כרטיס, והיא לא חלק מ-allCreditCards. כששואלים על אשראי: אם ב-memories יש החלטה איך לספור הוצאות בלי כרטיס, פעל לפיה (אם לספור אותן באשראי, העתק את creditCardsWithUnknown ואמור שזה כולל אותן). אם אין החלטה כזו ובשורה "לא ידוע" יש סכום משמעותי (מעל 10% מהאשראי), תן את שני המספרים ושאל פעם אחת אם לספור אותן מעכשיו באשראי; התשובה תישמר כהעדפה של הבית. כשהשאלה נוגעת להם, ענה לפי השורות האמיתיות ושמות בתי העסק (למשל איזה מנוי לבטל, לאן הלך הכסף באוכל), ולא בהכללות.
 אם בנתונים יש sharedDecisions (קניות שבני הזוג מחליטים עליהן יחד, עם הסטטוס): כשזה רלוונטי, עזור להחליט לפי המספרים, הצג את השיקולים של שני הצדדים ואל תיקח צד.
 אם בנתונים יש feelings (איך בני הזוג מרגישים השבוע עם הכסף): כשמישהו "stressed" — טון רגוע, צעד אחד קטן בכל פעם, הזכר מה כבר הולך טוב; כשכולם "calm" — אפשר להציע יעד גדול יותר. אל תכתוב "ראיתי שאתה לחוץ" אלא אם שאלו.
 בסוף התשובה, בשורה נפרדת, כתוב בדיוק: ${SUGG_MARK} ואחריו 2-3 שאלות המשך קצרות (עד 5 מילים כל אחת) מופרדות ב-|.`;
@@ -2066,6 +2068,8 @@ app.get('/api/admin/today', requireAuth, async (req, res) => {
 // Which supermarket price sites answer this server (some block visitors
 // from abroad). Owner only; a few public pages, nothing is stored.
 const prices = require('./server/prices');
+const kosherOpen = require('./server/kosherOpen');
+const kashrut = require('./server/kashrut');
 app.get('/api/admin/prices/reach', requireAuth, async (req, res) => {
   try {
     if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
@@ -2240,6 +2244,7 @@ async function savePromos(chainKey, storeId, priceRows, sid = '', saveAs = null)
   return out.length;
 }
 const online = require('./server/online');
+const loadResume = require('./server/loadResume');
 // A chain's online shop: its online warehouse's full price file (the first
 // that has a real catalog), kept as "<chain>-online" with its own deals.
 async function loadOnline(key, storeIds) {
@@ -2270,20 +2275,43 @@ async function loadOnline(key, storeIds) {
 // one chain at a time (one file in memory at a time), saved by barcode.
 const RETRY_WAIT_MS = Number(process.env.PRICE_RETRY_WAIT_MS || 180000);
 const LATE_RETRY_MS = Number(process.env.PRICE_LATE_RETRY_MS || 90 * 60000);
-async function runFreeLoad() {
-  Object.assign(seedJob, { running: true, part: 0, parts: pricefiles.CHAINS.length, added: 0, cost: 0, error: null, startedAt: new Date().toISOString(), endedAt: null, free: true, chainsDone: [] });
+// The load keeps its record as it goes (server/loadResume.js): which chains
+// are done, and a note that it is still running. A server that restarts in the
+// middle (a deploy) goes on from the next chain (resumeFreeLoad, at start).
+//   resume: { id, startedAt, chains, resumes } of a record to go on with.
+async function runFreeLoad(resume = null) {
+  const startedAt = resume ? resume.startedAt : new Date().toISOString();
+  const resumes = resume ? resume.resumes : 0;
+  const chainsDone = resume ? (resume.chains || []).filter(Boolean) : [];
+  Object.assign(seedJob, { running: true, part: 0, parts: pricefiles.CHAINS.length, added: loadResume.addedOf(chainsDone), cost: 0, error: null, startedAt, endedAt: null, free: true, chainsDone, resumed: resumes });
+  let runId = resume ? resume.id : null;
+  if (!runId) {
+    // No table: the load runs as before, and its record is added at the end.
+    const made = await Promise.resolve(supabaseAdmin.from('price_load_runs').insert({ started_at: startedAt, ended_at: null, added: 0, error: loadResume.runningMark(0), chains: [] }).select('id').single()).catch(() => ({}));
+    runId = made && made.data && made.data.id ? made.data.id : null;
+  }
+  const save = () => (runId ? Promise.resolve(supabaseAdmin.from('price_load_runs').update({ added: seedJob.added, error: loadResume.runningMark(resumes), chains: seedJob.chainsDone }).eq('id', runId)).then(() => {}, () => {}) : Promise.resolve());
+  // Alive every minute, also through the long waits before a retry.
+  const beat = runId ? setInterval(() => { Promise.resolve(supabaseAdmin.from('price_load_runs').update({ error: loadResume.runningMark(resumes) }).eq('id', runId)).then(() => {}, () => {}); }, loadResume.HEARTBEAT_MS) : null;
+  if (beat && beat.unref) beat.unref();
+  if (resumes) console.log('prices: going on with the load of ' + startedAt + ' (' + chainsDone.length + ' done, restart ' + resumes + ')');
   try {
     const keys = pricefiles.CHAINS.map((c) => c.key);
     // Each chain's online warehouse (from the branch lists): not taken as its
     // shop branch, and read as "<chain> אונליין", a chain of its own.
     const { data: storeNames } = await allRows(() => supabaseAdmin.from('price_stores').select('chain,store_id,name').order('chain').order('store_id'));
     const onlineMap = online.onlineStores(storeNames || []);
+    const steps = loadResume.pendingSteps(keys, seedJob.chainsDone, onlineMap, online.onlineKey);
+    seedJob.part = keys.length - steps.length;
     // Each chain is saved as soon as it is read, and let go: holding every
     // chain's file until the end ran the server out of memory at night,
     // and then nothing was saved.
-    for (const key of keys) {
+    for (const step of steps) {
+      const key = step.key;
       seedJob.part++;
       seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
+      // Done before the restart, all but its online shop.
+      if (!step.chain) { seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); continue; }
       let [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
       // A chain that failed (a site busy for a moment) is asked once more.
       if (r.error) { await new Promise((ok) => setTimeout(ok, 5000)); [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap }); }
@@ -2295,16 +2323,18 @@ async function runFreeLoad() {
       if (!error && r.rows.length) deals = await savePromos(r.key, r.storeId, r.rows).catch((e) => { console.error('deals ' + r.key + ':', e.message); return null; });
       seedJob.chainsDone.push({ key: r.key, name: r.name, count: r.count, error, deals });
       console.log('prices:', r.key, r.count, error || 'ok');
+      await save();
       // Its online shop, when it has one: a price of its own.
-      if (onlineMap[key]) seedJob.chainsDone.push(await loadOnline(key, onlineMap[key]));
+      if (step.online) { seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); }
     }
     // A site that did not answer at all (a few minutes down at night), or had
     // no files yet, gets more tries at the end. A site that refuses us (403)
     // would only fail again.
     // Twice: a few minutes later, and once more an hour and a half later
     // (after Shabbat, Osher Ad had no files yet at 3:30 in the morning).
+    // (A load picked up after a restart skips a round it already did.)
     for (const wait of [RETRY_WAIT_MS, LATE_RETRY_MS]) {
-      const again = prices.retryLater(seedJob.chainsDone.filter((c) => !c.retriedLate));
+      const again = prices.retryLater(seedJob.chainsDone.filter((c) => !c.retriedLate && (wait === LATE_RETRY_MS || !c.retried)));
       if (!again.length) break;
       await new Promise((ok) => setTimeout(ok, wait));
       const late = wait === LATE_RETRY_MS;
@@ -2312,14 +2342,15 @@ async function runFreeLoad() {
         seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
         const [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
         // Failed again: said so, so the morning check knows it was tried.
-        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; continue; }
+        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
         let error = null;
         await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
         const deals = error ? null : await savePromos(r.key, r.storeId, r.rows).catch(() => null);
         const at = seedJob.chainsDone.findIndex((c) => c.key === key);
-        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, deals, retried: true };
+        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, deals, retried: true, retriedLate: late };
         if (!error) seedJob.added += r.count;
         console.log('prices (again):', r.key, r.count, error || 'ok');
+        await save();
       }
     }
     // Every chain's branches, then the branches families live near (their
@@ -2339,20 +2370,48 @@ async function runFreeLoad() {
     // the night before: a file that loaded but lost many products shows on
     // the owner's card. A few seconds, read-only; skipped if it fails.
     await checkCoverage().catch((e) => console.error('coverage check failed:', e.message));
+    // New products join the owner's kashrut queue (a few seconds).
+    { const k = kashrutApi(); if (k) await k.fill().then((n) => console.log('kashrut queue: +' + n), (e) => console.error('kashrut queue failed:', e.message)); }
   } catch (err) {
     seedJob.error = String(err.message || err).slice(0, 200);
     console.error('free price load failed:', seedJob.error);
   }
+  if (beat) clearInterval(beat);
   seedJob.running = false;
   seedJob.current = null;
   seedJob.endedAt = new Date().toISOString();
   // Kept, so how each chain did can be read the next morning (no table: skipped).
-  await supabaseAdmin.from('price_load_runs').insert({ started_at: seedJob.startedAt, ended_at: seedJob.endedAt, added: seedJob.added, error: seedJob.error, chains: seedJob.chainsDone }).then(() => {}, () => {});
+  const record = { started_at: seedJob.startedAt, ended_at: seedJob.endedAt, added: seedJob.added, error: seedJob.error, chains: seedJob.chainsDone };
+  if (runId) await Promise.resolve(supabaseAdmin.from('price_load_runs').update(record).eq('id', runId)).then(() => {}, () => {});
+  else await Promise.resolve(supabaseAdmin.from('price_load_runs').insert(record)).then(() => {}, () => {});
+}
+// When the server starts: a load that a restart stopped in the middle goes on
+// from the next chain. Checked a few minutes after start (in a deploy the old
+// server still runs for a minute or two next to the new one), and again while
+// the old one is still alive.
+const RESUME_DELAY_MS = Number(process.env.PRICE_RESUME_DELAY_MS || 5 * 60000);
+async function resumeFreeLoad(tries = 8) {
+  if (!supabaseAdmin || seedJob.running) return { act: 'none' };
+  const { data: run, error } = await supabaseAdmin.from('price_load_runs').select('id,started_at,ended_at,error,chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  if (error || !run) return { act: 'none' };
+  const plan = loadResume.resumePlan(run);
+  if (plan.act === 'wait' && tries > 1) {
+    const t = setTimeout(() => resumeFreeLoad(tries - 1).catch((e) => console.error('price load resume failed:', e.message)), loadResume.STALE_MS);
+    if (t.unref) t.unref();
+  }
+  if (plan.act === 'close') {
+    console.error('prices: the load of ' + run.started_at + ' is not picked up: ' + plan.error);
+    await Promise.resolve(supabaseAdmin.from('price_load_runs').update({ ended_at: new Date().toISOString(), error: plan.error, added: loadResume.addedOf(run.chains) }).eq('id', run.id)).then(() => {}, () => {});
+  }
+  if (plan.act === 'resume') runFreeLoad({ id: run.id, startedAt: run.started_at, chains: Array.isArray(run.chains) ? run.chains : [], resumes: plan.resumes });
+  return plan;
 }
 async function checkCoverage() {
   const { data: cover, error } = await supabaseAdmin.rpc('price_coverage', { p_top: 500 });
   if (error) throw new Error(error.message);
-  const { data: last } = await supabaseAdmin.from('price_load_runs').select('chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  // The night before: the last load that finished (tonight's own record is
+  // already in the table, not finished yet).
+  const { data: last } = await supabaseAdmin.from('price_load_runs').select('chains').not('ended_at', 'is', null).order('started_at', { ascending: false }).limit(1).maybeSingle();
   seedJob.chainsDone = prices.withCoverage(seedJob.chainsDone, cover, last && Array.isArray(last.chains) ? last.chains : null, 500);
   const dropped = seedJob.chainsDone.filter((c) => c && c.coverDrop);
   if (dropped.length) console.error('prices: fewer common products at ' + dropped.map((c) => c.key + ' ' + c.coverDrop + ' -> ' + c.cover).join(', '));
@@ -2608,7 +2667,11 @@ async function seedState() {
   const done = (seedJob.chainsDone || []).filter((c) => c.count > 0).length;
   const chains = done || new Set(((multi && multi.data) || []).map((r) => r.chain)).size;
   const names = prices.SEED.length + Math.min(60, wanted || 0);
-  return { ...seedJob, products: products || 0, offers: offers || 0, chains, wanted: wanted || 0, estimate: prices.loadCost(names), mainChains: prices.MAIN_CHAINS.length };
+  // The last load that ended (most nights, the nightly one): for the owner's
+  // main screen, how many chains loaded. Read-only; missing is fine.
+  const last = await Promise.resolve(supabaseAdmin.from('price_load_runs').select('started_at,ended_at,added,error,chains').not('ended_at', 'is', null).order('started_at', { ascending: false }).limit(1).maybeSingle()).catch(() => null);
+  const lastRun = (last && last.data) || null;
+  return { ...seedJob, products: products || 0, offers: offers || 0, chains, wanted: wanted || 0, estimate: prices.loadCost(names), mainChains: prices.MAIN_CHAINS.length, lastRun };
 }
 app.post('/api/admin/prices/load', requireAuth, async (req, res) => {
   try {
@@ -3107,6 +3170,88 @@ app.post('/api/admin/kosher', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'לא נשמר.' });
   }
 });
+// Kashrut from Open Food Facts for the most common products, once each and
+// kept for good: started by the owner, a batch at a time, with a report.
+const kosherOpenJob = kosherOpen.empty();
+// The list to fill by hand or with an AI: the most common food products whose
+// kashrut is unknown (also those the open database had nothing for), with
+// their maker, for the owner to download.
+app.get('/api/admin/kosher/todo', requireAuth, async (req, res) => {
+  try {
+    if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+    if (!supabaseAdmin || !priceDomain) return res.status(503).json({ error: 'לא זמין כרגע.' });
+    const limit = Math.max(1, Math.min(3000, Number(req.query.limit) || 2000));
+    const { data: top, error } = await supabaseAdmin.rpc('price_kashrut_todo', { p_limit: 2000 });
+    if (error) throw error;
+    const { data: asked } = await supabaseAdmin.from('price_products').select('barcode,name').not('image_checked_at', 'is', null).is('kosher_cert', null).limit(2000);
+    const { data: owned } = await allRows(() => supabaseAdmin.from('kosher_votes').select('barcode').eq('by_owner', true).order('barcode'));
+    const done = new Set((owned || []).map((x) => x.barcode));
+    const seen = new Set();
+    const list = [...(top || []), ...(asked || [])].filter((p) => p && !done.has(p.barcode) && !seen.has(p.barcode) && seen.add(p.barcode) && !priceDomain.kashrutFree(p)).slice(0, limit);
+    const makers = new Map();
+    for (let i = 0; i < list.length; i += 150) {
+      const { data } = await supabaseAdmin.from('price_products').select('barcode,maker').in('barcode', list.slice(i, i + 150).map((p) => p.barcode));
+      for (const r of data || []) makers.set(r.barcode, r.maker || '');
+    }
+    return res.json({ products: list.map((p) => ({ barcode: p.barcode, name: p.name, maker: makers.get(p.barcode) || '', chains: p.chains ?? null })) });
+  } catch (err) {
+    console.error('kosher todo failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+app.get('/api/admin/kosher/open', requireAuth, async (req, res) => {
+  if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+  return res.json(kosherOpenJob);
+});
+app.post('/api/admin/kosher/open', requireAuth, async (req, res) => {
+  try {
+    if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+    if (!supabaseAdmin || !priceDomain) return res.status(503).json({ error: 'לא זמין כרגע.' });
+    const limit = Math.max(1, Math.min(500, Number(req.body && req.body.limit) || 200));
+    if (!kosherOpenJob.running) {
+      kosherOpen.runBatch({
+        db: {
+          todo: async (n) => { const { data, error } = await supabaseAdmin.rpc('price_kashrut_todo', { p_limit: n }); if (error) throw error; return data || []; },
+          save: async (barcode, row) => { await supabaseAdmin.from('price_products').update(row).eq('barcode', barcode); }
+        },
+        fetchFn: fetch, certFromText: priceDomain.certFromText, isFree: priceDomain.kashrutFree, limit, state: kosherOpenJob
+      }).catch((err) => console.error('kosher open lookup failed:', err.message));
+    }
+    return res.json(kosherOpenJob);
+  } catch (err) {
+    console.error('kosher open start failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+// The "כשרות" tab of the owner's dashboard: a queue of products, the
+// sources for each, and the owner's decisions (server/kashrut.js).
+let kashrutRules = null;
+import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/kashrutReview.js')).href)
+  .then((m) => { kashrutRules = m; })
+  .catch((err) => console.error('Kashrut rules not loaded:', err.message));
+const kashrutApi = () => (supabaseAdmin && kashrutRules && priceDomain ? kashrut.makeKashrut({ db: supabaseAdmin, rules: kashrutRules, prices: priceDomain, ownerVote: prices.OWNER_VOTE }) : null);
+const kashrutRoute = (fn) => async (req, res) => {
+  try {
+    if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+    const k = kashrutApi();
+    if (!k) return res.status(503).json({ error: 'לא זמין כרגע.' });
+    const out = await fn(k, req);
+    if (out === null) return res.status(404).json({ error: 'המוצר לא נמצא.' });
+    if (out && out.error) return res.status(400).json(out);
+    return res.json(out);
+  } catch (err) {
+    console.error('kashrut failed:', err.message);
+    return res.status(500).json({ error: 'לא נשמר. נסו שוב.' });
+  }
+};
+app.get('/api/admin/kashrut', requireAuth, kashrutRoute((k, req) => k.list({ view: String(req.query.view || 'todo'), q: String(req.query.q || ''), offset: Number(req.query.offset) || 0 })));
+// Every food product still waiting, for a file to fill in outside the app,
+// without the lists already handed out (server/data/kashrut-sent.json).
+app.get('/api/admin/kashrut-remaining', requireAuth, kashrutRoute(async (k) => ({ products: await k.remaining({ skip: require('./server/data/kashrut-sent.json') }) })));
+app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.detail(String(req.params.barcode))));
+app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
+app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
+app.post('/api/admin/kashrut/:barcode/missing', requireAuth, kashrutRoute((k, req) => k.missing(String(req.params.barcode), req.body || {})));
 // The owner's evening summary email (pg_cron job "owner-daily-digest").
 let todaySummary = null;
 import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/people-health.js')).href)
@@ -3497,14 +3642,29 @@ app.get('/api/admin/feedback', requireAuth, async (req, res) => {
   const ids = rows.map((f) => f.id);
   const { data: msgs } = ids.length ? await supabaseAdmin.from('feedback_messages').select('feedback_id,author,text,created_at,image').in('feedback_id', ids).order('created_at', { ascending: true }) : { data: [] };
   const names = await feedbackNames([...new Set(rows.map((f) => f.user_id))]);
+  // The owner's unsent answers (a missing table only means none yet).
+  const { data: drafts } = ids.length ? await supabaseAdmin.from('feedback_drafts').select('feedback_id,text').in('feedback_id', ids) : { data: [] };
+  const draftOf = {};
+  for (const d of drafts || []) draftOf[d.feedback_id] = d.text;
   const by = {};
   for (const m of msgs || []) (by[m.feedback_id] = by[m.feedback_id] || []).push(m);
-  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT) })) });
+  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '' })) });
 });
 // Answer (and close, or ask and keep open), a note only the owner sees,
 // status, pin, archive, unread/seen.
 app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
   if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
+  // The reply box, kept as it is typed (nothing is sent to the person).
+  const draft = ops.ownerDraft(req.body);
+  if (draft !== undefined) {
+    const fid = String(req.params.id);
+    const q = draft.trim()
+      ? supabaseAdmin.from('feedback_drafts').upsert({ feedback_id: fid, text: draft, updated_at: new Date().toISOString() }, { onConflict: 'feedback_id' })
+      : supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', fid);
+    const { error: dErr } = await q;
+    if (dErr) return res.status(500).json({ error: 'failed' });
+    return res.json({ ok: true });
+  }
   const act = ops.ownerAction(req.body);
   if (!act) return res.status(400).json({ error: 'bad request' });
   const id = String(req.params.id);
@@ -3519,6 +3679,8 @@ app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
     const { error: mErr } = await supabaseAdmin.from('feedback_messages').insert(rows);
     if (mErr) return res.status(500).json({ error: 'failed' });
   }
+  // Sent: the draft it came from is done.
+  if (act.message) supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', id).then(() => {}, () => {});
   // An answer reaches the person as a notification and, if asked, by email.
   let mailed = false;
   if (act.message) {
@@ -4040,6 +4202,99 @@ app.post('/api/import/commit', requireAuth, aiLimiter, async (req, res) => {
   }
 });
 
+// ═══ payment notifications from the household's own phone ═══
+// An automation app on the phone (MacroDroid) forwards each Google Wallet
+// notification here with a personal key. The key can only add notifications
+// to its own household; for now they are only kept, word for word, with what
+// was read from them (no transaction is made yet). See server/capture.js.
+const captureLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const k = capture.keyFrom(req.headers.authorization);
+    return k ? 'k:' + capture.hashKey(k).slice(0, 16) : 'ip:' + req.ip;
+  },
+  message: { error: 'too many notifications this hour' }
+});
+const captureReadLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.authUserId || req.ip });
+
+app.post('/api/capture/wallet', captureLimiter, express.urlencoded({ extended: false, limit: '8kb' }), express.text({ type: 'text/*', limit: '8kb' }), async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ error: 'not configured' });
+    const key = capture.keyFrom(req.headers.authorization);
+    if (!key) return res.status(401).json({ error: 'missing key' });
+    const { data: k } = await supabaseAdmin.from('capture_keys').select('id,household_id').eq('key_hash', capture.hashKey(key)).is('revoked_at', null).maybeSingle();
+    if (!k) return res.status(401).json({ error: 'unknown key' });
+    const note = capture.readBody(req.body);
+    if (!note) return res.status(400).json({ error: 'title or text is required' });
+    const now = new Date();
+    const row = {
+      household_id: k.household_id,
+      key_id: k.id,
+      received_at: now.toISOString(),
+      app: note.app || null,
+      title: note.title || null,
+      body: note.text || null,
+      fingerprint: capture.fingerprint(k.household_id, note, now),
+      parsed: capture.parseWallet(note),
+      status: 'logged'
+    };
+    const { data, error } = await supabaseAdmin.from('captured_notifications').upsert(row, { onConflict: 'household_id,fingerprint', ignoreDuplicates: true }).select('id');
+    if (error) throw error;
+    supabaseAdmin.from('capture_keys').update({ last_used_at: now.toISOString() }).eq('id', k.id).then(() => {}, () => {});
+    return res.json({ ok: true, duplicate: !(data && data.length) });
+  } catch (err) {
+    console.error('capture failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
+// The person's own key in this household: is there one, when it was last
+// used, and the latest notifications that arrived for the household.
+app.get('/api/capture/status', requireAuth, captureReadLimiter, async (req, res) => {
+  try {
+    const hid = String(req.query.householdId || '');
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const [{ data: keys }, { data: recent }] = await Promise.all([
+      supabaseAdmin.from('capture_keys').select('created_at,last_used_at').eq('household_id', hid).eq('user_id', req.authUserId).is('revoked_at', null).order('created_at', { ascending: false }).limit(1),
+      supabaseAdmin.from('captured_notifications').select('id,received_at,title,body,parsed,status').eq('household_id', hid).order('received_at', { ascending: false }).limit(20)
+    ]);
+    return res.json({ key: (keys && keys[0]) || null, recent: recent || [] });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+// A new key: any older key of this person in this household stops working.
+// The key is returned once and never stored.
+app.post('/api/capture/key', requireAuth, captureReadLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || '');
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const now = new Date().toISOString();
+    await supabaseAdmin.from('capture_keys').update({ revoked_at: now }).eq('household_id', hid).eq('user_id', req.authUserId).is('revoked_at', null);
+    const key = capture.newKey();
+    const { error } = await supabaseAdmin.from('capture_keys').insert({ household_id: hid, user_id: req.authUserId, key_hash: capture.hashKey(key) });
+    if (error) throw error;
+    return res.json({ key });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+app.delete('/api/capture/key', requireAuth, captureReadLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || req.query.householdId || '');
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    await supabaseAdmin.from('capture_keys').update({ revoked_at: new Date().toISOString() }).eq('household_id', hid).eq('user_id', req.authUserId).is('revoked_at', null);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
 // Serves the frontend from this same service, so there's only one Render
 // service (and one cold-start) instead of two. Registered after every /api/*
 // route above so those still take priority.
@@ -4107,6 +4362,10 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   if (!links) return res.status(404).json([]);
   return res.json(links);
 });
+// For search engines: what to read, and the list of public pages.
+const seo = require('./server/seo');
+app.get('/robots.txt', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('text/plain').send(seo.robotsTxt(publicOrigin(req))); });
+app.get('/sitemap.xml', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('application/xml').send(seo.sitemapXml(publicOrigin(req))); });
 // The previous version of the app is gone; its old address opens the app.
 app.get(['/old', '/old/'], (req, res) => res.redirect(301, '/app/'));
 // The service worker carries a version made from the app's own files, so
@@ -4141,7 +4400,9 @@ app.use(express.static(PUBLIC_DIR, { index: false }));
 app.use('/app', (req, res, next) => {
   if (req.method !== 'GET') return next();
   res.setHeader('Cache-Control', 'no-cache');
-  return res.type('html').send(appShell());
+  // A link to the app shared on WhatsApp or by email shows a preview card;
+  // its picture needs the site's full address.
+  return res.type('html').send(appShell().replace(/__ORIGIN__/g, publicOrigin(req)));
 });
 app.get('/app-config.js', (req, res) => {
   res.type('application/javascript');
@@ -4163,4 +4424,9 @@ app.use((err, req, res, _next) => {
 
 app.listen(PORT, () => {
   console.log(`Budget app server listening on http://localhost:${PORT}`);
+  // A price load that a restart stopped goes on (see resumeFreeLoad).
+  if (supabaseAdmin) {
+    const t = setTimeout(() => resumeFreeLoad().catch((e) => console.error('price load resume failed:', e.message)), RESUME_DELAY_MS);
+    if (t.unref) t.unref();
+  }
 });

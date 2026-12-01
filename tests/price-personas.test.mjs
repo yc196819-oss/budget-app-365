@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chooseAll, basket, saving, equivalent, size, madeFrom, isFresh } from '../public/app/src/domain/prices.js';
+import { chooseAll, basket, saving, equivalent, unsizedLike, size, madeFrom, isFresh } from '../public/app/src/domain/prices.js';
 
 // Ten households in different towns, family sizes and lists, priced against
 // a sample of the real public price files (products and chain prices only:
@@ -54,7 +54,8 @@ for (const f of FAMILIES) {
       const c = choices.find((x) => x.id === l.id);
       const at = (p) => p.barcode !== c.pick.barcode && (p.offers || []).some((o) => o.chain === r.chain);
       const close = (c.pool || []).some((p) => at(p) && equivalent(c.pick, p) > 0);
-      assert.ok(close ? equivalent(c.pick, l.product) > 0 : equivalent(c.pick, l.product, true) > 0, c.pick.name + ' ↔ ' + l.product.name);
+      // (or the same product with no size in one chain's file: "נרות שבת מס 4")
+      assert.ok(close ? equivalent(c.pick, l.product) > 0 : equivalent(c.pick, l.product, true) > 0 || unsizedLike(c.pick, l.product, r.chain) > 0, c.pick.name + ' ↔ ' + l.product.name);
     }
     // Strict: only confirmed kashrut, so nothing unverified.
     assert.ok(run(f, { strict: true }).choices.every((c) => c.status !== 'unverified'));

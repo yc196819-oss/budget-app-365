@@ -103,7 +103,7 @@ test('the owner makes a link, sees it once, and can cancel it', async () => {
   await page.reload();
   await page.click('button[aria-label^="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("מחירי סופר")');
+  await page.click('.admin-tile:has-text("מחירי סופר")');
   const card = page.locator('.admin-guest');
   // A test link (a list of its own); "הבית שלנו" would share the owner's list.
   assert.equal(await card.locator('input[type=radio]').count(), 2);
@@ -170,6 +170,33 @@ test('a home link (a partner): the household\'s own list, saved on the server, t
   for (let i = 0; i < 20 && list.some((x) => x.name === 'לחם'); i++) await page.waitForTimeout(100);
   assert.equal(list.some((x) => x.name === 'לחם'), false);
   assert.ok(sent.includes('POST') && sent.includes('PATCH') && sent.includes('DELETE'));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('round 5 (the Shabbat testing): on a shopping link, a thing already on the list says so, "קוטג\'" is "קוטג", and finished shoppings older than 120 days leave the browser', async () => {
+  const { page, errors } = await guestPage();
+  await page.locator('.guest-shop .shop-add').waitFor();
+  await page.evaluate(() => localStorage.setItem('guest:list', JSON.stringify([
+    { id: 'old', name: 'אורז', aisle: 'dry', done: true, created_at: '2025-01-01T10:00:00Z', cleared_at: '2025-01-02T10:00:00Z' },
+    { id: 'recent', name: 'קפה', aisle: 'dry', done: true, created_at: new Date(Date.now() - 5 * 86400000).toISOString(), cleared_at: new Date(Date.now() - 4 * 86400000).toISOString() }
+  ])));
+  await page.reload();
+  await page.locator('.guest-shop .shop-add').waitFor();
+  await page.locator('.shop-add .input').fill('קוטג\', חלב');
+  await page.keyboard.press('Enter');
+  await page.locator('.shop-item', { hasText: 'חלב' }).waitFor();
+  await page.locator('.shop-add .input').fill('קוטג');
+  await page.keyboard.press('Enter');
+  await page.locator('.guest-shop [role=status]', { hasText: 'קוטג כבר ברשימה' }).waitFor();
+  assert.equal(await page.locator('.shop-item').count(), 2);
+  await page.locator('.shop-add .input').fill('חלב, קוטג׳');
+  await page.keyboard.press('Enter');
+  await page.locator('.guest-shop [role=status]', { hasText: 'הכול כבר ברשימה' }).waitFor();
+  // Saving again keeps only what is recent.
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('guest:list')).map((i) => i.id));
+  assert.equal(kept.includes('old'), false);
+  assert.equal(kept.includes('recent'), true);
   assert.deepEqual(errors, []);
   await page.close();
 });

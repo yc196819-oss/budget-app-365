@@ -46,6 +46,8 @@ const FILLER = /^(מתוק|מתוקה|מתוקים|טרי|טריים|טרייה|
 const TO_FINAL = { 'כ': 'ך', 'מ': 'ם', 'נ': 'ן', 'פ': 'ף', 'צ': 'ץ' };
 function base(w) {
   if (w.length < 4) return w;
+  // ("תפוחי אדמה": most chains write "תפוח אדמה", and "תפוח" finds both.)
+  if (w === 'תפוחי') return 'תפוח';
   let b = w;
   if (/ייה$/.test(b)) b = b.slice(0, -2);
   else if (/יה$/.test(b) && b.length > 4) b = b.slice(0, -1);
