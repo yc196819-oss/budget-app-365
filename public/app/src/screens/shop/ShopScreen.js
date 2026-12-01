@@ -6,7 +6,7 @@ import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, pe
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
-import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, archiveList } from '../../data/shopping.js';
+import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
 import { listOf } from '../../domain/shopLists.js';
 import { canListen, listen } from '../../lib/speech.js';
@@ -22,6 +22,7 @@ import { loadTrips } from '../../data/shopTrips.js';
 import { takeRecipe } from '../../lib/advisorInbox.js';
 import { Receipts } from './Receipts.js';
 import { loadReceipts } from '../../data/receipts.js';
+import { Sheet } from '../../components/Sheet.js';
 
 // The food budget of this month, from the goals tab: the category named
 // food (אוכל / מזון) or the one holding the supermarket.
@@ -93,6 +94,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // null for "הרשימות שלי".
   const [lists, setLists] = useState(owner ? undefined : null);
   const [openList, setOpenList] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   useEffect(() => {
     if (!owner || !data.hid) return;
     loadLists(data.hid).then(setLists).catch(() => setLists(null));
@@ -194,13 +196,43 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   };
   const mailHref = 'mailto:?subject=' + encodeURIComponent('רשימת קניות') + '&body=' + encodeURIComponent(listText(items) + '\n\nמ"התקציב שלנו"');
   const waHref = 'https://wa.me/?text=' + encodeURIComponent('רשימת קניות\n\n' + listText(items));
+  // "למחוק את הרשימה": gone with what is still on it, back to "הרשימות שלי",
+  // and a moment to take it back (the list and its items return).
+  const dropList = async () => {
+    const list = current;
+    const gone = open;
+    setDeleting(false);
+    try { await deleteList(list.id, gone.map((i) => i.id)); } catch (_e) { showToast('הרשימה לא נמחקה. נסו שוב.'); return; }
+    track('shop_list_delete');
+    shop.patch((all) => all.filter((x) => !gone.some((g) => g.id === x.id)));
+    setLists((ls) => ls.filter((l) => l.id !== list.id));
+    setOpenList(null); setPrices(false);
+    showToast('הרשימה "' + list.name + '" נמחקה', { undo: async () => {
+      try {
+        await restoreList(list.id);
+        const rows = gone.length ? await addItems(data.hid, gone.map((i) => ({ name: i.name, qty: i.qty, aisle: i.aisle })), list.id) : [];
+        const back = rows.map((r) => { const was = gone.find((g) => g.name === r.name); return was && was.done ? { ...r, done: true } : r; });
+        await Promise.all(back.filter((r) => r.done).map((r) => setDone(r.id, true)));
+        shop.patch((all) => [...all, ...back.filter((r) => !all.some((a) => a.id === r.id))]);
+        setLists((ls) => (ls.some((l) => l.id === list.id) ? ls : [...ls, { ...list, archived_at: null }]));
+      } catch (_e) { showToast('לא הוחזרה. אפשר ליצור אותה שוב.'); }
+    } });
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(listText(items)); showToast('הרשימה הועתקה. אפשר להדביק בכל מקום.'); } catch (_e) { showToast('לא הצלחנו להעתיק.'); } };
 
   return html`<div class="shop-host"><div class="shop">
     ${asUser && html`<div class="card shop-asuser" role="status"><span><b>תצוגת משתמש רגיל</b><small class="muted">כך משפחה רגילה רואה את הקניות, בלי הניסויים של לוח הבעלים.</small></span>
       ${onOwnerView && html`<button type="button" class="btn btn-ghost" onClick=${onOwnerView}>לחזור לתצוגת הבעלים</button>`}</div>`}
     ${current && html`<div class="shop-listhead"><button type="button" class="back-btn" aria-label="לכל הרשימות" onClick=${() => { setOpenList(null); setPrices(false); }}>→</button><h2>${current.name}</h2>
-      <button type="button" class="btn-text shop-archive" onClick=${async () => { if (open.length) { showToast('ברשימה עוד יש מוצרים. "סיימתי לקנות" או הורידו אותם, ואז אפשר לסגור.'); return; } try { await archiveList(current.id); setLists((ls) => ls.filter((l) => l.id !== current.id)); setOpenList(null); showToast('הרשימה נסגרה'); } catch (_e) { showToast('לא נסגרה. נסו שוב.'); } }}>לסגור את הרשימה</button></div>`}
+      <button type="button" class="btn-text shop-archive" onClick=${() => (open.length ? setDeleting(true) : dropList())}><${Icon} name="trash" size=${15} />למחוק את הרשימה</button></div>`}
+    ${deleting && current && html`<${Sheet} title=${'למחוק את "' + current.name + '"?'} onClose=${() => setDeleting(false)}>
+      <div class="stack shop-dellist">
+        <p>${open.length === 1 ? 'ברשימה יש עוד מוצר אחד' : 'ברשימה יש עוד ' + open.length + ' מוצרים'}. הם יימחקו יחד עם הרשימה.</p>
+        <p class="muted">מה שכבר קניתם ושמרתם נשאר בהיסטוריה של הקניות.</p>
+        <button type="button" class="btn btn-danger" onClick=${dropList}>למחוק את הרשימה</button>
+        <button type="button" class="btn btn-ghost" onClick=${() => setDeleting(false)}>ביטול</button>
+      </div>
+    <//>`}
     ${owner && prices && html`<${PricePanel} hid=${data.hid} items=${items} receipts=${receipts} onClose=${() => setPrices(false)} onPicked=${(id, barcode) => shop.patch((all) => all.map((x) => (x.id === id ? { ...x, barcode } : x)))} />`}
     <section class="shop-main stack">
       <div class="shop-head">

@@ -117,6 +117,21 @@ export async function archiveList(id) {
   const { error } = await sb.from('shopping_lists').update({ archived_at: new Date().toISOString() }).eq('id', id);
   if (error) throw error;
 }
+// "למחוק את הרשימה": the list is hidden and what is still on it is removed.
+// Things already bought and saved ("סיימתי לקנות") stay in the history, so
+// "מה שאתם קונים בדרך כלל" and past shopping trips do not change.
+export async function deleteList(id, itemIds = []) {
+  if (itemIds.length) {
+    const { error } = await sb.from('shopping_items').delete().in('id', itemIds);
+    if (error) throw error;
+  }
+  await archiveList(id);
+}
+// The undo of deleteList: the list is back (its items are added again by the caller).
+export async function restoreList(id) {
+  const { error } = await sb.from('shopping_lists').update({ archived_at: null, updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw error;
+}
 function touchList(id) {
   sb.from('shopping_lists').update({ updated_at: new Date().toISOString() }).eq('id', id).then(() => {}, () => {});
 }
