@@ -347,12 +347,15 @@ const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s
 // other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
 // "שמן זית" each chain's cheapest olive oil).
 const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה/;
-const askedFor = (m, query) => !!m && String(query || '').includes(m[0].trim());
-export const notIt = (name, query) => { const m = String(name || '').match(NOT_IT); return !!m && !askedFor(m, query); };
+// Any of the words found that the list did not ask for (every one counts:
+// "אורז פרסי" for "אורז" is Persian rice, though "אורז" was asked).
+const NOT_IT_ALL = new RegExp(NOT_IT.source, 'g');
+const NOT_BASIC_ALL = new RegExp(NOT_BASIC.source, 'g');
+const unasked = (re, name, query) => (String(name || '').match(re) || []).some((m) => !String(query || '').includes(m.trim()));
+export const notIt = (name, query) => unasked(NOT_IT_ALL, name, query);
 // A product that is not the plain kind of what was asked.
 export function notBasic(name, query) {
-  const m = String(name || '').match(NOT_BASIC);
-  return (!!m && !askedFor(m, query)) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
+  return unasked(NOT_BASIC_ALL, name, query) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
 }
 
 // ── the automatic choice for one item on the list ──
