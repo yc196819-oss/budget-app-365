@@ -106,3 +106,32 @@ test('bigger text: the whole app grows, and nothing sticks out sideways', async 
   assert.ok(wide <= 1, 'sideways overflow: ' + wide);
   await page.close();
 });
+
+// The owner's main screen (tiles), with requests waiting and a night load that missed a chain.
+test("the owner's main screen passes WCAG 2 AA (light and dark)", async () => {
+  const owner = /open\(\{ email: '([^']+)'/.exec(readFileSync(new URL('./account.e2e.mjs', import.meta.url), 'utf8'))[1];
+  const found = {};
+  for (const scheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: scheme, reducedMotion: 'reduce', bypassCSP: true });
+    await mockSupabase(page, makeFakeDb());
+    await signIn(page, server.base);
+    await page.evaluate((e) => { const k = 'sb-bwwupwbakefjhwropdin-auth-token'; const s = JSON.parse(localStorage.getItem(k)); s.user.email = e; localStorage.setItem(k, JSON.stringify(s)); }, owner);
+    const j = (b) => (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    const at = new Date().toISOString();
+    await page.route('**/api/admin/stats', j({ active: { day: 4, week: 9, month: 20 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 2, top: [] },
+      daily: [{ day: '2026-11-30', active: 3, cost: 0.1 }, { day: '2026-12-01', active: 4, cost: 0.2 }], funnel: { byDay: { '2026-12-01': 1 } } }));
+    await page.route('**/api/admin/live', j({ users: 2, visitors: 0, screens: {}, devices: { mobile: 2, desktop: 0 }, installed: 1 }));
+    await page.route('**/api/admin/reengage', j({ count: 0, preview: null }));
+    await page.route('**/api/admin/feedback', j({ items: [{ id: 'f1', kind: 'bug', who: 'רון', last_by: 'user', closed: false, archived: false, unread: 1, last_at: at, draft: 'היי', messages: [{ author: 'user', text: 'משהו לא עובד', created_at: at }] }] }));
+    await page.route('**/api/admin/prices/load', j({ running: false, mainChains: 2, lastRun: { ended_at: at, added: 10, error: null, chains: [{ key: 'a', name: 'רשת א', count: 5 }, { key: 'b', name: 'רשת ב', count: 0, error: 'timeout' }] } }));
+    await page.route('**/api/admin/kashrut?*', j({ counts: { pending: 12 }, items: [], next: null }));
+    await page.reload();
+    await page.click('button[aria-label^="פרופיל והגדרות"]');
+    await page.click('text=לוח בעלים');
+    await page.waitForSelector('.admin-tile[data-k="inbox"] .bt-quote');
+    const v = await audit(page);
+    if (v.length) found[scheme] = v;
+    await page.close();
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+});

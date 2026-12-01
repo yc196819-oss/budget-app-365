@@ -54,3 +54,60 @@ export function record(daily = []) {
   if (beats(daily.slice(-14))) return { today, span: 'twoWeeks' };
   return null;
 }
+
+// ── the main screen's tiles ("בנטו") ──
+
+// Requests that wait for the owner: open, not archived, and the person
+// wrote last. The newest first.
+export function waiting(items = []) {
+  return (items || []).filter((f) => !f.archived && !f.closed && f.last_by !== 'owner')
+    .sort((a, b) => String(b.last_at).localeCompare(String(a.last_at)));
+}
+
+// The last price load, in a few words: how many chains loaded out of how
+// many, and whether it is still running, fine, partly fine or failed.
+export function night(state, now = new Date()) {
+  if (!state) return null;
+  if (state.running) return { status: 'running', ok: (state.chainsDone || []).filter((c) => c.count > 0 && !c.error).length, total: state.parts || state.mainChains || 0, failed: [] };
+  const run = state.lastRun;
+  if (!run) return { status: 'none', ok: 0, total: state.mainChains || 0, failed: [] };
+  const chains = Array.isArray(run.chains) ? run.chains : [];
+  const good = chains.filter((c) => c && c.count > 0 && !c.error);
+  const failed = chains.filter((c) => c && !(c.count > 0 && !c.error)).map((c) => c.name || c.key);
+  const total = chains.length || state.mainChains || 0;
+  const hours = run.ended_at ? Math.round((now.getTime() - Date.parse(run.ended_at)) / 3600000) : null;
+  const status = run.error && !good.length ? 'failed' : failed.length || run.error ? 'partial' : 'ok';
+  return { status, ok: good.length, total, failed, added: Number(run.added) || 0, hours };
+}
+
+// The numbers for "today" or "this week", from the stats the dashboard has.
+export function span(s, range = 'day') {
+  if (!s) return null;
+  const daily = s.daily || [];
+  const days = range === 'week' ? daily.slice(-7) : daily.slice(-1);
+  const byDay = (s.funnel && s.funnel.byDay) || {};
+  const signups = days.reduce((n, d) => n + (Number(byDay[d.day]) || 0), 0);
+  const cost = days.reduce((n, d) => n + (Number(d.cost) || 0), 0);
+  const prev = range === 'week' ? null : daily[daily.length - 2];
+  const active = range === 'week' ? s.active.week : s.active.day;
+  return {
+    active, signups, cost: '$' + cost.toFixed(2),
+    diff: prev ? active - prev.active : null,
+    series: daily.slice(-14).map((d) => d.active)
+  };
+}
+
+// The order of the tiles: what the owner saved, then any new tile at the end;
+// tiles that no longer exist are dropped.
+export function tileOrder(saved, keys) {
+  const list = Array.isArray(saved) ? saved.filter((k, i) => keys.includes(k) && saved.indexOf(k) === i) : [];
+  return [...list, ...keys.filter((k) => !list.includes(k))];
+}
+export function swap(order, a, b) {
+  const next = [...order];
+  const i = next.indexOf(a);
+  const j = next.indexOf(b);
+  if (i < 0 || j < 0) return next;
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}

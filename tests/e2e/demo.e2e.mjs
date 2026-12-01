@@ -20,6 +20,8 @@ async function ownerBoard() {
   await ctx.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":0,"visitors":0,"screens":{},"devices":{"mobile":0,"desktop":0},"installed":0}' }));
   await ctx.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
   await ctx.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' }));
+  await ctx.route('**/api/admin/prices/load', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"running":false,"mainChains":8,"lastRun":null}' }));
+  await ctx.route('**/api/admin/kashrut?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"counts":{"pending":0},"items":[],"next":null}' }));
   const page = await ctx.newPage();
   const errors = collectErrors(page);
   await signIn(page, server.base);
@@ -28,7 +30,7 @@ async function ownerBoard() {
   await page.reload();
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("חשבון הדמו")');
+  await page.click('.admin-tile:has-text("חשבון הדמו")');
   await page.waitForSelector('.demo-card');
   return { ctx, page, errors };
 }

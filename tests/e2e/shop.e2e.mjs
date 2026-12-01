@@ -97,8 +97,8 @@ test('finishing a shopping remembers it: the previous list and what you usually 
     ];
   });
   // Before finishing, the last finished shopping is offered back.
-  const prev = page.locator('.shop-side .card', { hasText: 'הרשימה מהפעם הקודמת' });
-  assert.match(await prev.textContent(), /אורז, קפה/);
+  const prev = page.locator('.shop-again');
+  assert.match(await prev.textContent(), /כמו בפעם הקודמת \(2\)/);
   await page.locator('.shop-finish').click();
   await page.click('.trip-finish .btn-ghost');
   await page.waitForFunction(() => !document.querySelector('.shop-finish'));
@@ -106,12 +106,12 @@ test('finishing a shopping remembers it: the previous list and what you usually 
   assert.deepEqual(await page.locator('.shop-item .shop-name').allTextContents(), ['שמפו']);
   assert.ok(db.tables.shopping_items.find((i) => i.id === 's3').cleared_at);
   assert.equal(db.tables.shopping_items.find((i) => i.id === 's1').cleared_at, at(2), 'an older shopping is not touched');
-  assert.match(await prev.textContent(), /חלב/);
+  assert.match(await prev.textContent(), /\(1\)/);
   // One click brings it back to the list.
-  await prev.locator('button').click();
+  await prev.click();
   await page.waitForSelector('.shop-item >> text=חלב');
   // A chip from what you usually buy adds one item.
-  await page.locator('.shop-side .chip', { hasText: 'אורז' }).click();
+  await page.locator('.shop-ideas .chip', { hasText: 'אורז' }).click();
   await page.waitForSelector('.shop-item >> text=אורז');
   assert.deepEqual(errors, []);
   await page.close();
@@ -127,12 +127,13 @@ test('the food budget beside the list, the area is saved, and sharing by email f
   await page.locator('.shop-area button').click();
   await page.waitForSelector('.toast');
   assert.equal(db.tables.households[0].shop_area, 'בית שמש');
-  const mail = await page.locator('.shop-tools a').first().getAttribute('href');
+  await page.click('.shop-menu-btn');
+  const mail = await page.locator('.shop-menu-list a').first().getAttribute('href');
   assert.match(decodeURIComponent(mail), /^mailto:\?subject=רשימת קניות&body=מוצרי חלב:\n☐ חלב \(×2\)/);
   // WhatsApp too, but last: most people here share by email or print.
-  const tools = await page.locator('.shop-tools > *').allTextContents();
-  assert.deepEqual(tools.map((t) => t.trim()), ['לשלוח במייל', 'להעתיק', 'להדפיס', 'וואטסאפ']);
-  assert.match(decodeURIComponent(await page.locator('.shop-tools a', { hasText: 'וואטסאפ' }).getAttribute('href')), /^https:\/\/wa\.me\/\?text=רשימת קניות\n\nמוצרי חלב:\n☐ חלב \(×2\)/);
+  const tools = await page.locator('.shop-menu-list > a, .shop-menu-list > button').allTextContents();
+  assert.deepEqual(tools.slice(0, 4).map((t) => t.trim()), ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס']);
+  assert.match(decodeURIComponent(await page.locator('.shop-menu-list a', { hasText: 'וואטסאפ' }).getAttribute('href')), /^https:\/\/wa\.me\/\?text=רשימת קניות\n\nמוצרי חלב:\n☐ חלב \(×2\)/);
   // The printed page holds the list.
   await page.emulateMedia({ media: 'print' });
   assert.equal(await page.locator('.shop-print').isVisible(), true);
@@ -154,17 +155,21 @@ test('the first time, what the tab is for: saving at the supermarket; "הבנת�
   await page.reload();
   await page.waitForSelector('.shop-add');
   assert.equal(await page.locator('.shop-intro').count(), 0, 'stays hidden');
+  await page.click('.shop-menu-btn');
   await page.locator('.shop-what').click();
   assert.equal(await page.locator('.shop-intro').count(), 1);
   // Beside the list: how much a week keeps the food budget.
-  assert.match(await page.locator('.shop-week').textContent(), /כדי לעמוד בתקציב: עד ₪[\d,]+ לשבוע עד סוף החודש/);
+  assert.match(await page.locator('.shop-budget').textContent(), /עד ₪[\d,]+ לשבוע עד סוף החודש/);
   assert.deepEqual(errors, []);
   await page.close();
 });
 
 test('a trial: the tab says so, and "כתבו לנו" opens the feedback form', async () => {
   const { page, errors } = await open(1280);
-  assert.match(await page.locator('.shop-trial').textContent(), /בהרצה: הטאב חדש ועוד משתפר, וייתכנו תקלות/);
+  // On "הרשימות שלי", not inside a list (the list is for the list).
+  assert.equal(await page.locator('.shop-trial').count(), 0);
+  await page.click('.shop-listhead .back-btn');
+  assert.match(await page.locator('.shop-trial').textContent(), /בהרצה: הטאב חדש ועוד משתפר/);
   await page.locator('.shop-trial-talk').click();
   await page.waitForSelector('.sheet');
   assert.match(await page.locator('.sheet').textContent(), /תקל|רעיון/);
@@ -220,7 +225,7 @@ test('prices: the household picks the certifiers it relies on once, then every i
     d.tables.kosher_votes = [];
   }, OWNER);
   const { calls } = await priceRoutes(page, { db, found: { 'קפה': [{ barcode: '3001', name: 'קפה נמס 200 גרם', names: 'קפה נמס 200 גרם', maker: 'קלייה', qty: 200, unit: 'גרם', offers: [{ chain: 'x', chain_name: 'רשת א', price: 21 }], kosher: { owner_cert: 'הרב לנדא' } }] } });
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   // First the kashrut question: which certifiers, several at once, saved for the household.
   const picker = page.locator('.price-certs');
   assert.equal(await picker.locator('button:has-text("לשמור")').isDisabled(), true, 'nothing picked yet');
@@ -291,7 +296,7 @@ test('prices: a product shows its photo from the open product database, or the s
     asked.push(JSON.parse(r.request().postData()).barcodes);
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ images: { 1002: 'https://images.openfoodfacts.org/images/products/1002/front.200.jpg' } }) });
   });
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const milk = page.locator('.price-item', { hasText: 'חלב 3%' }).first();
   await milk.locator('.price-img img').waitFor();
   assert.match(await milk.locator('.price-img img').getAttribute('src'), /^https:\/\/images\.openfoodfacts\.org\//);
@@ -328,7 +333,7 @@ test('prices: the family says only where it lives; the nearest branch at every c
     db.tables.household_stores = [{ household_id: b.hid, chain: 'x', chain_name: 'רשת א', store_id: '7', name: 'סניף נחל דולב', address: 'נחל דולב 4', city: 'בית שמש', km: 0, kind: 'hood' }];
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ area: { city_code: b.city_code, city: 'בית שמש', hood: b.hood, max_km: b.max_km }, stores: db.tables.household_stores }) });
   });
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const pick = page.locator('.price-area-pick');
   await pick.waitFor();
   assert.equal(await pick.locator('.price-chain, .chip').count(), 0, 'no chain or branch to choose');
@@ -388,7 +393,7 @@ test('prices: "use my location" finds the settlement, sends only a rounded locat
     db.tables.household_stores = [{ household_id: b.hid, chain: 'x', chain_name: 'רשת א', store_id: '7', name: 'סניף בדוי', address: 'הרצל 1', city: 'בית שמש', km: 0.4, kind: 'city', lat: 31.747, lon: 34.992 }];
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ area: db.tables.household_area[0], stores: db.tables.household_stores }) });
   });
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const pick = page.locator('.price-area-pick');
   await pick.locator('.pp-locate').click();
   await pick.locator('.pp-located').waitFor();
@@ -419,7 +424,7 @@ test('prices: "not now" leaves the general prices, and the area can be chosen la
     d.tables.household_area = [];
   }, OWNER);
   await priceRoutes(page);
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   await page.locator('.price-area-pick button:has-text("לא עכשיו")').click();
   await page.waitForSelector('.price-item');
   assert.match(await page.locator('.price-area').textContent(), /מחירים כלליים.*לבחור אזור/);
@@ -433,7 +438,7 @@ test('prices: changing the product for an item is remembered on the list', async
     d.tables.price_prefs = [{ household_id: d.hid, kosher: 'any' }];
   }, OWNER);
   await priceRoutes(page);
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const item = page.locator('.price-item').first();
   await item.waitFor();
   assert.match(await item.textContent(), /חלב 3% קרטון/, 'no preference: the cheapest');
@@ -452,7 +457,7 @@ test('prices for everyone else: a "coming soon" preview with sample products, an
   const sent = [];
   await page.route('**/api/telemetry', (r) => { sent.push(r.request().postData()); return r.fulfill({ status: 204, body: '' }); });
   await page.waitForSelector('.price-teaser');
-  assert.equal(await page.locator('.shop-prices-cta').count(), 0, 'no real comparison yet');
+  assert.equal(await page.locator('.shop-cost').count(), 0, 'no real comparison yet');
   assert.match(await page.locator('.price-teaser').textContent(), /בקרוב.*דוגמה בלבד/s);
   await page.click('.price-teaser button:has-text("תודיעו לי")');
   await page.waitForSelector('.price-teaser-ok');
@@ -472,7 +477,7 @@ test('the advisor fills a cart (the owner first): a ready one for Shabbat, sized
   }, OWNER);
   let asked = 0;
   await page.route('**/api/ai/shop-cart', (r) => { asked++; return r.fulfill({ status: 200, contentType: 'application/json', body: '{"list":null}' }); });
-  await page.click('.adv-cta');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
   const build = page.locator('.cart-builder button:has-text("להכין את העגלה")');
   assert.equal(await build.isDisabled(), true, 'what for, first');
   // Guests: dairy or meat is asked.
@@ -510,7 +515,7 @@ test('a cart from a recipe link: read by the advisor, sized for the people, pant
     sent.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recipe: { title: 'שקשוקה', servings: 4, items: [{ name: 'ביצים', qty: 6, unit: "יח'", aisle: 'dairy' }, { name: 'שמן זית', qty: 3, unit: 'כפות', pantry: true }] } }) });
   });
-  await page.click('.adv-cta');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
   await page.click('.cb-kind:has-text("ממתכון")');
   await page.locator('input[aria-label="קישור למתכון"]').fill('https://recipes.example.co.il/shakshuka');
   await page.click('.rcp button:has-text("לקרוא את המתכון")');
@@ -551,7 +556,7 @@ test('a home that has bought enough before: the advisor makes the ready cart its
     sent.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ list: { title: 'סל לשבוע', people: 3, items: [{ name: 'גבינה לבנה 5%', qty: 3, unit: 'גביעים', aisle: 'dairy' }, { name: 'פיתות', qty: 2, unit: 'חבילות', aisle: 'bakery' }] } }) });
   });
-  await page.click('.adv-cta');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
   await page.click('.cb-kind:has-text("לשבוע")');
   await page.click('.cart-builder button:has-text("להכין את העגלה")');
   await page.locator('.cart-card .cl-row').first().waitFor({ timeout: 10000 });
@@ -644,7 +649,7 @@ test('finishing a shopping saves a trip: the bought leave, the rest stay, a type
   assert.equal(Number(tx.amount), 250);
   assert.equal(tx.subcategory_id, 'super');
   // The history: what is left, and the trip without a receipt.
-  await page.click('.trips-card');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-trips');
   await page.waitForSelector('.trip-row');
   assert.match(await page.locator('.trip-left').textContent(), /נשאר להשלים · 1/);
   assert.match(await page.locator('.trip-row').textContent(), /2 מוצרים · אחד נשאר/);
@@ -683,7 +688,7 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
     { name: 'דג פילה', code: '8611', qty: 1.5, price: 90, unit_price: 60, weighed: true },
     { name: 'שקית', qty: 1, price: 0.6 }
   ] }) }));
-  await page.click('.trips-card');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-trips');
   await page.click('.trip-row');
   await page.waitForSelector('.trip-nudge');
   await page.setInputFiles('.trip-nudge input[type=file]', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
@@ -711,7 +716,7 @@ test('a receipt for a trip: its prices against ours at the same chain, a big gap
   await priceRoutes(page, { db });
   await page.route('**/api/receipts/scan', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ store: 'רשת א', date: '2026-11-07', total: 26.1, items: [{ name: 'חלב 3%', qty: 1, price: 6.2 }, { name: 'ביצים', qty: 1, price: 19.9 }] }) }));
   const before = db.tables.transactions.length;
-  await page.click('.trips-card');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-trips');
   await page.click('.trip-row');
   await page.waitForSelector('.trip-nudge');
   await page.setInputFiles('.trip-nudge input[type=file]', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
@@ -736,7 +741,7 @@ test('a thing not bought three trips in a row is offered to take off the list', 
       { id: 'h2', household_id: d.hid, name: 'חלב', aisle: 'dairy', done: false, created_at: '2026-11-04T10:00:00Z' }
     ];
   });
-  await page.click('.trips-card');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-trips');
   await page.waitForSelector('.trip-stale');
   assert.match(await page.locator('.trip-stale').textContent(), /"ציפורן להבדלה" לא נקנה 3 קניות ברצף/);
   await page.click('.trip-stale button');
@@ -809,7 +814,8 @@ test('the store mode: Escape and ✕ leave it, and a phone with no wake lock sti
 test('people who are not the owner do not see the advisor\'s week yet', async () => {
   const { page } = await openRegular(390);
   await page.waitForSelector('.shop-add');
-  assert.equal(await page.locator('.adv-cta').count(), 0);
+  await page.click('.shop-menu-btn');
+  assert.equal(await page.locator('.shop-menu-adv').count(), 0);
   await page.close();
 });
 
@@ -827,6 +833,9 @@ test('a receipt photo: read, checked by the family, saved; the list learns what 
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ store: 'סופר לדוגמה', date: '2026-11-06', total: 31.7, items: [
       { name: 'חלב 3% בשקית 1 ליטר', qty: 2, price: 11.8 }, { name: 'לחם אחיד פרוס', qty: 1, price: 7.4 }, { name: 'שוקולד מריר', qty: 1, price: 12.5 }] }) });
   });
+  // The receipts card waits in ⋯, not on the list.
+  assert.equal(await page.locator('.rcpt-card').count(), 0);
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-receipt');
   const card = page.locator('.rcpt-card');
   await card.waitFor();
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -847,10 +856,10 @@ test('a receipt photo: read, checked by the family, saved; the list learns what 
   assert.equal(db.tables.shop_receipts.length, 1);
   assert.equal(db.tables.shop_receipts[0].items.length, 2);
   // "What you usually buy" knows the bread now (the milk is on the list already).
-  await page.waitForSelector('.chips .chip:has-text("לחם אחיד פרוס")');
+  await page.waitForSelector('.shop-ideas .chip:has-text("לחם אחיד פרוס")');
   assert.match(await card.textContent(), /קבלה אחת.*סופר לדוגמה/);
   // And the price comparison: what they paid for milk, per unit.
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const milk = page.locator('.price-item', { hasText: 'חלב 3%' }).first();
   await milk.waitFor();
   assert.match(await milk.locator('.pp-tag.t-paid').textContent(), /שילמתם ₪5\.90 בסופר לדוגמה/);
@@ -862,6 +871,7 @@ test('a photo that is not a receipt says so, and nothing is saved', async () => 
   const { page, db, errors } = await open(390, (d) => { d.tables.shop_receipts = []; }, OWNER);
   await page.route('**/api/receipts/scan', (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: 'זו לא נראית כמו קבלה. נסו לצלם את הקבלה עצמה, ישר ובאור טוב.' }) }));
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-receipt');
   await page.locator('.rcpt-card input[type=file]').setInputFiles({ name: 'cat.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForSelector('.rcpt-card [role=alert]:has-text("לא נראית כמו קבלה")');
   assert.equal(db.tables.shop_receipts.length, 0);
@@ -875,6 +885,8 @@ test('receipts are for the owner for now: others do not see the card', async () 
   const { page, errors } = await openRegular(390);
   await page.waitForSelector('.price-teaser');
   assert.equal(await page.locator('.rcpt-card').count(), 0);
+  await page.click('.shop-menu-btn');
+  assert.equal(await page.locator('.shop-menu-receipt').count(), 0);
   await page.close();
   assert.deepEqual(errors, []);
 });
@@ -888,7 +900,7 @@ test('a chain that sells once a week: marked in the comparison, and the cheapest
   await page.route('**/rest/v1/rpc/price_search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ q: 1, barcode: '1001', name: 'חלב 3% בשקית', names: '', qty: 1, unit: 'ליטר', kosher: {},
     offers: [{ chain: 'mishnat-yosef', chain_name: 'משנת יוסף', price: 5.1 }, { chain: 'x', chain_name: 'רשת א', price: 6.2 }, { chain: 'y', chain_name: 'רשת ב', price: 5.9 }] }]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const hero = page.locator('.pp-hero');
   await hero.waitFor();
   assert.match(await hero.textContent(), /₪5\.10במשנת יוסף.*פעם בשבוע.*בחנות שפתוחה כל יום: הכי משתלם ברשת ב, ₪5\.90/);
@@ -922,7 +934,7 @@ test('deals: one anyone gets is in the total, a club deal is only shown, and the
       { chain: 'x', chain_name: 'רשת א', price: 4.5, promos: [{ ...deal, everyone: false, club: 'club', need: 1, unit_price: 2.5 }] }, { chain: 'y', chain_name: 'רשת ב', price: 4.9 }] }
   ]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const hero = page.locator('.pp-hero');
   await hero.waitFor();
   // Chain A: two crackers for ₪15 (anyone gets it) and Bamba at ₪4.50 (the club price is not counted): ₪19.50.
@@ -961,7 +973,7 @@ test('a Haredi kashrut: a chain open on Shabbat is not in the comparison until t
   await page.route('**/rest/v1/rpc/price_search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ q: 1, barcode: '1001', name: 'חלב 3% בשקית', names: '', qty: 1, unit: 'ליטר', kosher: { owner_cert: 'הרב לנדא' },
     offers: [{ chain: 'tiv-taam', chain_name: 'טיב טעם', price: 5.1 }, { chain: 'x', chain_name: 'רשת א', price: 6.2 }] }]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const hero = page.locator('.pp-hero');
   await hero.waitFor();
   assert.match(await hero.textContent(), /₪6\.20ברשת א/);
@@ -989,7 +1001,7 @@ test('two chains: when splitting the list between two saves enough, the hero say
     { q: 2, barcode: '6002', name: 'שמן זית 750 מ"ל', names: '', qty: 750, unit: 'מ"ל', kosher: {}, offers: [{ chain: 'x', chain_name: 'רשת א', price: 50 }, { chain: 'y', chain_name: 'רשת ב', price: 25 }] }
   ]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const two = page.locator('.pp-two');
   await two.waitFor();
   assert.match(await two.locator('summary').textContent(), /בשתי רשתות: ₪45\.00, עוד ₪20\.00 פחות/);
@@ -1010,7 +1022,7 @@ test('an area with no branch of any chain near it: no far chain is compared, and
     d.tables.household_stores = [];
   }, OWNER);
   await priceRoutes(page);
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const empty = page.locator('.pp-empty');
   await empty.waitFor();
   assert.match(await empty.textContent(), /אין סניף של אף רשת עד 10 ק"מ מבית שמש/);
@@ -1042,7 +1054,7 @@ for (const scheme of ['light', 'dark']) {
       { q: 3, barcode: '5003', name: 'שמן זית 750 מ"ל', names: '', qty: 750, unit: 'מ"ל', kosher: {}, offers: [{ chain: 'x', chain_name: 'רשת א', price: 50 }, { chain: 'y', chain_name: 'רשת ב', price: 25 }] }
     ]) }));
     await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-    await page.click('.shop-prices-cta button');
+    await page.click('.shop-cost');
     await page.locator('.pp-hero').waitFor();
     await page.locator('.pp-set > summary').click();
     await page.locator('.price-item', { hasText: 'קרקרים' }).first().locator('.pp-row-h').click();
@@ -1065,7 +1077,7 @@ test('a long list (90 items, a family before a holiday): searched in parts of up
   const { calls, cat } = await priceRoutes(page);
   // Made-up products, one for each item.
   for (let i = 1; i < 90; i++) cat['מוצר ' + i] = [{ barcode: String(9000 + i), name: 'מוצר ' + i + ' 1 ק"ג', names: '', qty: 1, unit: 'ק"ג', offers: [{ chain: 'x', chain_name: 'רשת א', price: 10 }, { chain: 'y', chain_name: 'רשת ב', price: 11 }], kosher: {} }];
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   await page.locator('.pp-hero').waitFor();
   await page.waitForTimeout(1500);
   assert.equal(calls.search.length, 6, 'six parts, and the list searched once (not again when the area arrives)');
@@ -1085,7 +1097,7 @@ test('online and in the shop are two prices: the chain online is compared on its
   await page.route('**/rest/v1/rpc/price_search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ q: 1, barcode: '1001', name: 'חלב 3% בשקית', names: '', qty: 1, unit: 'ליטר', kosher: {},
     offers: [{ chain: 'x-online', chain_name: 'רשת א אונליין', price: 3.4 }, { chain: 'x', chain_name: 'רשת א', price: 6.2 }, { chain: 'y', chain_name: 'רשת ב', price: 5.9 }] }]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const hero = page.locator('.pp-hero');
   await hero.waitFor();
   // 20 × ₪3.40 + ₪35.90 delivery = ₪103.90, against 20 × ₪5.90 = ₪118 in the shop.
@@ -1154,7 +1166,7 @@ test('no shop near the family but chains online: only those, and it says why', a
   await page.route('**/rest/v1/rpc/price_search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ q: 1, barcode: '1001', name: 'חלב 3% בשקית', names: '', qty: 1, unit: 'ליטר', kosher: {},
     offers: [{ chain: 'x-online', chain_name: 'רשת א אונליין', price: 5.4 }, { chain: 'x', chain_name: 'רשת א', price: 6.2 }] }]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   const hero = page.locator('.pp-hero');
   await hero.waitFor();
   assert.match(await hero.textContent(), /אין חנות של אף רשת עד 10 ק"מ מבית שמש, ולכן מוצגות רק רשתות אונליין/);
@@ -1174,7 +1186,7 @@ test('a chain with a shop and an online shop is one chain in the clubs list, and
   await page.route('**/rest/v1/rpc/price_search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ q: 1, barcode: '5002', name: 'במבה 80 גרם', names: '', qty: 80, unit: 'גרם', kosher: {},
     offers: [{ chain: 'x', chain_name: 'רשת א', price: 4.5, promos: [club] }, { chain: 'x-online', chain_name: 'רשת א אונליין', price: 4.2, promos: [club] }, { chain: 'y', chain_name: 'רשת ב', price: 4.9 }] }]) }));
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   await page.locator('.pp-hero').waitFor();
   await page.locator('.pp-set > summary').click();
   await page.locator('.pp-clubs-row button').click();
@@ -1194,22 +1206,24 @@ test('the owner can try the shopping tab as a regular family sees it, and come b
     d.tables.shopping_items = [{ id: 's1', household_id: d.hid, name: 'חלב', qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null }];
   }, OWNER);
   // As the owner: the price comparison is there.
-  await page.locator('.shop-prices-cta').waitFor();
+  await page.locator('.shop-cost').waitFor();
   assert.equal(await page.locator('.price-teaser').count(), 0);
   await page.click('button[aria-label^="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("מחירי סופר")');
+  await page.click('.admin-tile:has-text("מחירי סופר")');
   const card = page.locator('.admin-asuser');
   await card.locator('input[type=checkbox]').check();
   assert.match(await card.textContent(), /פעיל/);
   await card.locator('a:has-text("לפתוח את טאב הקניות")').click();
   // As a family sees it: no comparison, no advisor, the "soon" teaser, and a note to come back.
   await page.locator('.shop-asuser').waitFor();
-  assert.equal(await page.locator('.shop-prices-cta').count(), 0);
-  assert.equal(await page.locator('.adv-cta').count(), 0);
+  assert.equal(await page.locator('.shop-cost').count(), 0);
+  await page.click('.shop-menu-btn');
+  assert.equal(await page.locator('.shop-menu-adv').count(), 0);
+  await page.keyboard.press('Escape');
   assert.equal(await page.locator('.price-teaser').count(), 1);
   await page.click('.shop-asuser button:has-text("לחזור לתצוגת הבעלים")');
-  await page.locator('.shop-prices-cta').waitFor();
+  await page.locator('.shop-cost').waitFor();
   assert.equal(await page.locator('.shop-asuser').count(), 0);
   // (The owner board's own numbers are not served here: the test server has no database.)
   assert.deepEqual(errors.filter((e) => !/status of 503/.test(e)), []);
@@ -1252,8 +1266,10 @@ test('the owner\'s partner (in his household) gets the whole shopping tab in her
   await page.locator('.shop-add').waitFor();
   assert.equal(await page.locator('.bottom-nav .nav-item[href="#/shop"]').count(), 1);
   // The full version: the comparison and the advisor, not the "soon" preview.
-  await page.locator('.shop-prices-cta').waitFor();
-  assert.equal(await page.locator('.adv-cta').count(), 1);
+  await page.locator('.shop-cost').waitFor();
+  await page.click('.shop-menu-btn');
+  assert.equal(await page.locator('.shop-menu-adv').count(), 1);
+  await page.keyboard.press('Escape');
   assert.equal(await page.locator('.price-teaser').count(), 0);
   // And nothing of the owner's board.
   await page.click('button[aria-label^="פרופיל והגדרות"]');
@@ -1289,7 +1305,7 @@ test('"הרשימות שלי": the lists like chats; a new list opens, items go 
   assert.ok(rows.some((r) => /לשבת.*חלות, יין/.test(r)) && rows.some((r) => /הרשימה שלי.*חלב/.test(r)), rows.join(' | '));
   // A list with things on it is not deleted without asking first.
   await page.locator('.sl-chat', { hasText: 'הרשימה שלי' }).click();
-  await page.click('.shop-archive');
+  await page.click('.shop-menu-btn'); await page.click('.shop-archive');
   await page.waitForSelector('.shop-dellist');
   assert.ok(!db.tables.shopping_lists.find((l) => l.name === 'הרשימה שלי').archived_at);
   assert.deepEqual(errors, []);
@@ -1311,14 +1327,14 @@ test('on a computer the tab uses the width: lists beside the comparing, two colu
   // The list and the side cards beside it.
   assert.ok((await box(page, '.shop-side')).x + (await box(page, '.shop-side')).width <= (await box(page, '.shop-main')).x + 1, 'the side cards to the left of the list');
   // Prices: across the whole width, the sum beside the products.
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   await page.getByRole('button', { name: /בלי העדפה/ }).first().click();
   await page.waitForSelector('.pp-hero');
   const hero = await box(page, '.pp-hero');
   const list = await box(page, '.pp-list');
   assert.ok(hero.x + hero.width <= list.x + 1, 'the sum to the left of the products');
   assert.ok(Math.abs(hero.y - (await box(page, '.pp-set')).y) < 4, 'on the same row as the settings');
-  assert.ok((await box(page, '.price-panel')).width > (await box(page, '.shop-head')).width + 200, 'wider than the list column');
+  assert.ok((await box(page, '.price-panel')).width > (await box(page, '.shop-add')).width + 200, 'wider than the list column');
   // "הרשימות שלי": the lists fill their column, the comparing beside them.
   await page.click('.shop-listhead .back-btn');
   await page.waitForSelector('.sl-chat');

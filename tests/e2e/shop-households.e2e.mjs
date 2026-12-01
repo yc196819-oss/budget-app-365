@@ -95,14 +95,14 @@ test('round 3: lists: a list for Shabbat, finished on its own; closing the last 
     await page.locator('.sl-main .sl-chat', { hasText: name }).click();
     await page.waitForSelector('.shop-add');
     while (await page.locator('.shop-del').count()) { const n = await page.locator('.shop-del').count(); await page.locator('.shop-del').first().click(); await page.waitForFunction((k) => document.querySelectorAll('.shop-del').length < k, n); }
-    await page.click('.shop-archive');
+    await page.click('.shop-menu-btn'); await page.click('.shop-archive');
     await page.waitForSelector('.sl-main');
   }
   // Still "הרשימות שלי", with a new empty list to start from.
   await page.waitForSelector('.sl-main .sl-chat');
   assert.deepEqual((await page.locator('.sl-main .sl-chat b').allTextContents()), ['הרשימה שלי']);
   assert.equal(db.tables.shopping_lists.filter((l) => !l.archived_at).length, 1);
-  assert.equal(await page.locator('.shop-head').count(), 0, 'not the old one-list screen');
+  assert.equal(await page.locator('.shop-add').count(), 0, 'not the old one-list screen');
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -130,7 +130,7 @@ test('round 6: readable for everyone, light and dark: the list, the store, "save
     await axe(page, h.name + ' save the shopping, ' + scheme);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.trip-finish'));
-    await page.click('.adv-cta');
+    await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
     await page.waitForSelector('.cart-builder');
     await axe(page, h.name + ' cart, ' + scheme);
     await page.keyboard.press('Escape');
@@ -191,7 +191,7 @@ test('round 8: a very long name (one long word too) stays inside its tile in the
 
 test('round 10: the advisor\'s cart for 0, 45 or no people says so instead of quietly making a cart for another number', async () => {
   const { page, errors } = await openHousehold(HOUSEHOLDS[10]);
-  await page.click('.adv-cta');
+  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
   await page.waitForSelector('.cart-builder');
   await page.locator('.cb-kind', { hasText: 'אורחים' }).click();
   await page.locator('.cb-meal button', { hasText: 'חלבית' }).click();
@@ -224,7 +224,7 @@ test('round 11: a list of only fresh vegetables: the comparison says why they ar
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(qs.flatMap((q, i) => (catalog[q] || []).map((p) => ({ q: i + 1, ...p })))) });
   });
   await page.route('**/api/prices/images', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"images":{}}' }));
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   await page.waitForSelector('.pp-empty');
   assert.match(await page.locator('.pp-empty').textContent(), /רק מוצרים טריים.*נמכרים במשקל/);
   assert.doesNotMatch(await page.locator('.pp-empty').textContent(), /שמות פשוטים/);
@@ -267,9 +267,9 @@ test('round 13: "the previous list" is this list\'s last shopping: the Shabbat s
   await page.click('.shop-finish');
   await page.click('.trip-finish .btn-ghost');
   await page.waitForFunction(() => !document.querySelector('.trip-finish'));
-  const prev = page.locator('.shop-side .card', { hasText: 'הרשימה מהפעם הקודמת' });
+  const prev = page.locator('.shop-again');
   await prev.waitFor();
-  assert.match(await prev.textContent(), /יין לקידוש/);
+  assert.match(await prev.textContent(), /כמו בפעם הקודמת \(2\)/);
   await page.click('.shop-listhead .back-btn');
   await page.locator('.sl-main .sl-chat', { hasText: 'הרשימה שלי' }).click();
   await page.waitForSelector('.shop-listhead h2:has-text("הרשימה שלי")');

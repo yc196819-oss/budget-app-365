@@ -36,7 +36,7 @@ test('a list with things on it is deleted after one question; the other list and
   await twoLists(page);
   const shabbat = openLists(db).find((l) => l.name === 'לשבת');
   // Before: deleting a list with things on it was not possible ("הורידו אותם, ואז אפשר לסגור").
-  await page.click('.shop-archive');
+  await page.click('.shop-menu-btn'); await page.click('.shop-archive');
   await page.waitForSelector('.shop-dellist');
   assert.match(await page.locator('.shop-dellist').textContent(), /עוד 3 מוצרים/);
   // "ביטול" keeps it.
@@ -44,7 +44,7 @@ test('a list with things on it is deleted after one question; the other list and
   await page.waitForFunction(() => !document.querySelector('.shop-dellist'));
   assert.equal(await page.locator('.shop-item').count(), 3);
   // Now delete.
-  await page.click('.shop-archive');
+  await page.click('.shop-menu-btn'); await page.click('.shop-archive');
   await page.click('.shop-dellist .btn-danger');
   await page.waitForSelector('.sl-main .sl-chat');
   assert.deepEqual(await page.locator('.sl-main .sl-chat b').allTextContents(), ['הרשימה שלי']);
@@ -60,7 +60,7 @@ test('"ביטול" right after deleting brings the list back with its things, bo
   const { page, db, errors } = await openHousehold(HOUSEHOLDS[1]);
   await twoLists(page);
   await page.locator('.shop-item', { hasText: 'חלות' }).locator('input[type=checkbox]').check();
-  await page.click('.shop-archive');
+  await page.click('.shop-menu-btn'); await page.click('.shop-archive');
   await page.click('.shop-dellist .btn-danger');
   await page.waitForSelector('.sl-main .sl-chat');
   await page.getByRole('button', { name: 'ביטול' }).click();
@@ -81,7 +81,7 @@ test('an empty list is deleted at once, without a question, on a small phone', a
   await page.keyboard.press('Enter');
   await page.waitForSelector('.shop-listhead h2:has-text("פארם")');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'the head fits at 320px');
-  await page.click('.shop-archive');
+  await page.click('.shop-menu-btn'); await page.click('.shop-archive');
   await page.waitForSelector('.sl-main .sl-chat');
   assert.equal(await page.locator('.shop-dellist').count(), 0);
   assert.equal(openLists(db).length, 1);
