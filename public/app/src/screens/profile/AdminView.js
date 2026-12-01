@@ -12,7 +12,7 @@ import { TodayCard, PeopleCard } from './PeopleView.js';
 import { Bento, useSwipeBack } from './AdminBento.js';
 import { adminFeedback } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
-import { greeting, ago, areas, record } from '../../domain/admin.js';
+import { greeting, ago, areas, record, duration } from '../../domain/admin.js';
 import { loadStart, loadState, kashrutList, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
 import { toCsv as kashrutCsv, sentBarcodes, readFilled, preselected, batches as kashrutBatches } from '../../domain/kashrutFile.js';
 import { CERTS, NOT_KOSHER, certFromText, size, sizeOfProduct, sizeText } from '../../domain/prices.js';
@@ -340,6 +340,24 @@ function DailyChart({ daily }) {
     </div><span class="faint" style="font-size:11px">גובה = משתמשים פעילים ביום. מעבר עם העכבר מראה גם את עלות ה-AI.</span></div>`;
 }
 
+// Minutes in the app each day (two weeks). Days before minutes were saved
+// are an estimate from what people did, drawn lighter.
+function TimeChart({ usage }) {
+  const days = ((usage && usage.byDay) || []).slice(-14);
+  if (!days.length) return null;
+  const top = Math.max(1, ...days.map((d) => d.minutes));
+  const total = days.reduce((n, d) => n + d.minutes, 0);
+  return html`<div class="card stack admin-time">
+    <span style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>זמן באתר, 14 הימים האחרונים</b><b>${duration(total)}</b></span>
+    <div style="display:flex;align-items:flex-end;gap:4px;height:90px" aria-label="דקות באתר לפי יום">
+      ${days.map((d, i) => html`<div key=${d.day} title=${d.day + ': ' + duration(d.minutes) + ', ' + d.people + ' אנשים' + (d.estimate ? ' (הערכה)' : '')} style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;justify-content:flex-end;height:100%">
+        <i class=${'admin-bar' + (d.estimate ? ' is-guess' : '')} style=${'display:block;width:100%;border-radius:3px 3px 0 0;height:' + Math.max(2, Math.round((d.minutes / top) * 70)) + 'px;animation-delay:' + i * 35 + 'ms'}></i>
+        <span class="num faint" style="font-size:9px">${Number(d.day.slice(8))}</span></div>`)}
+    </div>
+    <span class="faint" style="font-size:12px">${usage.since ? 'נמדד מ-' + usage.since.slice(8, 10) + '.' + usage.since.slice(5, 7) + ': כל דקה שהאפליקציה פתוחה על המסך. הימים שלפני (בהיר) הם הערכה לפי הפעולות.' : 'עוד לא נמדד: זו הערכה לפי הפעולות באפליקציה. המדידה מתחילה עם העדכון.'} החשבונות שלך לא נספרים.</span>
+  </div>`;
+}
+
 // Where people spend their actions (30 days): a ring that draws itself.
 const AREA_COLORS = ['var(--accent)', 'var(--income)', '#7aa7e0', '#c98a3e', '#b07ad6', 'var(--danger)', 'var(--faint)'];
 function UseDonut({ use }) {
@@ -515,6 +533,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     ${s && html`
       <div class="card admin-counts"><span>פעילים: היום <b class="num">${s.active.day}</b> · השבוע <b class="num">${s.active.week}</b> · החודש <b class="num">${s.active.month}</b></span>${today && html`<span>נרשמו היום <b class="num">${(f && f.byDay && f.byDay[today.day]) || 0}</b></span>`}</div>
       <${DailyChart} daily=${s.daily} />
+      <${TimeChart} usage=${s.usage} />
       <${CohortCard} rows=${s.cohorts} />
       <${UploadCard} u=${s.upload} />
       ${f && html`<div class="card stack admin-funnel"><b>מהרשמה לשימוש (30 יום)</b>

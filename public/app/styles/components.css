@@ -944,6 +944,9 @@ body.chat-open { overflow: hidden; }
 .bt-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 .bt-row b { color: var(--hero-text); }
 .bt-say { font-size: 13px; line-height: 1.5; }
+.bt-time { font-size: 14px; }
+.bt-time b { font-size: 16px; }
+.is-hero .bt-time span { color: var(--hero-muted); }
 .bt-chip { align-self: flex-start; font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
 .bt-chip.up { background: var(--income-tint); color: var(--income); }
 .bt-chip.down { background: var(--danger-tint); color: var(--danger); }
@@ -993,6 +996,8 @@ body.chat-open { overflow: hidden; }
 .admin-sec { animation: admin-open .4s var(--out, ease) backwards; touch-action: pan-y; }
 @keyframes admin-open { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
 .admin-sec-title + .stack > * { animation: admin-rise .45s var(--out, ease) both; }
+.admin-time .admin-bar { background: var(--accent); }
+.admin-time .admin-bar.is-guess { background: var(--accent-tint); }
 .admin-bar { transform-origin: bottom center; animation: admin-grow .7s var(--spring, ease) both; }
 .admin-spark-line { display: block; width: 100%; height: 30px; margin-top: 6px; }
 .admin-spark-line .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: admin-draw 1.2s var(--out, ease) both .3s; vector-effect: non-scaling-stroke; }

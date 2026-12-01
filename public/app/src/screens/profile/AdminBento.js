@@ -1,7 +1,7 @@
 import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
-import { ago, waiting, night, span, tileOrder, swap } from '../../domain/admin.js';
+import { ago, waiting, night, span, tileOrder, swap, duration, timeIn } from '../../domain/admin.js';
 
 // The owner's main screen: tiles of different sizes ("בנטו"). Each shows the
 // one thing worth knowing at a glance and opens its part full screen. A long
@@ -140,6 +140,7 @@ function usePull(ref, onRefresh) {
 // What each tile shows. Titles are the names of the parts they open.
 function tiles({ s, live, inbox, load, kosher, range, summary }) {
   const sp = span(s, range);
+  const tm = s ? timeIn(s.usage, range) : null;
   const w = inbox ? waiting(inbox) : null;
   const first = w && w[0];
   const nt = night(load);
@@ -150,6 +151,7 @@ function tiles({ s, live, inbox, load, kosher, range, summary }) {
     activity: { wide: true, hero: true, icon: 'chart', title: 'פעילות ומשתמשים', body: sp ? html`
       <span class="bt-big"><b class="num">${sp.active}</b><span>פעילים ${word}</span></span>
       ${sp.diff != null && sp.diff !== 0 && html`<span class=${'bt-chip ' + (sp.diff > 0 ? 'up' : 'down')}>${sp.diff > 0 ? '▲' : '▼'} <span class="num">${Math.abs(sp.diff)}</span> מאתמול</span>`}
+      ${tm && html`<span class="bt-time"><span>זמן באתר ${word}</span> <b>${duration(tm.minutes)}</b>${tm.perPerson > 0 && html` <span>· ${duration(tm.perPerson)} לאדם</span>`}${tm.estimate && html` <span>(הערכה)</span>`}</span>`}
       <span class="bt-row"><span>נרשמו <b class="num">${sp.signups}</b></span><span>עלות AI <b class="num">${sp.cost}</b></span>${live && html`<span>מחוברים <b class="num">${live.users}</b></span>`}</span>
       <${Spark} values=${sp.series} />
       ${summary && html`<span class="bt-say">${summary}</span>`}` : html`<span class="muted">טוען…</span>` },

@@ -300,6 +300,91 @@ function daily({ events = [], calls = [], days = 14, now = new Date() }) {
   return keys.map((k) => ({ day: k, active: act.get(k).size, cost: Math.round(cost.get(k) * 100) / 100 }));
 }
 
+// ── time in the app ──
+// Each "still here" from a signed-in person (sent once a minute while the
+// app is on screen) is one minute, at most one a minute per person, by day
+// in Israel time. Kept in memory and handed over (drain) every few minutes.
+function usageMeter() {
+  const last = new Map();
+  let pending = new Map();
+  return {
+    count(userId, now = new Date()) {
+      if (!userId) return false;
+      const minute = Math.floor(now.getTime() / 60000);
+      if (last.get(userId) === minute) return false;
+      last.set(userId, minute);
+      if (last.size > 20000) last.delete(last.keys().next().value);
+      const key = userId + '|' + israelDay(now);
+      pending.set(key, (pending.get(key) || 0) + 1);
+      return true;
+    },
+    // Minutes not saved yet, for today's numbers on the dashboard.
+    pending() { return [...pending.entries()].map(([k, minutes]) => ({ user_id: k.split('|')[0], day: k.split('|')[1], minutes })); },
+    drain() { const rows = this.pending(); pending = new Map(); return rows; },
+    // Saving failed: the minutes go back, to be tried with the next ones.
+    putBack(rows) { for (const r of rows) { const key = r.user_id + '|' + r.day; pending.set(key, (pending.get(key) || 0) + r.minutes); } }
+  };
+}
+
+// Before minutes were saved: an estimate from what people did. Actions less
+// than 15 minutes apart are one visit; a visit lasts from its first action to
+// its last, plus one minute.
+const VISIT_GAP = 15 * 60000;
+function estimateMinutes(events = []) {
+  const by = new Map();
+  for (const e of events) {
+    if (!e.user_id || !e.at) continue;
+    const key = e.user_id + '|' + israelDay(new Date(e.at));
+    (by.get(key) || by.set(key, []).get(key)).push(Date.parse(e.at));
+  }
+  const out = new Map();
+  for (const [key, times] of by) {
+    times.sort((a, b) => a - b);
+    let min = 0;
+    let start = times[0];
+    let prev = times[0];
+    for (const t of times.slice(1)) {
+      if (t - prev > VISIT_GAP) { min += (prev - start) / 60000 + 1; start = t; }
+      prev = t;
+    }
+    min += (prev - start) / 60000 + 1;
+    out.set(key, Math.round(min));
+  }
+  return out;
+}
+
+// Minutes in the app for the last `days` days (oldest first) and per person
+// over the same days. Days before the first saved minute are an estimate.
+function usage({ rows = [], events = [], days = 30, now = new Date(), exclude = [] }) {
+  const keys = Array.from({ length: days }, (_, i) => israelDay(new Date(now.getTime() - (days - 1 - i) * DAY)));
+  const saved = new Map();
+  let first = null;
+  for (const r of rows) {
+    if (exclude.includes(r.user_id)) continue;
+    const day = String(r.day).slice(0, 10);
+    if (!first || day < first) first = day;
+    const key = r.user_id + '|' + day;
+    saved.set(key, (saved.get(key) || 0) + (Number(r.minutes) || 0));
+  }
+  const guess = estimateMinutes(events.filter((e) => !exclude.includes(e.user_id)));
+  const perDay = new Map(keys.map((k) => [k, { minutes: 0, people: new Set() }]));
+  const perUser = new Map();
+  const add = (key, m) => {
+    const [user, day] = key.split('|');
+    const d = perDay.get(day);
+    if (!d || !(m > 0)) return;
+    d.minutes += m; d.people.add(user);
+    perUser.set(user, (perUser.get(user) || 0) + m);
+  };
+  for (const [key, m] of saved) add(key, m);
+  for (const [key, m] of guess) if (!first || key.split('|')[1] < first) add(key, m);
+  return {
+    since: first,
+    byDay: keys.map((k) => ({ day: k, minutes: perDay.get(k).minutes, people: perDay.get(k).people.size, estimate: !first || k < first })),
+    byUser: perUser
+  };
+}
+
 // ── requests from users ──
 const FEEDBACK_KINDS = ['bug', 'idea', 'other'];
 const FEEDBACK_STATUS = ['new', 'working', 'done', 'wontfix'];
@@ -971,4 +1056,4 @@ function isOwnerEmail(email, emails = [], hashes = []) {
   if (emails.includes(e)) return true;
   return hashes.includes(require('crypto').createHash('sha256').update(e).digest('hex'));
 }
-module.exports = { isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };
+module.exports = { usageMeter, estimateMinutes, usage, isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };

@@ -111,3 +111,20 @@ export function swap(order, a, b) {
   [next[i], next[j]] = [next[j], next[i]];
   return next;
 }
+
+// Minutes as people say them: "45 דק׳", "2:05 שע׳".
+export function duration(min = 0) {
+  const m = Math.max(0, Math.round(Number(min) || 0));
+  return m < 60 ? m + ' דק׳' : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' שע׳';
+}
+
+// Time in the app for "today" or "this week": in total and per person who was
+// in, and whether any of it is an estimate (days before minutes were saved).
+export function timeIn(usage, range = 'day') {
+  const days = (usage && usage.byDay) || [];
+  if (!days.length) return null;
+  const pick = range === 'week' ? days.slice(-7) : days.slice(-1);
+  const minutes = pick.reduce((n, d) => n + (Number(d.minutes) || 0), 0);
+  const people = pick.reduce((n, d) => n + (Number(d.people) || 0), 0);
+  return { minutes, perPerson: people ? Math.round(minutes / people) : 0, estimate: pick.some((d) => d.estimate) };
+}
