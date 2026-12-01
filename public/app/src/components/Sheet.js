@@ -1,5 +1,5 @@
 import { html } from '../lib/html.js';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon.js';
 import { lockScroll } from '../lib/scrollLock.js';
 
@@ -8,10 +8,12 @@ import { lockScroll } from '../lib/scrollLock.js';
 // full: takes the whole screen on phones (long forms, like the voice review).
 export function Sheet({ title, onClose, children, full = false }) {
   const ref = useRef(null);
-  useEffect(() => {
+  // A layout effect, so Escape and the focus work from the moment the sheet
+  // is on the screen (a plain effect waits for the next frame, and a quick
+  // Escape right after opening slipped by).
+  useLayoutEffect(() => {
     const prev = document.activeElement;
-    // Into the sheet, unless the person is already typing inside it (the
-    // effect runs a moment after it opens; a fast Enter would go nowhere).
+    // Into the sheet, unless the person is already typing inside it.
     if (ref.current && !ref.current.contains(document.activeElement)) ref.current.focus();
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
