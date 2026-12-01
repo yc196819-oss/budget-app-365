@@ -2667,7 +2667,11 @@ async function seedState() {
   const done = (seedJob.chainsDone || []).filter((c) => c.count > 0).length;
   const chains = done || new Set(((multi && multi.data) || []).map((r) => r.chain)).size;
   const names = prices.SEED.length + Math.min(60, wanted || 0);
-  return { ...seedJob, products: products || 0, offers: offers || 0, chains, wanted: wanted || 0, estimate: prices.loadCost(names), mainChains: prices.MAIN_CHAINS.length };
+  // The last load that ended (most nights, the nightly one): for the owner's
+  // main screen, how many chains loaded. Read-only; missing is fine.
+  const last = await Promise.resolve(supabaseAdmin.from('price_load_runs').select('started_at,ended_at,added,error,chains').not('ended_at', 'is', null).order('started_at', { ascending: false }).limit(1).maybeSingle()).catch(() => null);
+  const lastRun = (last && last.data) || null;
+  return { ...seedJob, products: products || 0, offers: offers || 0, chains, wanted: wanted || 0, estimate: prices.loadCost(names), mainChains: prices.MAIN_CHAINS.length, lastRun };
 }
 app.post('/api/admin/prices/load', requireAuth, async (req, res) => {
   try {

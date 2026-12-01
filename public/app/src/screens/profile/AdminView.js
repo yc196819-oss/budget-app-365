@@ -3,15 +3,17 @@ import { useShopAsUser, setShopAsUser } from '../../lib/viewAs.js';
 import { listGuestLinks, makeGuestLink, cancelGuestLink, guestUrl } from '../../data/guestLinks.js';
 import { Icon } from '../../components/Icon.js';
 import { api } from '../../lib/api.js';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { adminStats, adminLive, adminAsk, adminReengage, testMonthlyMail, sendMonthlyMail, priceReach, demoSession, demoRefresh, download } from '../../data/account.js';
 import { MailBoard } from './MailBoard.js';
 import { InboxView } from './InboxView.js';
 import { KashrutTab } from './KashrutView.js';
 import { TodayCard, PeopleCard } from './PeopleView.js';
+import { Bento, useSwipeBack } from './AdminBento.js';
+import { adminFeedback } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
 import { greeting, ago, areas, record } from '../../domain/admin.js';
-import { loadStart, loadState, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
+import { loadStart, loadState, kashrutList, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
 import { toCsv as kashrutCsv, sentBarcodes, readFilled, preselected, batches as kashrutBatches } from '../../domain/kashrutFile.js';
 import { CERTS, NOT_KOSHER, certFromText, size, sizeOfProduct, sizeText } from '../../domain/prices.js';
 
@@ -272,41 +274,6 @@ function KosherCard() {
   </div>`;
 }
 
-// A number that counts up to its value when it first shows ("$4.24", "15%"
-// keep their sign). Still for whoever asked their device for less motion.
-function CountUp({ value }) {
-  const m = /^(\D*)(\d+(?:\.\d+)?)(\D*)$/.exec(String(value));
-  const [shown, setShown] = useState(() => (m ? m[1] + (0).toFixed((m[2].split('.')[1] || '').length) + m[3] : String(value)));
-  useEffect(() => {
-    if (!m) { setShown(String(value)); return undefined; }
-    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const to = Number(m[2]);
-    const dec = (m[2].split('.')[1] || '').length;
-    if (still || !to) { setShown(String(value)); return undefined; }
-    let raf = 0;
-    const t0 = performance.now();
-    const step = (t) => {
-      const p = Math.min(1, (t - t0) / 900);
-      setShown(m[1] + (to * (1 - Math.pow(1 - p, 3))).toFixed(dec) + m[3]);
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return html`<b class="num">${shown}</b>`;
-}
-
-// A small line of the last days under a number; draws itself.
-function Spark({ values }) {
-  if (!values || values.length < 2) return null;
-  const max = Math.max(...values, 1);
-  // Right to left, like the daily chart: today at the left end.
-  const pts = values.map((v, i) => [Math.round(200 - (i / (values.length - 1)) * 200), Math.round(34 - (v / max) * 30)]);
-  const d = pts.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ');
-  return html`<svg class="admin-spark-line" viewBox="0 0 200 36" preserveAspectRatio="none" aria-hidden="true">
-    <path class="area" d=${d + ' L0 36 L200 36Z'} /><path class="line" d=${d} pathLength="100" /></svg>`;
-}
-
 // Today the busiest day of the month (or of two weeks): a small celebration.
 function Record({ daily }) {
   const r = record(daily || []);
@@ -388,29 +355,15 @@ function UseDonut({ use }) {
     </div></div>`;
 }
 
-// The four numbers at the top, and one plain sentence, from what the
-// dashboard already has. No AI: free and always the same for the same numbers.
-export function adminKpis(s) {
-  const daily = s.daily || [];
-  const today = daily[daily.length - 1] || { active: 0, cost: 0 };
-  const yesterday = daily[daily.length - 2];
-  const diff = yesterday ? today.active - yesterday.active : null;
-  const byDay = (s.funnel && s.funnel.byDay) || {};
-  const week = daily.slice(-7).reduce((n, d) => n + (Number(byDay[d.day]) || 0), 0);
+// One plain sentence for the main screen, from what the dashboard already
+// has. No AI: free and always the same for the same numbers.
+export function adminSummary(s) {
   const c = (s.cohorts || [])[0];
   const u = s.upload;
-  const tiles = [
-    { label: 'פעילים היום', value: s.active.day, series: daily.slice(-14).map((d) => d.active), note: diff == null ? '' : diff === 0 ? 'כמו אתמול' : (diff > 0 ? '▲ ' : '▼ ') + Math.abs(diff) + ' מאתמול', tone: diff > 0 ? 'up' : diff < 0 ? 'down' : '' },
-    // "This week" is since Sunday, the same as the sentence below and the weekly table.
-    { label: 'נרשמו השבוע', value: c ? c.signups : week, note: s.sharing && s.sharing.friends ? s.sharing.friends + ' מחבר (סה"כ)' : '' },
-    { label: 'חזרו אחרי שבוע', value: s.retention && s.retention.pct != null ? s.retention.pct + '%' : '–', note: s.retention && s.retention.started ? s.retention.cameBack + ' מתוך ' + s.retention.started : '' },
-    { label: 'עלות AI היום', value: '$' + (Number(today.cost) || 0).toFixed(2), series: daily.slice(-14).map((d) => Number(d.cost) || 0), note: '$' + (s.aiCost30d ?? 0) + ' ב-30 יום' }
-  ];
   const parts = [];
   if (c) parts.push('השבוע נרשמו ' + c.signups + (c.signups ? ', ' + c.withData + ' מהם כבר עם נתונים' : ''));
   if (u && u.failedPeople) parts.push(u.failedPeople + ' נכשלו בהעלאה ב-30 יום');
-  parts.push(s.active.day + ' פעילים היום');
-  return { tiles, summary: parts.join('. ') + '.' };
+  return parts.length ? parts.join('. ') + '.' : '';
 }
 
 // The demo household: opened in a new tab without a password (the owner
@@ -510,7 +463,18 @@ function GuestLinksCard({ hid = null }) {
 export function AdminView({ onBack, onClose = null, hid = null }) {
   const [s, setS] = useState(undefined);
   const [live, setLive] = useState(null);
-  useEffect(() => { adminStats().then((x) => { setS(x); if (x && x.live) setLive(x.live); }); }, []);
+  // What the main screen's tiles show: the numbers, the requests that wait,
+  // the last price load and the kashrut queue. Pulled down: all again.
+  const [inbox, setInbox] = useState(null);
+  const [load, setLoad] = useState(null);
+  const [kosher, setKosher] = useState(null);
+  const refresh = () => Promise.all([
+    adminStats().then((x) => { setS(x); if (x && x.live) setLive(x.live); }),
+    adminFeedback().then((l) => setInbox(l || [])),
+    loadState().then(setLoad, () => setLoad(null)),
+    kashrutList().then((r) => setKosher(r && r.counts ? r.counts : null), () => setKosher(null))
+  ]);
+  useEffect(() => { refresh(); }, []);
   // The live count refreshes every 15 seconds while the dashboard is open.
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') adminLive().then((l) => l && setLive(l)); }, 15000);
@@ -532,7 +496,10 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     return () => m.removeEventListener('change', on);
   }, []);
   const [section, setSection] = useState(null);
-  const k = s ? adminKpis(s) : null;
+  // Which version the server runs, and since when: did the update go up?
+  const [ver, setVer] = useState(null);
+  useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
+  const summary = s ? adminSummary(s) : '';
   const sections = [
     { key: 'ask', icon: 'spark', title: 'שאלו את הנתונים', sub: 'שאלה במילים, תשובה מה-AI', body: () => html`${s && html`<${AskCard} s=${s} />`}` },
     { key: 'inbox', icon: 'chat', title: 'פניות', sub: 'פניות ותשובות, ומה קרה היום', body: () => html`<${TodayCard} /><${InboxView} />` },
@@ -571,42 +538,45 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     { key: 'prices', icon: 'cart', title: 'מחירי סופר', sub: 'קטלוג המוצרים מהרשתות', body: () => html`<${ShopAsUserCard} onLeave=${onClose} /><${GuestLinksCard} hid=${hid} />${back && html`<${SeedCard} />`}${back && html`<${PriceReachCard} />`}` },
     { key: 'kashrut', icon: 'shield', title: 'כשרות', sub: 'תור מוצרים, מקורות ואישור הכשר', body: () => html`${back && html`<${KashrutTab} />`}${back && html`<details class="kr-old"><summary>הכלים הקודמים: סימון מהיר, המאגר הפתוח וקובץ</summary><${KosherCard} /></details>`}` },
     { key: 'demo', icon: 'together', title: 'חשבון הדמו', sub: 'לפתוח בלי סיסמה, ולרענן את הנתונים', body: () => html`<${DemoCard} />` },
-    { key: 'system', icon: 'wrench', title: 'מצב המערכת', sub: s ? 'תקלות השבוע: ' + s.errors.week : 'תקלות ומה שבור', body: () => html`${s && html`
+    { key: 'system', icon: 'wrench', title: 'מצב המערכת', sub: s ? 'תקלות השבוע: ' + s.errors.week : 'תקלות ומה שבור', body: () => html`${ver && html`<span class="admin-ver faint">גרסת השרת: <b class="num">${ver.version || 'לא ידוע'}</b>${ver.startedAt ? ' · עלה ' + new Date(ver.startedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : ''}${ver.db ? html` · מסד הנתונים: <b class="num" title=${'בין ' + ver.db.min + ' ל-' + ver.db.max + ' מ"ש'}>${ver.db.ms} מ"ש</b>` : ''}</span>`}${s && html`
       <div class="card stack"><b>תקלות השבוע: <span class="num">${s.errors.week}</span></b>
         ${s.errors.top.map((e) => html`<div style="font-size:13px"><b class="num">${e.count}×</b> ${e.message}<div class="faint" style="font-size:11px">${e.path || ''}</div></div>`)}</div>`}` }
   ];
   const open = sections.find((x) => x.key === section);
   const hi = greeting();
-  // Which version the server runs, and since when: did the update go up?
-  const [ver, setVer] = useState(null);
-  useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
-  // On a computer and on a phone alike: a main screen (the numbers, what is
-  // happening now) with a button for each part, and each part on its own
-  // page with a way back. Only up-and-down scrolling, never sideways.
-  const hub = wide ? sections.filter((x) => x.key !== 'ask') : sections;
-  const openPart = (key) => { setSection(key); const el = document.querySelector('.sheet-body, .sheet'); if (el) el.scrollTop = 0; };
+  // A part opens growing out of the tile that was tapped, and a sideways
+  // swipe (or the button at the top) goes back to the main screen.
+  const from = useRef(null);
+  const secRef = useRef(null);
+  const openPart = (key, rect = null) => {
+    from.current = rect;
+    setSection(key);
+    const el = document.querySelector('.sheet-body, .sheet');
+    if (el) el.scrollTop = 0;
+  };
+  const close = () => setSection(null);
+  useLayoutEffect(() => {
+    const el = secRef.current;
+    const r = from.current;
+    if (!el || !r) return;
+    const me = el.getBoundingClientRect();
+    el.style.transformOrigin = Math.round(r.left + r.width / 2 - me.left) + 'px ' + Math.max(0, Math.round(r.top + r.height / 2 - me.top)) + 'px';
+    from.current = null;
+  }, [section]);
+  useSwipeBack(secRef, close, !!open);
   return html`<div class=${'stack admin-stats' + (wide ? ' admin-wide' : '')}>
     <div class="admin-top">
-      ${open ? html`<button type="button" class="btn-text" onClick=${() => setSection(null)}>→ לוח הבעלים</button>`
+      ${open ? html`<button type="button" class="btn-text" onClick=${close}>→ לוח הבעלים</button>`
         : html`<button type="button" class="btn-text" onClick=${onBack}>→ חזרה</button>`}
       ${!open && html`<span class="admin-hello"><b>${hi.hello}</b><small class="muted">${hi.date}</small></span>`}
       ${live && html`<span class="admin-pill" role="status"><span class="admin-dot" aria-hidden="true"></span><b class="num">${live.users}</b> עכשיו</span>`}
     </div>
     ${s === undefined && html`<span class="muted">טוען…</span>`}
-    ${!open && ver && html`<span class="admin-ver faint">גרסת השרת: <b class="num">${ver.version || 'לא ידוע'}</b>${ver.startedAt ? ' · עלה ' + new Date(ver.startedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : ''}${ver.db ? html` · מסד הנתונים: <b class="num" title=${'בין ' + ver.db.min + ' ל-' + ver.db.max + ' מ"ש'}>${ver.db.ms} מ"ש</b>` : ''}</span>`}
     ${s === null && html`<span class="muted">הנתונים לא זמינים כרגע.</span>`}
-    ${!open && k && html`
-      <${Record} daily=${s.daily} />
-      <div class="card admin-summary"><span class="admin-spark" aria-hidden="true"><${Icon} name="spark" size=${16} /></span><span>${k.summary}</span></div>
-      <div class="admin-kpis">
-        ${k.tiles.map((t) => html`<div class="card admin-kpi" key=${t.label}><span class="muted">${t.label}</span><${CountUp} value=${t.value} />${t.note && html`<span class=${'admin-chg ' + (t.tone || '')}>${t.note}</span>`}<${Spark} values=${t.series} /></div>`)}
-      </div>`}
+    ${!open && s && html`<${Record} daily=${s.daily} />`}
+    ${!open && s !== undefined && html`<${Bento} s=${s} live=${live} inbox=${inbox} load=${load} kosher=${kosher} summary=${summary} skip=${wide ? ['ask'] : []} onOpen=${openPart} onRefresh=${refresh} />`}
     ${!open && wide && s && html`<div class="admin-row"><${AskCard} s=${s} /><${FeedCard} items=${s.feed} limit=${6} /></div>`}
     ${!open && !wide && s && html`<${FeedCard} items=${s.feed} limit=${4} />`}
-    ${!open && html`<nav class=${wide ? 'admin-tools' : 'admin-hub'} aria-label="חלקי לוח הבעלים">
-      ${hub.map((x) => html`<button type="button" class=${'card ' + (wide ? 'admin-tool' : 'admin-hub-btn')} key=${x.key} onClick=${() => openPart(x.key)}>
-        <span class="admin-hub-ic"><${Icon} name=${x.icon} size=${18} /></span><span class="admin-hub-t"><b>${x.title}</b><small>${x.sub}</small></span><span aria-hidden="true">‹</span></button>`)}
-    </nav>`}
-    ${open && html`<section class=${'admin-sec admin-sec-' + open.key} aria-labelledby="adm-open"><h3 class="admin-sec-title" id="adm-open">${open.title}</h3><div class="stack">${open.body()}</div></section>`}
+    ${open && html`<section ref=${secRef} key=${open.key} class=${'admin-sec admin-sec-' + open.key} aria-labelledby="adm-open"><h3 class="admin-sec-title" id="adm-open">${open.title}</h3><div class="stack">${open.body()}</div></section>`}
   </div>`;
 }

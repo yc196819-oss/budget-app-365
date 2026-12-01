@@ -18,6 +18,9 @@ async function open({ email, setup, width = 390 } = {}) {
   await mockSupabase(page, db);
   await signIn(page, server.base);
   if (email) {
+    // The owner's main screen also asks for the last price load and the kashrut queue.
+    await page.route('**/api/admin/prices/load', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"running":false,"products":0,"offers":0,"chains":0,"mainChains":8,"lastRun":null}' }));
+    await page.route('**/api/admin/kashrut?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"counts":{"pending":0},"items":[],"next":null}' }));
     await page.evaluate((e) => {
       const k = 'sb-bwwupwbakefjhwropdin-auth-token';
       const s = JSON.parse(localStorage.getItem(k)); s.user.email = e; localStorage.setItem(k, JSON.stringify(s));
@@ -133,13 +136,14 @@ test('owner dashboard: only for the owner, with active people, return rate and f
   await page.click('text=לוח בעלים');
   const s = page.locator('.admin-stats');
   // A main screen with a button for each part, on a computer too; never sideways scrolling.
-  await s.locator('.admin-tool').first().waitFor();
-  assert.deepEqual(await s.locator('.admin-tool b').allTextContents(), ['פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'כשרות', 'חשבון הדמו', 'מצב המערכת']);
+  await s.locator('.admin-tile').first().waitFor();
+  // On a computer the question box is on the main screen, so no tile for it.
+  assert.deepEqual(await s.locator('.admin-tile .bt-t').allTextContents(), ['פעילות ומשתמשים', 'פניות', 'מחירי סופר', 'כשרות', 'מצב המערכת', 'מיילים', 'חשבון הדמו']);
   assert.equal(await s.locator('.per-user').count(), 0);
-  await s.locator('.admin-tool:has-text("מצב המערכת")').click();
+  await s.locator('.admin-tile:has-text("מצב המערכת")').click();
   assert.match(await s.textContent(), /boom/);
   await s.locator('button:has-text("לוח הבעלים")').click();
-  await s.locator('.admin-tool:has-text("פעילות ומשתמשים")').click();
+  await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
   await s.locator('.per-user').waitFor();
   const noSideways = await page.evaluate(() => [...document.querySelectorAll('.sheet, .sheet *')].every((el) => el.scrollWidth <= el.clientWidth + 2 || getComputedStyle(el).overflowX === 'hidden' || el.tagName === 'TABLE'));
   assert.ok(noSideways, 'nothing scrolls sideways');
@@ -189,7 +193,7 @@ test('owner dashboard: only for the owner, with active people, return rate and f
     { who: '#a1b2c3', name: 'רון', first: '13:34', last: '17:27', newToday: false, opens: 4, added: 0, imports: 3, importFails: 0, asked: 12, aiCalls: 23, cost: 0.41, errors: 0, health: { level: 'good', label: 'משתמש פעיל, נעזר ביועץ', reasons: [] } },
     { who: '#dd33ee', name: 'נועה', first: '18:02', last: '18:02', newToday: true, opens: 1, added: 0, imports: 0, importFails: 0, asked: 0, aiCalls: 0, cost: 0, errors: 0, health: { level: 'stuck', label: 'לא העלה אף פירוט', reasons: [] } }] }) }));
   await s.locator('button:has-text("לוח הבעלים")').click();
-  await s.locator('.admin-tool:has-text("פניות")').click();
+  await s.locator('.admin-tile:has-text("פניות")').click();
   await s.locator('.admin-today button:has-text("מי נכנס היום?")').click();
   const today = s.locator('.admin-today');
   await today.locator('.today-summary').waitFor();
@@ -199,7 +203,7 @@ test('owner dashboard: only for the owner, with active people, return rate and f
   assert.match(sum, /כדאי לעזור ל: נועה \(לא העלה אף פירוט\)/);
   assert.match(await today.locator('.people-row').first().textContent(), /13:34–17:27.*3 פירוטים.*12 שאלות ליועץ/s);
   await s.locator('button:has-text("לוח הבעלים")').click();
-  await s.locator('.admin-tool:has-text("פעילות ומשתמשים")').click();
+  await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
   await page.clock.runFor(16000);
   await page.waitForSelector('text=מחוברים עכשיו: 5');
   assert.deepEqual(errors, []);
@@ -345,7 +349,7 @@ test('owner inbox: like a messaging app; unread first, the name, answer and clos
   await page.route('**/api/admin/feedback/f1/draft', (r) => { const b = JSON.parse(r.request().postData()); drafts.push(b); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: 'היי רון, תיקנו את הייבוא. סגור ופתח את האפליקציה ונסה שוב.', fixed: 'no', why: 'אין ברשימת השינויים תיקון לייבוא, ומאז שכתב הייבוא נכשל פעמיים' }) }); });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("פניות")');
+  await page.click('.admin-tile:has-text("פניות")');
   const inbox = page.locator('.admin-inbox');
   await inbox.waitFor();
   assert.equal(await inbox.locator('.inbox-unread-count').textContent(), '1');
@@ -407,7 +411,7 @@ test('owner inbox: an unsent answer waits in the reply box, is kept as typed, an
   await page.route('**/api/admin/feedback/f1', (r) => { acts.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("פניות")');
+  await page.click('.admin-tile:has-text("פניות")');
   await page.locator('.admin-inbox .inbox-row').first().click();
   const box = page.locator('textarea[aria-label="תשובה לרון"]');
   assert.equal(await box.inputValue(), 'היי רון, זה כבר קיים.', 'the saved draft is in the box');
@@ -519,7 +523,7 @@ test('emails to users: one per step, read before sending, a test to yourself, an
   });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("מיילים")');
+  await page.click('.admin-tile:has-text("מיילים")');
   const card = page.locator('.admin-reengage');
   await card.waitFor();
   assert.equal(await card.locator('.campaign').count(), 3);
@@ -585,7 +589,7 @@ test('emails to users: the history of who got which, who clicked, and who asked 
   }) }); });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("מיילים")');
+  await page.click('.admin-tile:has-text("מיילים")');
   const card = page.locator('.admin-reengage');
   await card.waitFor();
   assert.equal(asked, 0, 'opened on request only');
@@ -616,7 +620,7 @@ test('emails to users: when the server cannot email people yet, the dashboard sa
   await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ mail: { ready: false, resendTestOnly: true }, campaigns: [{ id: 'more', title: 'העלו פירוט, פחות מ-6 חודשים', count: 7, preview: { subject: 'טיפ', text: 'היי' } }] }) }));
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("מיילים")');
+  await page.click('.admin-tile:has-text("מיילים")');
   const card = page.locator('.admin-reengage');
   await card.waitFor();
   assert.match(await card.locator('.mail-not-ready').textContent(), /עוד לא מוגדר לשלוח מיילים/);
@@ -633,7 +637,7 @@ test('owner: prices come from the chains\' own files; the paid service is not of
   await page.route('**/api/admin/prices/load', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"running":false,"products":0,"offers":0,"chains":0,"wanted":0}' }));
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.locator('.admin-hub-btn:has-text("מחירי סופר")').click();
+  await page.locator('.admin-tile:has-text("מחירי סופר")').click();
   await page.locator('.price-seed').waitFor();
   assert.doesNotMatch(await page.locator('.admin-stats').textContent(), /Apify/);
   await page.close();
@@ -650,25 +654,49 @@ test('owner on a phone: the main screen has the numbers and a button for each pa
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
   const s = page.locator('.admin-stats');
-  await s.locator('.admin-hub').waitFor();
-  assert.deepEqual((await s.locator('.admin-hub-btn b').allTextContents()), ['שאלו את הנתונים', 'פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'כשרות', 'חשבון הדמו', 'מצב המערכת']);
-  // The numbers come a moment after the buttons (while they load, "טוען…").
-  await s.locator('.admin-kpi').first().waitFor();
-  // The numbers count up to their value.
-  await page.waitForFunction(() => /\$0\.38/.test(document.querySelectorAll('.admin-kpi')[3]?.textContent || '') && /7/.test(document.querySelector('.admin-kpi b')?.textContent || ''));
-  const kpis = await s.locator('.admin-kpi').allTextContents();
-  assert.equal(kpis.length, 4);
-  assert.match(kpis[0], /פעילים היום7▲ 2 מאתמול/);
-  assert.match(kpis[1], /נרשמו השבוע5/);
-  assert.match(kpis[3], /\$0\.38/);
-  assert.match(await s.locator('.admin-summary').textContent(), /השבוע נרשמו 5, 1 מהם כבר עם נתונים/);
+  await s.locator('.admin-bento').waitFor();
+  assert.deepEqual(await s.locator('.admin-tile .bt-t').allTextContents(), ['פעילות ומשתמשים', 'פניות', 'מחירי סופר', 'כשרות', 'שאלו את הנתונים', 'מצב המערכת', 'מיילים', 'חשבון הדמו']);
+  // The big tile: active today, the change from yesterday, sign-ups and AI cost today, and one plain sentence.
+  const hero = s.locator('.admin-tile[data-k="activity"]');
+  await hero.locator('.bt-big').waitFor();
+  assert.match(await hero.textContent(), /7פעילים היום/);
+  assert.match(await hero.textContent(), /▲ 2 מאתמול/);
+  assert.match(await hero.textContent(), /נרשמו 3/);
+  assert.match(await hero.textContent(), /עלות AI \$0\.38/);
+  assert.match(await hero.textContent(), /השבוע נרשמו 5, 1 מהם כבר עם נתונים/);
+  // "השבוע" swaps the numbers.
+  await s.locator('.bt-bar button:has-text("השבוע")').click();
+  assert.match(await hero.textContent(), /20פעילים השבוע/);
+  assert.match(await hero.textContent(), /נרשמו 5/);
+  // No requests wait; the system tile shows this week's failures.
+  assert.match(await s.locator('.admin-tile[data-k="inbox"]').textContent(), /אין פניות שמחכות לך/);
+  assert.match(await s.locator('.admin-tile[data-k="system"]').textContent(), /2תקלות השבוע/);
   // Nothing long on the main screen: the parts open on their own page.
   assert.equal(await s.locator('.admin-funnel').count(), 0);
-  await s.locator('.admin-hub-btn:has-text("פעילות ומשתמשים")').click();
+  await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
   await s.locator('.admin-funnel').waitFor();
-  assert.equal(await s.locator('.admin-hub').count(), 0);
+  assert.equal(await s.locator('.admin-bento').count(), 0);
   await s.locator('button:has-text("לוח הבעלים")').click();
-  await s.locator('.admin-hub').waitFor();
+  await s.locator('.admin-bento').waitFor();
+  // A sideways swipe goes back too.
+  await s.locator('.admin-tile:has-text("מצב המערכת")').click();
+  const sec = s.locator('.admin-sec');
+  await sec.waitFor();
+  await page.waitForTimeout(450);
+  const box = await sec.boundingBox();
+  await sec.evaluate((el, b) => {
+    const at = (type, x) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', clientX: x, clientY: b.y + 40 }));
+    at('pointerdown', b.x + 300); for (let i = 1; i <= 8; i++) at('pointermove', b.x + 300 - i * 25); at('pointerup', b.x + 100);
+  }, box);
+  await s.locator('.admin-bento').waitFor();
+  // A long press (or "לסדר") lets the owner swap two tiles; the order is kept.
+  await s.locator('button:has-text("לסדר את האריחים")').click();
+  // (the tiles wiggle while being arranged)
+  await s.locator('.admin-tile[data-k="mail"]').click({ force: true });
+  await s.locator('.admin-tile[data-k="activity"]').click({ force: true });
+  await s.locator('button:has-text("סיום")').click();
+  assert.equal(await s.locator('.admin-tile .bt-t').first().textContent(), 'מיילים');
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('adminBentoOrder'))).slice(0, 1), ['mail']);
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -699,12 +727,12 @@ test('owner dashboard, part two: a greeting, what is happening now, a month char
   // A record of the month: today is the busiest of 30 days.
   assert.match(await s.locator('.admin-record').textContent(), /שיא חודשי: 9 פעילים היום/);
   // Tools are tiles; each part opens on its own page.
-  assert.deepEqual(await s.locator('.admin-tool b').allTextContents(), ['פניות', 'פעילות ומשתמשים', 'מיילים', 'מחירי סופר', 'כשרות', 'חשבון הדמו', 'מצב המערכת']);
+  assert.deepEqual(await s.locator('.admin-tile .bt-t').allTextContents(), ['פעילות ומשתמשים', 'פניות', 'מחירי סופר', 'כשרות', 'מצב המערכת', 'מיילים', 'חשבון הדמו']);
   // A question: the answer shows, and the stats sent along are whitelisted on the server.
   await s.locator('.admin-ask-chips .chip').first().click();
   await s.locator('.admin-ask-answer:has-text("השבוע נרשמו 5.")').waitFor();
   assert.equal(asked.q, 'כמה נרשמו השבוע לעומת שבוע שעבר?');
-  await s.locator('.admin-tool:has-text("פעילות ומשתמשים")').click();
+  await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
   // Two weeks first, a month on request.
   await s.locator('.admin-daily').waitFor();
   assert.equal(await s.locator('.admin-daily .admin-bar').count(), 14);
@@ -730,7 +758,7 @@ test('owner on a phone: what is happening now on the main screen, and the questi
   const s = page.locator('.admin-stats');
   await s.locator('.admin-feed').waitFor();
   assert.equal(await s.locator('.admin-feed li').count(), 4, 'a short feed on the phone');
-  await s.locator('.admin-hub-btn:has-text("שאלו את הנתונים")').click();
+  await s.locator('.admin-tile:has-text("שאלו את הנתונים")').click();
   await s.locator('.admin-ask input').fill('מה קרה היום?');
   await s.locator('.admin-ask button[type="submit"]').click();
   await s.locator('.admin-ask-answer.is-error:has-text("לא התקבלה תשובה")').waitFor();
@@ -760,7 +788,7 @@ test('owner: which kashrut exactly: what families buy first, a whole product lin
   await page.click('text=לוח בעלים');
   await page.route('**/api/admin/kashrut?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"counts":{},"items":[],"next":null}' }));
   // The earlier tools are kept, folded, under the kashrut tab.
-  await page.locator('.admin-hub-btn:has-text("כשרות")').click();
+  await page.locator('.admin-tile:has-text("כשרות")').click();
   await page.locator('.kr-old summary').click();
   const k = page.locator('.kosher-admin');
   await k.locator('button:has-text("להציג מוצרים")').click();
@@ -856,7 +884,7 @@ test('owner: the kashrut tab: a queue, sources with a link, confirm only from a 
   });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.locator('.admin-hub-btn:has-text("כשרות")').click();
+  await page.locator('.admin-tile:has-text("כשרות")').click();
   const k = page.locator('.kr');
   await k.locator('.kr-row').first().waitFor();
   assert.match(await k.textContent(), /0 אושרו · 1 מחכים · 5 לא צריכים כשרות/);
@@ -930,7 +958,7 @@ test('owner: the catalog loads on the server; the card shows the numbers from th
   });
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.locator('.admin-hub-btn:has-text("מחירי סופר")').click();
+  await page.locator('.admin-tile:has-text("מחירי סופר")').click();
   const c = page.locator('.price-seed');
   await c.locator('.price-seed-stats').waitFor();
   assert.match(await c.textContent(), /120\s*מוצרים.*131\s*מחירים.*19\s*רשתות.*3\s*חיפשו ולא נמצאו/);
@@ -980,7 +1008,7 @@ test('emails to users: when nothing went out, the board says so instead of "done
     : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ mail: { ready: true }, stopped: 0, campaigns: [{ id: 'nudge', title: 'נכנסו ולא העלו פירוט', count: 52, preview: { subject: 'דקה אחת', text: 'היי' } }] }) }));
   await page.click('button[aria-label="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
-  await page.click('.admin-hub-btn:has-text("מיילים")');
+  await page.click('.admin-tile:has-text("מיילים")');
   const c = page.locator('.campaign-nudge');
   await c.locator('button:has-text("לשלוח ל-52")').click();
   await c.locator('button:has-text("בטוח? לשלוח עכשיו ל-52")').click();
