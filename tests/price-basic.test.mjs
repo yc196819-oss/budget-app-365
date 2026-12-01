@@ -105,6 +105,9 @@ test('a kind or a brand that was asked for still counts', () => {
   assert.equal(notBasic('שמן זית מזוכך 750 מל', 'שמן זית מזוכך'), false);
   assert.equal(notBasic('אורז בסמטי 1 קג', 'אורז בסמטי'), false);
   assert.equal(notBasic('שמן קנולה מזוכך 1 ליטר', 'שמן קנולה'), false);
+  // (every word counts: "אורז" was asked, "פרסי" was not)
+  assert.equal(notBasic('אורז פרסי מובחר 1 ק"ג', 'אורז'), true);
+  assert.equal(notBasic('אורז תאילנדי סוגת 1 קג', 'אורז'), false);
   // Garlic asked plainly is a head of garlic; "שום קלוף" is peeled garlic.
   const head = chooseAll([{ id: 1, name: 'שום' }], { 'שום': productsOf('שום') })[0];
   assert.ok(!/קלוף/.test(head.pick.name), head.pick.name);
