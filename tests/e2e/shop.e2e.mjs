@@ -1374,7 +1374,7 @@ test('prices: another size is offered at a chain and marked with its size', asyn
     paste('4100', 'רסק עגבניות 100 גרם', 100, [{ chain: 'x', chain_name: 'רשת א', price: 2.5 }, { chain: 'mishnat-yosef', chain_name: 'משנת יוסף', price: 2.6 }]),
     paste('4570', 'רסק עגבניות 570 גרם', 570, [{ chain: 'y', chain_name: 'רשת ב', price: 7.9 }])
   ];
-  await page.click('.shop-prices-cta button');
+  await page.click('.shop-cost');
   await page.waitForSelector('.price-item');
   // The cheapest chain here is רשת ב: a pack of 12 and a 570 gram jar, both marked.
   const eggs = page.locator('.price-item', { hasText: 'ביצים' }).first();
