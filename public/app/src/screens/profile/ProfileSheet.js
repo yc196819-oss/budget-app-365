@@ -32,7 +32,7 @@ function TextSize() {
 
 export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTheme, onSignOut, onClose, hid, userId }) {
   const aiOn = useAiSetting();
-  const [view, setView] = useState(() => ((hid && ['memories', 'data'].includes(start)) || ['feedback', 'security'].includes(start) ? start : 'main'));
+  const [view, setView] = useState(() => ((hid && ['memories', 'data'].includes(start)) || ['feedback', 'security', 'admin'].includes(start) ? start : 'main'));
   const [usage, setUsage] = useState(telemetryOn);
   const [learnAuto, setLearnAuto] = useState(autoLearn);
   const [monthly, setMonthly] = useState(null);
@@ -57,7 +57,8 @@ export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTh
   if (view === 'phone') {
     return html`<${Sheet} title="תשלומים מהטלפון" onClose=${onClose}><${PhoneView} hid=${hid} onBack=${() => setView('main')} /><//>`;
   }
-  if (view === 'admin') {
+  // The owner's dashboard: only for the owner (the server checks again).
+  if (view === 'admin' && isAdmin) {
     return html`<${Sheet} title="לוח בעלים" onClose=${onClose}><${AdminView} onBack=${() => setView('main')} onClose=${onClose} hid=${hid} /><//>`;
   }
   return html`
