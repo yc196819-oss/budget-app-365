@@ -92,3 +92,34 @@ test('the advisor\'s week: what the home buys again first, then the basics sized
   assert.equal(suggestList({ people: 1 }).find((x) => x.name === 'חלב 3%').why, 'לפי נפש אחת');
   assert.equal(suggestList({ people: 1 }).find((x) => x.name === 'חזה עוף').aisle, 'meat');
 });
+
+test('suggestNames: what this home bought before, by the start of a word, most bought first; on the list marked', async () => {
+  const { suggestNames } = await import('../public/app/src/domain/shopping.js');
+  const past = (name, day) => ({ name, done: true, cleared_at: '2026-11-' + day + 'T10:00:00Z' });
+  const items = [past('חלב 3%', 10), past('חלב 3%', 17), past('חלב סויה', 17), past('חלה', '03'), past('גבינה לבנה', 17), { name: 'חלב סויה', done: false, cleared_at: null }];
+  assert.deepEqual(suggestNames(items, 'חל'), [{ name: 'חלב 3%', on: false }, { name: 'חלב סויה', on: true }, { name: 'חלה', on: false }]);
+  assert.deepEqual(suggestNames(items, 'לבנה').map((s) => s.name), ['גבינה לבנה']);
+  assert.deepEqual(suggestNames(items, '3'), [], 'one letter is not enough');
+  assert.deepEqual(suggestNames(items, 'בנה'), [], 'not by the middle of a word');
+  assert.deepEqual(suggestNames(items, 'חלב 3%'), [], 'the very name typed is not offered back');
+});
+
+test('similarOnList: "חלב" while "חלב 3%" is on the list, and back; not the same name, not a bought-and-saved one', async () => {
+  const { similarOnList } = await import('../public/app/src/domain/shopping.js');
+  const items = [{ name: 'חלב 3%', cleared_at: null }, { name: 'לחם', cleared_at: null }, { name: 'גבינה צהובה', cleared_at: '2026-11-01' }];
+  assert.equal(similarOnList(items, 'חלב'), 'חלב 3%');
+  assert.equal(similarOnList(items, 'לחם מלא'), 'לחם');
+  assert.equal(similarOnList(items, 'לחם'), null);
+  assert.equal(similarOnList(items, 'גבינה'), null);
+  assert.equal(similarOnList(items, 'חלבה'), null);
+});
+
+test('stepQty: plain numbers step, nothing is one, units are typed', async () => {
+  const { stepQty } = await import('../public/app/src/domain/shopping.js');
+  assert.equal(stepQty('', 1), '2');
+  assert.equal(stepQty(null, -1), '');
+  assert.equal(stepQty('2', -1), '');
+  assert.equal(stepQty('3', 1), '4');
+  assert.equal(stepQty('×3', -1), '2');
+  assert.equal(stepQty('1 ק"ג', 1), null);
+});
