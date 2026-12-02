@@ -4,10 +4,11 @@
 
 import { transferPairs } from './transfers.js';
 import { linesToAsk } from './moves.js';
-import { isoDate, parseDate, monthShare, sameMerchant, merchantKey, categoryRows, totalsFor, monthsBack } from './money.js';
+import { isoDate, parseDate, sameMerchant, merchantKey, categoryRows, totalsFor } from './money.js';
 import { bestDuplicate, isCardCharge } from './statement.js';
 import { money } from './format.js';
 import { priceRises } from './rises.js';
+import { periodOf, periodKey, periodAdd, periodBounds, dayOfPeriod, dateInPeriod, periodShare } from './period.js';
 
 export function daysInMonth(y, m) {
   return new Date(y, m + 1, 0).getDate();
@@ -26,21 +27,21 @@ function sameLine(a, b) {
 }
 
 // Fixed lines of last month that have not shown up yet this month: they are
-// expected on the same day of the month.
-export function expectedFixed(txs, today) {
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const last = new Date(y, m - 1, 1);
-  const prev = txs.filter((t) => t.nature === 'fixed' && t.spread !== 'year' && (() => { const d = parseDate(t.tx_date); return d.y === last.getFullYear() && d.m === last.getMonth(); })());
-  const now = txs.filter((t) => { const d = parseDate(t.tx_date); return d.y === y && d.m === m; });
-  const dim = daysInMonth(y, m);
+// expected on the same day of the month. startDay: the day the household's
+// month starts (1 = the calendar month; see period.js).
+export function expectedFixed(txs, today, startDay = 1) {
+  const cur = periodOf(today, startDay);
+  const inP = (t, p) => periodKey(periodOf(t.tx_date, startDay)) === periodKey(p);
+  const prev = txs.filter((t) => t.nature === 'fixed' && t.spread !== 'year' && inP(t, periodAdd(cur, -1)));
+  const now = txs.filter((t) => inP(t, cur));
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const out = [];
   for (const t of prev) {
     if (now.some((n) => sameLine(n, t))) continue;
     if (out.some((o) => sameLine(o, t))) continue;
-    const day = Math.min(parseDate(t.tx_date).d, dim);
+    const on = dateInPeriod(cur, parseDate(t.tx_date).d, startDay);
     // A payment whose day already passed may just be late; still expected this month.
-    out.push({ date: isoDate(new Date(y, m, Math.max(day, today.getDate()))), day, description: t.description, category_id: t.category_id, amount: Number(t.amount) || 0, type: t.type, late: day < today.getDate() });
+    out.push({ date: isoDate(on < t0 ? t0 : on), day: on.getDate(), description: t.description, category_id: t.category_id, amount: Number(t.amount) || 0, type: t.type, late: on < t0 });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : 1));
 }
@@ -50,22 +51,22 @@ export function expectedFixed(txs, today) {
 // month: rent, a loan, a monthly donation written by hand. Not only lines
 // marked "fixed": many families never mark them. Each: { category_id,
 // description, amount, day }.
-export function recurringComing(txs, today, { min = 300, skip = [] } = {}) {
-  const y = today.getFullYear(), m = today.getMonth();
-  const months = [1, 2, 3].map((k) => { const d = new Date(y, m - k, 1); return d.getFullYear() * 12 + d.getMonth(); });
+export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1 } = {}) {
+  const now = periodKey(periodOf(today, startDay));
+  const months = [1, 2, 3].map((k) => now - k);
   const near = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.12;
   const byCat = new Map();
   for (const t of txs) {
     if (!isExpense(t) || !t.category_id || t.spread === 'year' || !(Number(t.amount) >= min)) continue;
     const d = parseDate(t.tx_date);
-    const k = d.y * 12 + d.m;
-    if (!months.includes(k) && k !== y * 12 + m) continue;
+    const k = periodKey(periodOf(t.tx_date, startDay));
+    if (!months.includes(k) && k !== now) continue;
     if (!byCat.has(t.category_id)) byCat.set(t.category_id, []);
     byCat.get(t.category_id).push({ t, k, a: Number(t.amount), day: d.d });
   }
   const out = [];
   for (const [cat, list] of byCat) {
-    const past = list.filter((x) => x.k !== y * 12 + m).sort((p, q) => q.k - p.k);
+    const past = list.filter((x) => x.k !== now).sort((p, q) => q.k - p.k);
     const used = new Set();
     for (const x of past) {
       if (used.has(x)) continue;
@@ -77,7 +78,7 @@ export function recurringComing(txs, today, { min = 300, skip = [] } = {}) {
       const amounts = group.map((o) => o.a).sort((p, q) => p - q);
       const amount = amounts[Math.floor(amounts.length / 2)];
       // Already here this month (about the same sum, same category), or already expected as a fixed line.
-      if (list.some((o) => o.k === y * 12 + m && near(o.a, amount))) continue;
+      if (list.some((o) => o.k === now && near(o.a, amount))) continue;
       if (skip.some((f) => f.category_id === cat && near(Number(f.amount) || 0, amount))) continue;
       const days = group.map((o) => o.day).sort((p, q) => p - q);
       out.push({ category_id: cat, description: x.t.description || '', amount, day: days[Math.floor(days.length / 2)] });
@@ -86,17 +87,18 @@ export function recurringComing(txs, today, { min = 300, skip = [] } = {}) {
   return out.sort((p, q) => q.amount - p.amount);
 }
 
+// The 3 full months (periods) before this one.
+const lastThree = (today, startDay) => { const cur = periodOf(today, startDay); return [3, 2, 1].map((k) => periodAdd(cur, -k)); };
+
 // Average spending of the last 3 full months, everything.
-function avgMonthExpense(txs, today) {
-  const months = monthsBack(new Date(today.getFullYear(), today.getMonth() - 1, 1), 3);
-  const vals = months.map((mo) => sum(txs.filter(isExpense), (t) => monthShare(t, mo))).filter((v) => v > 0);
+function avgMonthExpense(txs, today, startDay = 1) {
+  const vals = lastThree(today, startDay).map((mo) => sum(txs.filter(isExpense), (t) => periodShare(t, mo, startDay))).filter((v) => v > 0);
   return vals.length ? sum(vals) / vals.length : 0;
 }
 
 // Average variable spending of the last 3 full months (before this one).
-function avgVariable(txs, today) {
-  const months = monthsBack(new Date(today.getFullYear(), today.getMonth() - 1, 1), 3);
-  const vals = months.map((mo) => sum(txs.filter((t) => isExpense(t) && t.nature !== 'fixed'), (t) => monthShare(t, mo)));
+function avgVariable(txs, today, startDay = 1) {
+  const vals = lastThree(today, startDay).map((mo) => sum(txs.filter((t) => isExpense(t) && t.nature !== 'fixed'), (t) => periodShare(t, mo, startDay)));
   const used = vals.filter((v) => v > 0);
   return used.length ? sum(used) / used.length : 0;
 }
@@ -104,29 +106,29 @@ function avgVariable(txs, today) {
 // smart: also count the big monthly payments that have not come yet this
 // month (recurringComing) as already spoken for, and say when the month's
 // lines look missing (the statement not uploaded yet).
-export function monthPlan({ txs, budgets, today, smart = false }) {
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const mo = { y, m };
-  const dim = daysInMonth(y, m);
-  const day = today.getDate();
+// startDay: the day the household's month starts (period.js); with 10, "this
+// month" on 1.12 is 10.11 to 9.12.
+export function monthPlan({ txs, budgets, today, smart = false, startDay = 1 }) {
+  const mo = periodOf(today, startDay);
+  const { day, days: dim } = dayOfPeriod(today, startDay);
+  const share = (t) => periodShare(t, mo, startDay);
   const exp = txs.filter(isExpense);
-  const spent = sum(exp, (t) => monthShare(t, mo));
-  const variableSpent = sum(exp.filter((t) => t.nature !== 'fixed'), (t) => monthShare(t, mo));
-  const incomeSoFar = sum(txs.filter((t) => t.type === 'income'), (t) => monthShare(t, mo));
+  const spent = sum(exp, share);
+  const variableSpent = sum(exp.filter((t) => t.nature !== 'fixed'), share);
+  const incomeSoFar = sum(txs.filter((t) => t.type === 'income'), share);
   const budget = sum(budgets, (b) => Number(b.monthly_amount) || 0);
-  const coming = expectedFixed(txs, today);
+  const coming = expectedFixed(txs, today, startDay);
   const fixedExpenseLeft = sum(coming.filter(isExpense), (t) => t.amount);
   const fixedIncomeLeft = sum(coming.filter((t) => t.type === 'income'), (t) => t.amount);
 
   // Pace of variable spending, leaning on the last 3 months early in the
   // month when a few days say little.
-  const avg = avgVariable(txs, today);
+  const avg = avgVariable(txs, today, startDay);
   const w = day / dim;
   const pace = (variableSpent / day) * dim;
   const variableProjected = Math.max(variableSpent, avg > 0 ? w * pace + (1 - w) * avg : pace);
   // Still coming this month: fixed lines, and (smart) the big monthly payments.
-  const recurring = smart ? recurringComing(txs, today, { skip: coming.filter(isExpense) }) : [];
+  const recurring = smart ? recurringComing(txs, today, { skip: coming.filter(isExpense), startDay }) : [];
   const recurringLeft = sum(recurring, (t) => t.amount);
   // (A monthly payment still to come is not variable spending: not counted twice.)
   const projectedExpense = spent + fixedExpenseLeft + recurringLeft + Math.max(0, variableProjected - variableSpent - recurringLeft);
@@ -136,9 +138,9 @@ export function monthPlan({ txs, budgets, today, smart = false }) {
   const daysLeft = dim - day + 1;
   // The month looks missing its lines: a week and more in, and less than a
   // third of what usually goes out by this day of the month.
-  const usual = avgMonthExpense(txs, today);
+  const usual = avgMonthExpense(txs, today, startDay);
   const looksPartial = smart && day >= 8 && usual > 0 && spent < usual * (day / dim) * 0.33;
-  const lastLine = smart ? exp.reduce((d, t) => { const x = parseDate(t.tx_date); return x.y === y && x.m === m && t.tx_date > d ? t.tx_date : d; }, '') : '';
+  const lastLine = smart ? exp.reduce((d, t) => (share(t) > 0 && t.spread !== 'year' && t.tx_date > d ? t.tx_date : d), '') : '';
   return {
     smart,
     recurring,
@@ -147,6 +149,10 @@ export function monthPlan({ txs, budgets, today, smart = false }) {
     looksPartial,
     lastLine: lastLine || null,
     month: mo,
+    startDay,
+    // From and until (ISO dates), to say which days "this month" is.
+    from: periodBounds(mo, startDay).from,
+    until: periodBounds(mo, startDay).until,
     budget,
     hasBudget: budget > 0,
     spent,
@@ -304,7 +310,7 @@ export function doubleCardCharges(txs) {
 // The same two lines, whichever came first.
 export const dupePair = (d) => [d.tx.id, d.of.id].sort().join('|');
 
-export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2 }) {
+export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1 }) {
   const items = [];
   // Counted twice: it changes every number in the app, so it comes first.
   const twice = doubleCardCharges(txs);
@@ -337,7 +343,9 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
     const inn = t.type === 'income';
     items.push({ kind: 'invest', tone: 'accent', title: inn ? money(t.amount) + ' מהשקעה: משיכה או רווח?' : money(t.amount) + ' להשקעה: הפקדה?', detail: inn ? 'משיכה מההשקעה היא הכסף שלכם שעבר לבנק, לא הכנסה.' : 'הפקדה להשקעה היא כסף שלכם שעבר להשקעה, לא הוצאה.', action: { label: 'לבדוק', to: 'ask', id: t.id, kind: 'invest' } });
   }
-  const mo = { y: today.getFullYear(), m: today.getMonth() };
+  // The household's month (from its start day).
+  const mo = periodOf(today, startDay);
+  const share = (t, p) => periodShare(t, p, startDay);
 
   const streak = minusStreak(txs, today);
   if (streak >= 2) {
@@ -358,7 +366,7 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
     }
   }
 
-  const over = categoryRows(txs, categories, budgets, [mo]).filter((r) => r.budget > 0 && r.spent >= r.budget * 0.9).sort((a, b) => b.spent / b.budget - a.spent / a.budget);
+  const over = categoryRows(txs, categories, budgets, [mo], share).filter((r) => r.budget > 0 && r.spent >= r.budget * 0.9).sort((a, b) => b.spent / b.budget - a.spent / a.budget);
   for (const r of over.slice(0, 2)) {
     items.push(r.over
       ? { kind: 'over', tone: 'danger', title: 'חריגה ב' + r.name, detail: 'הוצאתם ' + money(r.spent) + ' מתוך ' + money(r.budget) + ' שתוכננו לחודש.', action: { label: 'לפירוט', to: 'money-cats' } }
@@ -379,7 +387,7 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
       action: { label: 'לבדוק מה השתנה', to: 'tx', id: rise.tx.id }, second: { label: 'ידוע לי', to: 'dupe-ok', key: rise.key, toast: 'נשמר. לא נזכיר את ההתייקרות הזו שוב.' } });
   }
 
-  const loose = txs.filter((t) => !t.category_id && monthShare(t, mo) > 0);
+  const loose = txs.filter((t) => !t.category_id && share(t, mo) > 0);
   if (loose.length) {
     items.push({ kind: 'loose', tone: 'accent', title: loose.length === 1 ? 'תנועה אחת בלי קטגוריה' : loose.length + ' תנועות בלי קטגוריה', detail: 'בלי קטגוריה הן לא נספרות בתקציב של אף קטגוריה.', action: loose.length === 1 ? { label: 'לסווג', to: 'tx', id: loose[0].id } : { label: 'לסווג את כולן', to: 'sort' } });
   }
@@ -387,8 +395,8 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
 }
 
 // The top categories of the month, for "where did the money go".
-export function topCategories(txs, categories, budgets, today, n = 3) {
-  const rows = categoryRows(txs, categories, budgets, [{ y: today.getFullYear(), m: today.getMonth() }]).filter((r) => r.spent > 0);
+export function topCategories(txs, categories, budgets, today, n = 3, startDay = 1) {
+  const rows = categoryRows(txs, categories, budgets, [periodOf(today, startDay)], (t, p) => periodShare(t, p, startDay)).filter((r) => r.spent > 0);
   const total = sum(rows, (r) => r.spent);
   return { total, rows: rows.slice(0, n).map((r) => ({ ...r, share: total ? Math.round((r.spent / total) * 100) : 0 })) };
 }

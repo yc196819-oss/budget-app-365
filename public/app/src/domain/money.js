@@ -160,13 +160,15 @@ export function dayLabel(iso, today) {
 
 // Spending per top-level expense category for the given months, against the
 // monthly budget × number of months. Biggest first.
-export function categoryRows(txs, categories, budgets, months) {
+// share: how much of a line belongs to a month (a household whose month
+// starts on another day passes period.js's periodShare).
+export function categoryRows(txs, categories, budgets, months, share = monthShare) {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const spent = new Map();
   let uncategorized = 0;
   for (const tx of txs) {
     if (tx.type === 'income') continue;
-    const v = months.reduce((s, mo) => s + monthShare(tx, mo), 0);
+    const v = months.reduce((s, mo) => s + share(tx, mo), 0);
     if (!v) continue;
     const top = topCategoryId(tx, byId);
     if (!top || !byId.has(top)) { uncategorized += v; continue; }

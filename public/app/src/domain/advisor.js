@@ -29,7 +29,7 @@ export function parseReply(raw) {
 // What the advisor gets: six months of income and spending, categories with
 // their trend, budgets against spending, goals, decisions the household
 // already made (memories), the forecast and the screen the person is on.
-export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home' }) {
+export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home', monthStartDay = 1 }) {
   const months = monthsBack(today, 6);
   const label = (mo) => MONTH_NAMES[mo.m] + ' ' + mo.y;
   const cur = months[months.length - 1];
@@ -60,7 +60,7 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
     return c ? { category: c.name, monthlyBudget: Number(b.monthly_amount) || 0, spentSoFarThisMonth: round(sum(exp.filter((t) => inCat(t, c)), (t) => monthShare(t, cur))) } : null;
   }).filter(Boolean);
   const savingsGoals = goals.map((g) => ({ name: g.name, target: Number(g.target_amount) || 0, saved: Number(g.saved_amount) || 0, targetDate: g.target_date || null }));
-  const plan = monthPlan({ txs, budgets, today });
+  const plan = monthPlan({ txs, budgets, today, startDay: monthStartDay });
   const fc = householdForecast({ txs, goals, installments, budgets, income, accounts, cards }, today);
   const v = verdict(fc);
   const detail = spendingDetail({ txs, categories, today });
@@ -81,7 +81,7 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
     // Purchases the couple is deciding on together (title, amount, status).
     sharedDecisions,
     expectedMonthlyIncome: round((Array.isArray(income) ? income : []).reduce((s, l) => s + (Number(l && l.amount) || 0), 0)),
-    thisMonth: { budget: round(plan.budget), spent: round(plan.spent), projectedEnd: plan.canForecast ? round(plan.projectedEnd) : null, daysLeft: plan.daysLeft },
+    thisMonth: { from: plan.from, until: plan.until, budget: round(plan.budget), spent: round(plan.spent), projectedEnd: plan.canForecast ? round(plan.projectedEnd) : null, daysLeft: plan.daysLeft },
     // Each coming month with its lines, so the advisor can say where a number
     // comes from (the same lines as Plans → the coming months).
     comingMonths: { verdict: v.title, startsFromFreeMoneyNow: fc.hasBalance, months: fc.months.map((m) => ({ month: m.name, net: round(m.net), ...(fc.hasBalance ? { endBalance: round(m.end) } : {}), lines: m.lines.map((l) => ({ what: l.label, amount: round(l.amount) })) })) },

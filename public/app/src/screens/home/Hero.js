@@ -7,6 +7,8 @@ import { go } from '../../lib/go.js';
 // "Left to spend this month", with a bar for the budget used and a mark for
 // how far into the month we are.
 // A payment still to come, in words: its category, or what it was called.
+// 'YYYY-MM-DD' → '9.12'
+const dm = (iso) => Number(iso.slice(8, 10)) + '.' + Number(iso.slice(5, 7));
 const comingText = (plan, catName) => plan.recurring.slice(0, 3).map((r) => (catName(r.category_id) || r.description) + ' כ-' + money(r.amount)).join(', ') + (plan.recurring.length > 3 ? ' ועוד' : '');
 
 export function Hero({ plan, onOpen, catName = () => '', onImport = null }) {
@@ -25,7 +27,7 @@ export function Hero({ plan, onOpen, catName = () => '', onImport = null }) {
     </span>`}
     <span class="hero-foot">
       <span>${plan.hasBudget ? 'הוצאתם ' + money(plan.spent) + ' מתוך ' + money(plan.budget) : plan.avgVariable > 0 ? 'בחודש רגיל: כ-' + money(plan.avgVariable) + ' בהוצאות משתנות' : 'עוד אין תקציב חודשי'}</span>
-      <span>${plan.daysLeft === 1 ? 'היום האחרון בחודש' : 'עוד ' + plan.daysLeft + ' ימים'}</span>
+      <span>${plan.daysLeft === 1 ? 'היום האחרון בחודש' : 'עוד ' + plan.daysLeft + ' ימים'}${plan.startDay > 1 ? ', עד ' + dm(plan.until) : ''}</span>
     </span>
     ${forecast && html`<span class=${'hero-forecast' + (plan.projectedEnd < 0 ? ' bad' : '')}>${forecast}</span>`}
     ${plan.smart && plan.hasBudget && plan.recurring.length > 0 && html`<span class="hero-coming">כבר הורדנו מה שעוד צפוי לרדת החודש: ${comingText(plan, catName)}</span>`}

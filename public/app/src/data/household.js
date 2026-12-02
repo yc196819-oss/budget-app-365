@@ -5,6 +5,7 @@ import { track, reportError } from '../lib/telemetry.js';
 import { addMissingCategories } from './onboarding.js';
 import { showToast } from '../lib/toast.js';
 import { isoDate } from '../domain/money.js';
+import { startDayOf } from '../domain/period.js';
 import { REPAIRED } from '../domain/repair.js';
 import { readCache, writeCache } from '../lib/storage.js';
 import { forgetRules } from './rules.js';
@@ -74,6 +75,8 @@ export function snapshot() {
     investments: state.investments,
     income: state.income,
     people: state.people || null,
+    // The day the household's month starts (1 = the calendar month).
+    monthStartDay: startDayOf(state.monthStartDay),
     dupeOk: state.dupeOk || [],
     cardPending: state.cardPending || []
   };
@@ -107,7 +110,7 @@ export async function load(hid, userId, { force = false } = {}) {
   try {
     const now = new Date();
     const since = isoDate(new Date(now.getFullYear(), now.getMonth() - MONTHS_BACK, 1));
-    const [txs, cats, budgets, mems, accounts, cards, goals, installments, loans, investments, household, people, dupeOk, cardPending] = await Promise.all([
+    const [txs, cats, budgets, mems, accounts, cards, goals, installments, loans, investments, household, people, startDay, dupeOk, cardPending] = await Promise.all([
       fetchAllTransactions(hid, since),
       sb.from('categories').select('id,name,icon,kind,parent_id').eq('household_id', hid),
       sb.from('category_budgets').select('category_id,monthly_amount').eq('household_id', hid),
@@ -121,6 +124,8 @@ export async function load(hid, userId, { force = false } = {}) {
       sb.from('households').select('income_expectations').eq('id', hid).maybeSingle(),
       // Its own request: until the column exists everywhere, a failure here changes nothing else.
       sb.from('households').select('people').eq('id', hid).maybeSingle(),
+      // Also its own request, for the same reason.
+      sb.from('households').select('month_start_day').eq('id', hid).maybeSingle(),
       sb.from('dupe_ok').select('pair').eq('household_id', hid),
       // Card charges told to the advisor (the last 2 months are enough: older ones count for nothing).
       sb.from('card_pending').select('id,card_id,amount,label,said_at').eq('household_id', hid).gte('said_at', isoDate(new Date(now.getFullYear(), now.getMonth() - 2, 1))).order('said_at', { ascending: false })
@@ -150,6 +155,7 @@ export async function load(hid, userId, { force = false } = {}) {
       investments: investments.error ? [] : investments.data || [],
       income: !household.error && household.data && Array.isArray(household.data.income_expectations) ? household.data.income_expectations : [],
       people: !people.error && people.data && Number(people.data.people) > 0 ? Number(people.data.people) : null,
+      monthStartDay: !startDay.error && startDay.data ? startDayOf(startDay.data.month_start_day) : 1,
       dupeOk: dupeOk.error ? [] : (dupeOk.data || []).map((r) => r.pair),
       cardPending: cardPending.error ? [] : cardPending.data || [],
       hidden: new Set()
@@ -402,6 +408,15 @@ export async function setPeople(n) {
   const { error } = await sb.from('households').update({ people: value }).eq('id', state.hid);
   if (error) throw error;
   state.people = value;
+  emit();
+}
+
+// The day the household's month starts: "left to spend" counts from it.
+export async function setMonthStartDay(n) {
+  const value = startDayOf(n);
+  const { error } = await sb.from('households').update({ month_start_day: value }).eq('id', state.hid);
+  if (error) throw error;
+  state.monthStartDay = value;
   emit();
 }
 
