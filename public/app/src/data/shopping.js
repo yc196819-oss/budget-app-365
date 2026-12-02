@@ -142,3 +142,10 @@ export async function updateItem(id, patch) {
   const { error } = await sb.from('shopping_items').update(patch).eq('id', id);
   if (error) throw error;
 }
+
+// "להזמין לרשימה": links to this household's shopping list for someone
+// without an account (made, listed and cancelled by anyone in the household).
+const call = async (...a) => (await import('../lib/api.js')).api(...a);
+export const listInvites = (hid) => call('/api/shop/invites?hid=' + encodeURIComponent(hid));
+export const makeInvite = (hid, label) => call('/api/shop/invites', { method: 'POST', body: { hid, label } });
+export const cancelInvite = (hid, id) => call('/api/shop/invites/' + encodeURIComponent(id) + '?hid=' + encodeURIComponent(hid), { method: 'DELETE' });

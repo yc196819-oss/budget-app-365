@@ -23,6 +23,7 @@ import { takeRecipe } from '../../lib/advisorInbox.js';
 import { Receipts } from './Receipts.js';
 import { loadReceipts } from '../../data/receipts.js';
 import { Sheet } from '../../components/Sheet.js';
+import { InviteSheet } from './InviteSheet.js';
 
 // The food budget of this month, from the goals tab: the category named
 // food (אוכל / מזון) or the one holding the supermarket.
@@ -157,6 +158,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // The thing being corrected (its id), and whether "בעגלה" is open.
   const [editing, setEditing] = useState(null);
   const [cartOpen, setCartOpen] = useState(true);
+  const [inviting, setInviting] = useState(false);
   // Once, until the first correction: where to tap to change a name or an amount.
   const [editTip, setEditTip] = useState(() => !readLocal('shop:edit-tip', ''));
   const seenEdit = () => { if (editTip) { writeLocal('shop:edit-tip', '1'); setEditTip(false); } };
@@ -337,6 +339,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${current && html`<button type="button" class="back-btn" aria-label="לכל הרשימות" onClick=${() => { setOpenList(null); setPrices(false); }}>→</button>`}
       <span class="shop-title"><h2>${current ? current.name : 'רשימת הקניות'}</h2>
         <small class="muted num">${open.length ? (bought ? bought + ' מתוך ' + open.length + ' נקנו' : (open.length === 1 ? 'מוצר אחד' : open.length + ' מוצרים')) : 'ריקה'}</small></span>
+      ${owner && data.hid && html`<button type="button" class="btn btn-ghost shop-invite" onClick=${() => { setInviting(true); track('shop_invite_open'); }}><${Icon} name="together" size=${17} />להזמין</button>`}
       <${ListMenu} canShare=${left > 0} mailHref=${mailHref} waHref=${waHref} onCopy=${copy}
         onAdvisor=${owner ? () => { setAdvisor(true); track('shop_advisor_open'); } : null}
         onReceipt=${owner ? () => { setReceiptOpen(true); window.scrollTo(0, 0); } : null}
@@ -344,6 +347,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         onWhat=${() => setIntro(true)}
         onDelete=${current ? () => (open.length ? setDeleting(true) : dropList()) : null} />
     </div>
+    ${inviting && html`<${InviteSheet} hid=${data.hid} onClose=${() => setInviting(false)} />`}
     ${deleting && current && html`<${Sheet} title=${'למחוק את "' + current.name + '"?'} onClose=${() => setDeleting(false)}>
       <div class="stack shop-dellist">
         <p>${open.length === 1 ? 'ברשימה יש עוד מוצר אחד' : 'ברשימה יש עוד ' + open.length + ' מוצרים'}. הם יימחקו יחד עם הרשימה.</p>

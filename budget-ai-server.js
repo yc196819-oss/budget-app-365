@@ -2924,6 +2924,51 @@ app.delete('/api/admin/guest-links/:id', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'failed' });
   }
 });
+// "להזמין לרשימה": anyone in a household with the shopping tab makes a home
+// link for someone (a partner, a child) to the household's shopping list,
+// with no account and nothing else of the household's (no money). They see
+// their household's links and can cancel one. At most 10 open at a time.
+async function inviteHousehold(req, res, hid) {
+  if (!supabaseAdmin) { res.status(503).json({ error: 'השרת לא מוכן. נסו שוב בעוד רגע.' }); return null; }
+  if (!guestShop.isId(hid)) { res.status(400).json({ error: 'לא נמצא משק בית.' }); return null; }
+  const { data: m } = await supabaseAdmin.from('memberships').select('household_id').eq('user_id', req.authUserId).eq('household_id', hid).maybeSingle();
+  if (!m || !(await shopAllowed(req.authUserId))) { res.status(403).json({ error: 'not allowed' }); return null; }
+  return hid;
+}
+app.get('/api/shop/invites', requireAuth, async (req, res) => {
+  try {
+    const hid = await inviteHousehold(req, res, String(req.query.hid || '')); if (!hid) return;
+    const { data, error } = await supabaseAdmin.from('shop_guest_links').select('*').eq('household_id', hid).is('revoked_at', null).order('created_at', { ascending: false }).limit(guestShop.MAX_INVITES);
+    if (error) throw error;
+    return res.json({ links: (data || []).map(guestShop.forOwner) });
+  } catch (_err) {
+    return res.status(502).json({ error: 'לא הצלחנו לטעון. נסו שוב.' });
+  }
+});
+app.post('/api/shop/invites', requireAuth, async (req, res) => {
+  try {
+    const hid = await inviteHousehold(req, res, String((req.body && req.body.hid) || '')); if (!hid) return;
+    const { count } = await supabaseAdmin.from('shop_guest_links').select('id', { count: 'exact', head: true }).eq('household_id', hid).is('revoked_at', null);
+    if ((count || 0) >= guestShop.MAX_INVITES) return res.status(429).json({ error: 'יש כבר ' + guestShop.MAX_INVITES + ' קישורים פתוחים. בטלו אחד שלא צריך ונסו שוב.' });
+    const token = guestShop.newToken();
+    const { data, error } = await supabaseAdmin.from('shop_guest_links').insert({ token_hash: guestShop.hashToken(token), label: guestShop.cleanLabel(req.body && req.body.label), household_id: hid }).select('*').single();
+    if (error) throw error;
+    return res.json({ link: guestShop.forOwner(data), token });
+  } catch (_err) {
+    return res.status(502).json({ error: 'הקישור לא נוצר. נסו שוב.' });
+  }
+});
+app.delete('/api/shop/invites/:id', requireAuth, async (req, res) => {
+  try {
+    const hid = await inviteHousehold(req, res, String(req.query.hid || '')); if (!hid) return;
+    if (!guestShop.isId(req.params.id)) return res.status(400).json({ error: 'bad id' });
+    const { error } = await supabaseAdmin.from('shop_guest_links').update({ revoked_at: new Date().toISOString() }).eq('id', req.params.id).eq('household_id', hid);
+    if (error) throw error;
+    return res.json({ ok: true });
+  } catch (_err) {
+    return res.status(502).json({ error: 'לא בוטל. נסו שוב.' });
+  }
+});
 // Every morning (pg_cron job "account-cleanup"): empty accounts nobody uses
 // (no transactions, nobody else in the household, no sign-in for 3 months)
 // are told two weeks before (by email, unless they asked for none), then
