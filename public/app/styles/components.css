@@ -758,7 +758,11 @@ body.chat-open { overflow: hidden; }
 .shop-item.done .shop-name { text-decoration: line-through; color: var(--muted); }
 .shop-qty { font-size: 14px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 button.shop-qty { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-button.shop-qty.none { background: transparent; color: var(--faint); }
+button.shop-qty { gap: 6px; }
+button.shop-qty.none { background: transparent; color: var(--muted); }
+.shop-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-radius: var(--radius-s); background: var(--accent-tint); color: var(--text); font-size: 14px; }
+.shop-tip span { flex: 1; }
+.shop-tip-x { width: 44px; height: 44px; flex: none; }
 .shop-item.done button.shop-qty { color: var(--muted); }
 .shop-edit { flex-wrap: wrap; padding: 10px 14px; background: var(--surface-2); border-radius: var(--radius-s); }
 .shop-edit-name { flex: 1 1 160px; min-width: 0; }

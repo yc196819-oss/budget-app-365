@@ -157,6 +157,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // The thing being corrected (its id), and whether "בעגלה" is open.
   const [editing, setEditing] = useState(null);
   const [cartOpen, setCartOpen] = useState(true);
+  // Once, until the first correction: where to tap to change a name or an amount.
+  const [editTip, setEditTip] = useState(() => !readLocal('shop:edit-tip', ''));
+  const seenEdit = () => { if (editTip) { writeLocal('shop:edit-tip', '1'); setEditTip(false); } };
   // One list only: it opens by itself, the first time (back still shows
   // "הרשימות שלי"), in the same moment the lists arrive (no flash of them).
   const autoOpened = useRef(false);
@@ -324,7 +327,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     : html`<div class=${'shop-item' + (i.done ? ' done' : '')} key=${i.id}>
       <label class="shop-check"><input type="checkbox" checked=${i.done} onChange=${() => toggle(i)} aria-label=${(i.done ? 'בוטל סימון: ' : 'נקנה: ') + i.name} /><span class="shop-name">${i.name}</span></label>
       ${many && data.members[i.added_by] && html`<span class="shop-who">${data.members[i.added_by].split(' ')[0]}</span>`}
-      <button type="button" class=${'shop-qty' + (i.qty ? '' : ' none')} aria-label=${'לשנות את ' + i.name + (i.qty ? ', כמות ' + i.qty : '')} onClick=${() => setEditing(i.id)}>${i.qty || html`<${Icon} name="edit" size=${15} />`}</button>
+      <button type="button" class=${'shop-qty' + (i.qty ? '' : ' none')} aria-label=${'לשנות את ' + i.name + (i.qty ? ', כמות ' + i.qty : '')} onClick=${() => { setEditing(i.id); seenEdit(); }}>${i.qty && html`<span class="num">${i.qty}</span>`}<${Icon} name="edit" size=${14} /></button>
       <button type="button" class="icon-btn shop-del" aria-label=${'להוריד את ' + i.name + ' מהרשימה'} onClick=${() => remove(i)}><${Icon} name="x" size=${15} /></button>
     </div>`);
   return html`<div class="shop-host"><div class="shop">
@@ -386,6 +389,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         onRemoved=${(ids) => shop.patch((all) => all.filter((x) => !ids.includes(x.id)))} />`}
       ${owner && advisor && html`<${CartBuilder} hid=${data.hid} items=${items} receipts=${receipts} people=${data.people} shared=${sharedRecipe} onClose=${() => { setAdvisor(false); setSharedRecipe(null); }} toList=${withLists ? async () => openList : null} onAdded=${() => { shop.reload && shop.reload(); track('shop_advisor_add'); }} />`}
       ${open.length === 0 && html`<div class="card empty shop-empty"><b style="color:var(--text)">הרשימה ריקה</b><span>כותבים למעלה מה צריך${prev.length || usualList.length ? ', או לוחצים על אחד הכפתורים מתחת' : ''}. אפשר כמה ביחד, עם פסיק: חלב, 2 ביצים, לחם.</span></div>`}
+      ${editTip && open.some((i) => !i.done) && html`<p class="shop-tip" role="note"><${Icon} name="edit" size=${15} /><span>לשנות שם או כמות? נוגעים בעיפרון שליד המוצר.</span><button type="button" class="icon-btn shop-tip-x" aria-label="הבנתי, לסגור" onClick=${seenEdit}><${Icon} name="x" size=${14} /></button></p>`}
       <div class="shop-groups">${groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done) })).filter((g) => g.items.length).map((g) => html`<div class="shop-group" key=${g.aisle}>
         <h2 class="shop-aisle"><${Icon} name=${AISLE_ICON[g.aisle] || 'cart'} size=${15} stroke=${1.8} />${g.label}<span class="shop-aisle-n">${g.items.length}</span></h2>
         <div class="card shop-items">${g.items.map(row)}</div>

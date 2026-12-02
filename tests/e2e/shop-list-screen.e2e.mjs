@@ -127,6 +127,9 @@ test('the basics, like a glove: one list opens straight, a thing is corrected in
   await page.waitForFunction(() => ![...document.querySelectorAll('.shop-name')].some((e) => e.textContent === 'חלב'));
   assert.equal(db.tables.shopping_items.filter((i) => i.name === 'חלב' && !i.cleared_at).length, 0);
 
+  // Said once where to tap; gone after the first correction.
+  assert.match(await page.locator('.shop-tip').textContent(), /נוגעים בעיפרון/);
+  assert.equal(await page.locator('.shop-item', { hasText: 'חלב 3%' }).locator('.shop-qty svg').count(), 1, 'the pencil shows');
   // Corrected in place: the pencil opens it, + makes it 2, the name changes, Enter saves.
   const row = page.locator('.shop-item', { hasText: 'חלב 3%' });
   await row.locator('.shop-qty').click();
@@ -138,6 +141,8 @@ test('the basics, like a glove: one list opens straight, a thing is corrected in
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => [...document.querySelectorAll('.shop-item')].some((e) => /חלב 1%/.test(e.textContent) && /3/.test(e.querySelector('.shop-qty').textContent)));
   const saved = db.tables.shopping_items.find((i) => i.name === 'חלב 1%');
+  assert.equal(await page.locator('.shop-tip').count(), 0);
+  assert.equal(await page.locator('.shop-item', { hasText: 'חלב 1%' }).locator('.shop-qty svg').count(), 1, 'the pencil stays beside the amount');
   assert.equal(saved.qty, '3');
   assert.equal(saved.aisle, 'dairy');
   // Escape leaves without a change.
