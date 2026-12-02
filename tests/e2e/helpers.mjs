@@ -52,7 +52,9 @@ export function makeFakeDb(today = new Date()) {
     const lastDay = back === 0 ? today.getDate() : 28;
     add({ type: 'income', amount: 18400, description: 'משכורת', tx_date: day(Math.min(10, lastDay)), category_id: 'sal', nature: 'fixed' });
     add({ type: 'expense', amount: 4500, description: 'משכנתא', tx_date: day(1), category_id: 'home', nature: 'fixed' });
-    for (let d = 2; d <= lastDay; d += 3) {
+    // Shopping every 3 days from the 2nd; on the 1st of a month the month so
+    // far would have no supermarket at all, so that day has one.
+    for (let d = back === 0 && lastDay === 1 ? 1 : 2; d <= lastDay; d += 3) {
       add({ type: 'expense', amount: 300 + ((d * 37 + back * 11) % 200), description: 'שופרסל דיל ' + (d % 3 === 0 ? '1234' : ''), tx_date: day(d), category_id: 'food', subcategory_id: 'super', card_id: 'c1' });
       add({ type: 'expense', amount: 40 + (d % 4) * 6, description: 'ארומה', tx_date: day(d), category_id: 'food', subcategory_id: 'cafe' });
     }

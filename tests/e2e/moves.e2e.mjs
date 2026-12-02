@@ -9,14 +9,17 @@ let browser;
 before(async () => { server = await startServer(); browser = await launchBrowser(); });
 after(async () => { await browser?.close(); server?.stop(); });
 
-const today = new Date();
+// A fixed day in the middle of a month: on the 1st-4th of a real month these
+// dates would fold onto one day (or into the month before).
+const today = new Date(2026, 10, 18, 10);
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const day = (n) => iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - n));
 const waitFor = async (fn) => { for (let i = 0; i < 40 && !fn(); i++) await new Promise((r) => setTimeout(r, 100)); };
 
 async function open() {
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
-  const db = makeFakeDb();
+  await page.clock.setFixedTime(today);
+  const db = makeFakeDb(today);
   db.tables.transactions.push(
     { id: 'meal', household_id: db.hid, type: 'expense', amount: 500, description: 'מסעדה בדויה', tx_date: day(3), category_id: 'food', subcategory_id: 'cafe', nature: 'variable', spread: 'month' },
     { id: 'bit', household_id: db.hid, type: 'income', amount: 250, description: 'העברה ב BIT - יעל', tx_date: day(1), account_id: 'a1', source: 'import', nature: 'variable', spread: 'month' },

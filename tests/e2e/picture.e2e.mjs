@@ -8,7 +8,9 @@ let browser;
 before(async () => { server = await startServer(); browser = await launchBrowser(); });
 after(async () => { await browser?.close(); server?.stop(); });
 
-const today = new Date();
+// A fixed day in the middle of a month: on the 1st-4th of a real month these
+// dates would fold onto one day (or into the month before).
+const today = new Date(2026, 10, 18, 10);
 const ym = (k) => { const d = new Date(today.getFullYear(), today.getMonth() - k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const dd = (k, day) => { const d = new Date(today.getFullYear(), today.getMonth() - k, day); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
 
@@ -25,7 +27,8 @@ async function openAll(page) {
 
 async function open(width, setup) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
-  const db = makeFakeDb();
+  await page.clock.setFixedTime(today);
+  const db = makeFakeDb(today);
   setup(db);
   const errors = collectErrors(page);
   await mockSupabase(page, db);
@@ -215,7 +218,8 @@ test('a bank file is kept as the bank account\'s, and a card file chosen for the
 
 test('a new household with nothing uploaded yet sees the card too', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
-  const db = makeFakeDb();
+  await page.clock.setFixedTime(today);
+  const db = makeFakeDb(today);
   db.tables.transactions = [];
   db.tables.bank_accounts = []; db.tables.credit_cards = []; db.tables.imports = [];
   await mockSupabase(page, db);
@@ -324,7 +328,8 @@ test('accounts and cards saved before the companies: named ones get their logo, 
 
 test('the link in our emails opens completing the picture at once, and leaves the address clean', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
-  const db = makeFakeDb();
+  await page.clock.setFixedTime(today);
+  const db = makeFakeDb(today);
   const errors = collectErrors(page);
   await mockSupabase(page, db);
   await signIn(page, server.base);
@@ -337,7 +342,8 @@ test('the link in our emails opens completing the picture at once, and leaves th
 
 test('the button in the personal email opens the upload at once, and counts as a click on that email', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
-  const db = makeFakeDb();
+  await page.clock.setFixedTime(today);
+  const db = makeFakeDb(today);
   const errors = collectErrors(page);
   const sent = [];
   await mockSupabase(page, db);
