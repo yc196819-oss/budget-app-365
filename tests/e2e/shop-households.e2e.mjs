@@ -27,7 +27,9 @@ test('round 1: each household types its list in one line; every item lands in a 
     const other = db.tables.shopping_items.filter((i) => i.aisle === 'other').map((i) => i.name);
     assert.deepEqual(other, [], h.name + ': ' + other.join(', '));
     assert.equal(await noSideways(page), true, h.name + ' at ' + h.width + 'px: no sideways scroll');
-    await page.locator('.shop-item input[type=checkbox]').first().check();
+    // (A click, not check(): a bought thing moves down to "בעגלה", and check() would take the next one.)
+    await page.locator('.shop-item input[type=checkbox]').first().click();
+    await page.waitForSelector('.shop-cart .shop-item.done');
     await page.waitForSelector('.shop-item.done');
     await page.locator('.shop-item .shop-del').last().click();
     await page.waitForFunction((k) => document.querySelectorAll('.shop-item').length === k, n - 1);
@@ -120,7 +122,9 @@ test('round 6: readable for everyone, light and dark: the list, the store, "save
     await page.locator('.shop-add .input').fill(h.line);
     await page.keyboard.press('Enter');
     await page.waitForSelector('.shop-item');
-    await page.locator('.shop-item input[type=checkbox]').first().check();
+    // (A click, not check(): a bought thing moves down to "בעגלה", and check() would take the next one.)
+    await page.locator('.shop-item input[type=checkbox]').first().click();
+    await page.waitForSelector('.shop-cart .shop-item.done');
     await axe(page, h.name + ' list, ' + scheme);
     await page.click('.store-go');
     await axe(page, h.name + ' store, ' + scheme);

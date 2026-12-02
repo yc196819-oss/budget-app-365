@@ -255,3 +255,54 @@ export function suggestList({ items = [], people = 2 } = {}) {
   for (const [name, per, unit, least] of BASICS) take(name, amount(per, p, unit, least), 'לפי ' + (p === 1 ? 'נפש אחת' : p + ' נפשות'));
   return out;
 }
+
+// While typing: what this home has written before, for one tap. Every typed
+// word must start a word of the name ("חל" finds "חלב 3%", "3" does not find
+// "חלב 3%" by its middle). Most bought first; what is on the list already
+// comes back marked, so it is not added twice.
+export function suggestNames(items, typed, limit = 5) {
+  const words = key(typed).split(' ').filter(Boolean);
+  if (!words.length || words.join('').length < 2) return [];
+  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
+  const seen = new Map();
+  for (const i of items) {
+    const k = key(i.name);
+    if (!k) continue;
+    const s = seen.get(k) || { name: norm(i.name), n: 0, last: '' };
+    s.n += i.cleared_at ? 1 : 0;
+    const at = String(i.cleared_at || i.created_at || '');
+    if (at > s.last) { s.last = at; s.name = norm(i.name); }
+    seen.set(k, s);
+  }
+  const starts = (k) => { const parts = k.split(' '); return words.every((w) => parts.some((p) => p.startsWith(w))); };
+  return [...seen.entries()]
+    .filter(([k]) => k !== words.join(' ') && starts(k))
+    .sort(([, a], [, b]) => b.n - a.n || b.last.localeCompare(a.last))
+    .slice(0, limit)
+    .map(([k, s]) => ({ name: s.name, on: open.has(k) }));
+}
+
+// "חלב" typed while "חלב 3%" is on the list (or the other way round): the
+// open item it may be, or null. The same name exactly is onList's job.
+export function similarOnList(items, name) {
+  const k = key(name);
+  if (!k) return null;
+  const hit = items.find((i) => {
+    if (i.cleared_at) return false;
+    const o = key(i.name);
+    return o !== k && (o.startsWith(k + ' ') || k.startsWith(o + ' '));
+  });
+  return hit ? norm(hit.name) : null;
+}
+
+// A quantity one step up or down: a plain number ("2", "×3") changes, with
+// nothing becoming 2 and 1 becoming nothing; anything else ("1 ק"ג") is left
+// as it is (null), to be typed.
+export function stepQty(qty, by) {
+  const s = String(qty || '').trim();
+  if (!s) return by > 0 ? '2' : '';
+  const m = s.match(/^[×x]?\s*(\d+)$/i);
+  if (!m) return null;
+  const n = Number(m[1]) + by;
+  return n <= 1 ? '' : String(Math.min(n, 99));
+}
