@@ -1,6 +1,6 @@
 // The owner dashboard's small calculations: the greeting, how long ago,
 // where in the app people spend their actions, and the best day. Pure.
-import { isSnoozed } from './inbox.js';
+import { isSnoozed, dayIL } from './inbox.js';
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const MONTHS = ['בינואר', 'בפברואר', 'במרץ', 'באפריל', 'במאי', 'ביוני', 'ביולי', 'באוגוסט', 'בספטמבר', 'באוקטובר', 'בנובמבר', 'בדצמבר'];
@@ -99,11 +99,18 @@ export function span(s, range = 'day') {
   };
 }
 
-// The order of the tiles: what the owner saved, then any new tile at the end;
+// The order of the tiles: what the owner saved, with any new tile next to
+// the one it follows by default;
 // tiles that no longer exist are dropped.
 export function tileOrder(saved, keys) {
   const list = Array.isArray(saved) ? saved.filter((k, i) => keys.includes(k) && saved.indexOf(k) === i) : [];
-  return [...list, ...keys.filter((k) => !list.includes(k))];
+  // A new tile goes in after the one it follows by default (first if none).
+  keys.forEach((k, i) => {
+    if (list.includes(k)) return;
+    const prev = keys.slice(0, i).reverse().find((x) => list.includes(x));
+    list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, k);
+  });
+  return list;
 }
 export function swap(order, a, b) {
   const next = [...order];
@@ -158,4 +165,75 @@ export function eventName(n = '') {
   if ((m = /^import_fail_(\w+)$/.exec(n))) return 'ייבוא נכשל (' + m[1] + ')';
   if ((m = /^import_abandon_(\w+)$/.exec(n))) return 'יצאו מהעלאה ' + (STEP_WORDS[m[1]] || m[1]);
   return n;
+}
+
+// ── the streak: days in a row that ended with every request answered ──
+const addDays = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+// Waiting at the end of that day (Israel): someone wrote by then and had no
+// answer by then. Archived and closed requests never wait.
+function waitingOn(items, day) {
+  return items.some((f) => {
+    if (f.archived || f.closed) return false;
+    const msgs = (f.messages || []).filter((m) => m.author !== 'note' && m.created_at && dayIL(new Date(m.created_at)) <= day);
+    const last = msgs[msgs.length - 1];
+    return !!last && last.author === 'user';
+  });
+}
+// days: the streak (today counts once nothing waits; until then it is still
+// open and yesterday's streak stands). week: Sunday to Saturday, each day
+// 'ok' | 'miss' | 'open' (today, still waiting) | 'next' | 'none' (before the first request).
+export function streak(items = [], now = new Date()) {
+  const list = items || [];
+  const today = dayIL(now);
+  const first = list.flatMap((f) => (f.messages || []).map((m) => m.created_at)).filter(Boolean).sort()[0];
+  const start = first ? dayIL(new Date(first)) : today;
+  const status = (d) => (d > today ? 'next' : d < start ? 'none' : waitingOn(list, d) ? (d === today ? 'open' : 'miss') : 'ok');
+  let days = 0;
+  for (let d = status(today) === 'ok' ? today : addDays(today, -1); d >= start && days < 365; d = addDays(d, -1)) {
+    if (waitingOn(list, d)) break;
+    days++;
+  }
+  const dow = new Date(Date.parse(today + 'T12:00:00Z')).getUTCDay();
+  const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i - dow); return { day: d, status: status(d) }; });
+  return { days, today: status(today), week };
+}
+
+// ── one thing worth knowing about yesterday ──
+// Yesterday against the two weeks before it (the middle value, so one odd day
+// does not move it): people in, time in the app, sign-ups. The biggest real
+// change is told; otherwise that it was an ordinary day.
+const middle = (xs) => { const a = [...xs].sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : 0; };
+export function insight(s, now = new Date()) {
+  if (!s || !Array.isArray(s.daily) || s.daily.length < 8) return null;
+  const y = addDays(dayIL(now), -1);
+  const before = (d) => d < y && d >= addDays(y, -14);
+  const daily = s.daily.filter((d) => d.day <= y);
+  const yd = daily.find((d) => d.day === y);
+  const byDay = (s.funnel && s.funnel.byDay) || {};
+  const use = ((s.usage && s.usage.byDay) || []);
+  const yu = use.find((d) => d.day === y);
+  const signupDays = daily.filter((d) => before(d.day)).map((d) => Number(byDay[d.day]) || 0);
+  const cands = [];
+  if (yd) cands.push({ key: 'active', v: Number(yd.active) || 0, m: middle(daily.filter((d) => before(d.day)).map((d) => Number(d.active) || 0)), min: 3 });
+  if (yu && !yu.estimate) cands.push({ key: 'minutes', v: Number(yu.minutes) || 0, m: middle(use.filter((d) => before(d.day)).map((d) => Number(d.minutes) || 0)), min: 30 });
+  if (yd) cands.push({ key: 'signups', v: Number(byDay[y]) || 0, m: middle(signupDays), min: 2 });
+  const scored = cands.filter((c) => Math.abs(c.v - c.m) >= c.min)
+    .map((c) => ({ ...c, pct: c.m > 0 ? Math.round(((c.v - c.m) / c.m) * 100) : null }))
+    .filter((c) => c.pct === null ? c.v > 0 : Math.abs(c.pct) >= 30)
+    .sort((a, b) => (Math.abs(b.pct ?? 999) - Math.abs(a.pct ?? 999)));
+  const c = scored[0];
+  const fmt = (k, v) => (k === 'minutes' ? duration(v) : String(Math.round(v * 10) / 10));
+  const what = { active: ['היו', 'פעילים'], minutes: ['היו באפליקציה', 'בסך הכול'], signups: ['נרשמו', 'חדשים'] };
+  if (!c) {
+    if (!yd) return null;
+    return { tone: 'calm', text: 'אתמול היה יום רגיל: ' + yd.active + ' פעילים, כמו בדרך כלל.', ask: 'מה היה מעניין אתמול לעומת השבועיים שלפניו?' };
+  }
+  const [verb, noun] = what[c.key];
+  const up = c.v > c.m;
+  const head = 'אתמול ' + verb + ' ' + fmt(c.key, c.v) + ' ' + noun;
+  const text = c.pct === null
+    ? head + ', ובדרך כלל אין בכלל.'
+    : head + ', ' + Math.abs(c.pct) + '% ' + (up ? 'יותר' : 'פחות') + ' מהרגיל (בדרך כלל ' + fmt(c.key, c.m) + ').';
+  const ask = 'למה אתמול ' + verb + ' ' + (up ? 'יותר' : 'פחות') + ' ' + noun + ' מהרגיל? מה היה שונה?';
+  return { tone: up ? 'up' : 'down', key: c.key, text, ask };
 }
