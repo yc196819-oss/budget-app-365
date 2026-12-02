@@ -113,3 +113,39 @@ test('topCategories and the over-budget alert follow the household\'s month', as
   const items = attention({ txs, categories: cats, budgets, cards: [], today: TODAY, plan, startDay: 10 });
   assert.ok(items.some((i) => i.kind === 'over'));
 });
+
+// Stage 2: the Money screen and the coming months.
+test('money.js: a month with s counts from its start day', async () => {
+  const { monthsBack, inMonth, monthShare, monthLabel, monthShort, monthsSpan, totalsFor } = await import('../public/app/src/domain/money.js');
+  const months = monthsBack(TODAY, 3, 10);
+  assert.deepEqual(months, [{ y: 2026, m: 8, s: 10 }, { y: 2026, m: 9, s: 10 }, { y: 2026, m: 10, s: 10 }]);
+  // Without a start day, exactly as before.
+  assert.deepEqual(monthsBack(TODAY, 2), [{ y: 2026, m: 10 }, { y: 2026, m: 11 }]);
+  const nov = months[2];
+  assert.equal(inMonth(tx({ tx_date: '2026-12-09' }), nov), true);
+  assert.equal(inMonth(tx({ tx_date: '2026-11-09' }), nov), false);
+  assert.equal(monthShare(tx({ tx_date: '2026-11-20' }), nov), 100);
+  assert.equal(monthLabel(nov), '10.11 עד 9.12');
+  assert.equal(monthLabel({ y: 2026, m: 10 }), 'נובמבר 2026');
+  assert.equal(monthShort(nov), 'נוב');
+  assert.equal(monthShort({ y: 2026, m: 10, s: 20 }), 'דצמ');
+  assert.equal(monthsSpan(months[0], nov), 'מ-10.9.26 עד 9.12.26');
+  assert.equal(totalsFor([tx({ tx_date: '2026-11-12' }), tx({ tx_date: '2026-12-01' }), tx({ tx_date: '2026-11-01' })], [nov]).expense, 200);
+});
+
+test('forecast with a start day: this month is 10.11–9.12, the same plan as the home', async () => {
+  const { forecast } = await import('../public/app/src/domain/forecast.js');
+  const txs = [];
+  for (const [y, m] of [[2026, 7], [2026, 8], [2026, 9], [2026, 10]]) {
+    txs.push(tx({ type: 'income', amount: 15000, description: 'משכורת', category_id: 'sal', nature: 'fixed', tx_date: new Date(Date.UTC(y, m, 12)).toISOString().slice(0, 10) }));
+    txs.push(tx({ amount: 3000, description: 'סופר', tx_date: new Date(Date.UTC(y, m, 15)).toISOString().slice(0, 10) }));
+  }
+  const fc = forecast({ txs, budgets: BUDGETS, today: TODAY, startDay: 10 });
+  assert.deepEqual(fc.months[0].month, { y: 2026, m: 10, s: 10 });
+  assert.equal(fc.months[0].name, 'נובמבר (10.11 עד 9.12)');
+  assert.equal(fc.months[1].short, 'דצמבר');
+  // The regular month comes from 3 full months of the household: income and spending of each.
+  assert.equal(fc.base.income, 15000);
+  const cal = forecast({ txs, budgets: BUDGETS, today: TODAY });
+  assert.equal(cal.months[0].name, 'דצמבר 2026');
+});

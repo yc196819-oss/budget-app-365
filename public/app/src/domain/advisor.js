@@ -3,7 +3,7 @@
 // parsing the reply, and conversation helpers. No DOM, no network.
 
 import { parseBalance } from './balanceCard.js';
-import { MONTH_NAMES, monthShare, monthsBack, merchantKey } from './money.js';
+import { MONTH_NAMES, monthShare, monthsBack, merchantKey, monthName, monthSpan } from './money.js';
 import { parseList } from './shopList.js';
 import { monthPlan } from './home.js';
 import { householdForecast, verdict } from './forecast.js';
@@ -30,8 +30,9 @@ export function parseReply(raw) {
 // their trend, budgets against spending, goals, decisions the household
 // already made (memories), the forecast and the screen the person is on.
 export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home', monthStartDay = 1 }) {
-  const months = monthsBack(today, 6);
-  const label = (mo) => MONTH_NAMES[mo.m] + ' ' + mo.y;
+  // The household's months (from the day its month starts).
+  const months = monthsBack(today, 6, monthStartDay);
+  const label = (mo) => (mo.s > 1 ? monthName(mo) + ' (' + monthSpan(mo) + ')' : MONTH_NAMES[mo.m] + ' ' + mo.y);
   const cur = months[months.length - 1];
   const exp = txs.filter((t) => t.type !== 'income');
   const roots = categories.filter((c) => !c.parent_id && c.kind !== 'income');

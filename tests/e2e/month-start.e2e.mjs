@@ -21,7 +21,7 @@ async function open(hash, startDay) {
   await mockSupabase(page, db);
   await signIn(page, server.base);
   await page.goto(server.base + '/app/' + hash);
-  await page.waitForSelector(hash.startsWith('#/plans') ? '.tabs' : '.hero');
+  await page.waitForSelector(hash.startsWith('#/plans') ? '.tabs' : hash.startsWith('#/money') ? '.month-nav' : '.hero');
   return { page, db, errors };
 }
 
@@ -63,4 +63,20 @@ test('budget: choosing the day the month starts saves it for the household', asy
   assert.ok(await page.locator('button:has-text("10 לחודש")').count());
   assert.deepEqual(errors, []);
   await page.close();
+});
+
+test('money and the coming months: the household\'s months, from the 10th', async () => {
+  const money = await open('#/money', 10);
+  await money.page.waitForSelector('.month-nav');
+  assert.match(await money.page.locator('.month-nav b').textContent(), /10\.11 עד 9\.12/);
+  await money.page.click('button[aria-label="החודש הקודם"]');
+  assert.match(await money.page.locator('.month-nav b').textContent(), /10\.10 עד 9\.11/);
+  assert.deepEqual(money.errors, []);
+  await money.page.close();
+
+  const plans = await open('#/plans/months', 10);
+  assert.match(await plans.page.locator('.fc-month').first().textContent(), /נובמבר \(10\.11 עד 9\.12\)/);
+  assert.equal(await plans.page.locator('.fc-month').count(), 6);
+  assert.deepEqual(plans.errors, []);
+  await plans.page.close();
 });
