@@ -534,7 +534,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
       hero: () => html`<${PageHero} icon="chat" title="פניות" big=${inbox ? w.length : '…'} unit="מחכות לך" tone=${w.length ? 'warn' : ''}
         line=${w[0] ? 'האחרונה: ' + w[0].who + ', ' + ago(w[0].last_at) : 'אין פניות שמחכות לך'}
         minis=${inbox ? [{ label: 'לא נקראו', value: inbox.filter((x) => x.unread > 0 && !x.archived).length }, { label: 'פתוחות', value: inbox.filter((x) => !x.closed && !x.archived).length }, { label: 'תשובות מוכנות', value: inbox.filter((x) => x.draft && !x.closed).length, tone: 'ok' }] : []} />`,
-      body: () => html`<${InboxView} /><${TodayCard} />` },
+      body: () => html`<${InboxView} onChange=${setInbox} /><${TodayCard} />` },
     { key: 'activity', icon: 'chart', title: 'פעילות ומשתמשים', sub: 'גרף, זמן באתר, לפי שבוע הרשמה, מי משתמש', words: 'משתמשים פעילים זמן נרשמו גרף',
       hero: () => html`<${PageHero} icon="chart" title="פעילות ומשתמשים" big=${s ? s.active.day : '…'} unit="פעילים היום"
         line=${live ? 'מחוברים עכשיו: ' + live.users + (live.users ? ' (' + Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(', ') + ')' : '') : ''}
