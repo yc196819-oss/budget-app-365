@@ -1393,3 +1393,60 @@ test('prices: another size is offered at a chain and marked with its size', asyn
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('prices on the list itself: each thing its price at the cheapest chain, one line on top says where and how much, honest about what has no price', async () => {
+  const item = (id, name, done = false) => ({ id, household_id: null, name, qty: null, aisle: 'dairy', done, created_at: '2026-11-08T08:0' + id.slice(1) + ':00Z', cleared_at: null });
+  const { page, errors } = await open(375, (d) => {
+    d.tables.shopping_items = [item('s1', 'חלב 3%'), item('s2', 'ביצים'), item('s3', 'מוצר שאין בקטלוג'), item('s4', 'ביצים', true)].map((i) => ({ ...i, household_id: d.hid }));
+    d.tables.price_prefs = [{ household_id: d.hid, kosher: 'any' }];
+  }, OWNER);
+  const { calls } = await priceRoutes(page);
+  const line = page.locator('.shop-cost-line');
+  await line.waitFor();
+  // The cheapest chain for what is on the list (made-up: רשת ב), and 2 of the 3 open things have a price.
+  assert.match(await line.textContent(), /הכי משתלם ברשת ב: ₪\d+\.\d\d · מחיר ל-2 מתוך 3/);
+  const row = (name) => page.locator('.shop-item:not(.done)', { hasText: name }).first();
+  assert.equal((await row('חלב 3%').locator('.shop-price').textContent()).trim(), '₪5.50');
+  assert.equal((await row('ביצים').locator('.shop-price').textContent()).trim(), '₪13.90');
+  assert.equal(await row('מוצר שאין בקטלוג').locator('.shop-price').count(), 0, 'no made-up price');
+  assert.equal(await page.locator('.shop-cart .shop-price').count(), 0, 'what is in the cart has no price beside it');
+  // The names were looked up together, once (a name not found is tried again shorter, by the search itself).
+  assert.deepEqual(calls.search[0], ['חלב 3%', 'ביצים', 'מוצר שאין בקטלוג']);
+  const searched = calls.search.length;
+  if (process.env.PREVIEW_DIR) { await page.screenshot({ path: process.env.PREVIEW_DIR + '/list-prices.png' }); await page.emulateMedia({ colorScheme: 'dark' }); await page.screenshot({ path: process.env.PREVIEW_DIR + '/list-prices-dark.png' }); await page.emulateMedia({ colorScheme: 'light' }); }
+  // Readable in light and dark (the prices are small, and stay readable).
+  await page.evaluate(AXE);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(700);
+    const v = await page.evaluate(async () => (await window.axe.run(document.querySelector('.shop'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] }, resultTypes: ['violations'] })).violations.map((x) => x.id + ': ' + x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')));
+    assert.deepEqual(v, [], scheme);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  // A mark does not look up again.
+  await row('חלב 3%').locator('input[type=checkbox]').click();
+  await page.locator('.shop-cart .shop-item.done', { hasText: 'חלב 3%' }).waitFor();
+  await page.waitForFunction(() => /מחיר ל-1 מתוך 2/.test(document.querySelector('.shop-cost-line')?.textContent || ''));
+  assert.equal(calls.search.length, searched);
+  // The line opens the comparison, and its top says the same thing.
+  await line.click();
+  await page.locator('.pp-eye').waitFor();
+  assert.match(await page.locator('.pp-eye').textContent(), /מחיר ל-1 מתוך 2 מוצרים/);
+  assert.equal(await page.locator('.shop-cost-line').count(), 0, 'not twice while the comparison is open');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('prices on the list: a family that has not set up the comparison sees no prices and nothing is looked up', async () => {
+  const { page, errors } = await open(375, (d) => {
+    d.tables.shopping_items = [{ id: 's1', household_id: d.hid, name: 'חלב 3%', qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null }];
+    d.tables.price_prefs = [];
+  }, OWNER);
+  const { calls } = await priceRoutes(page);
+  await page.locator('.shop-item', { hasText: 'חלב 3%' }).waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await page.locator('.shop-cost-line, .shop-price').count(), 0);
+  assert.equal(calls.search.length, 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

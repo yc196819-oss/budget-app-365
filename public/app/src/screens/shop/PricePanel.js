@@ -368,7 +368,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   return html`<section class="card stack price-panel">
     ${head}
     ${best ? html`<div class="pp-hero">
-      <span class="pp-eye">הסל שלכם · ${priced} מוצרים</span>
+      <span class="pp-eye">הסל שלכם · ${priced < open.length ? 'מחיר ל-' + priced + ' מתוך ' + open.length + ' מוצרים' : priced + ' מוצרים'}</span>
       <span class="pp-big num">${fmt(shown.total)}</span>
       <span class="pp-at">ב${shown.name}${shown.store ? html` <small>· ${shown.store}</small>` : ''}${shown === best ? html` <em class="pp-best">הכי משתלם</em>` : ''}</span>
       ${(() => { const order = orderLink(shown.chain); const paste = pasteLink(shown.chain); const d = shown.delivery;

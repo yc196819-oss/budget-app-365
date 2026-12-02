@@ -1010,3 +1010,18 @@ export function count(qtyText, product = null, name = null) {
   if (product && looseKg(product)) return Math.max(0.1, Math.min(99, Math.round((want.qty / has.qty) * 10) / 10));
   return Math.max(1, Math.min(99, Math.ceil(want.qty / has.qty - 0.05)));
 }
+
+// The list priced as the comparison prices it, for the list itself: the
+// cheapest chain worth going to, and what each open thing costs there.
+// open: the open items ({ id, name, barcode, qty }); catalog: searchPrices'
+// answer; the rest: the family's settings. priced: how many have a price.
+export function listCost(open, catalog, { area = null, pref = 'any', strict = false, shown = [], clubs = null, now = new Date() } = {}) {
+  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
+  const qtyOf = (c) => count((open.find((i) => i.id === c.id) || {}).qty, c.pick, c.query);
+  const chains = basket(choices, qtyOf, now, clubs);
+  const priced = choices.filter((c) => c.pick).length;
+  const best = chains[0] || null;
+  const byId = {};
+  if (best) for (const l of best.lines) if (l.product) byId[l.id] = l.cost != null ? l.cost : l.price * qtyOf(choices.find((c) => c.id === l.id) || {});
+  return { best, priced, total: open.length, byId, sure: !!best && !best.missing };
+}
