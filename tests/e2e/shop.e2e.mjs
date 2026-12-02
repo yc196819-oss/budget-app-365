@@ -1263,9 +1263,9 @@ test('the owner\'s partner (in his household) gets the whole shopping tab in her
   await signIn(page, server.base);
   await page.goto(server.base + '/app/#/shop');
   await page.reload();
-  // The same lists as the owner ("הרשימות שלי"), and into one.
-  await page.locator('.sl-chat').first().click();
+  // The same lists as the owner: their one list opens straight away, "הרשימות שלי" is one step back.
   await page.locator('.shop-add').waitFor();
+  assert.equal(await page.locator('.shop-listhead .back-btn').count(), 1);
   assert.equal(await page.locator('.bottom-nav .nav-item[href="#/shop"]').count(), 1);
   // The full version: the comparison and the advisor, not the "soon" preview.
   await page.locator('.shop-cost').waitFor();

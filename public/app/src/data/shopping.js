@@ -135,3 +135,10 @@ export async function restoreList(id) {
 function touchList(id) {
   sb.from('shopping_lists').update({ updated_at: new Date().toISOString() }).eq('id', id).then(() => {}, () => {});
 }
+
+// A thing on the list, corrected: its name and amount (and the department
+// its new name belongs to).
+export async function updateItem(id, patch) {
+  const { error } = await sb.from('shopping_items').update(patch).eq('id', id);
+  if (error) throw error;
+}

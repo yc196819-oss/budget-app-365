@@ -98,3 +98,66 @@ test('readable in light and dark: the list and the open menu pass the accessibil
     await page.close();
   }
 });
+
+test('the basics, like a glove: one list opens straight, a thing is corrected in place, typing offers what the home buys, "חלב" by "חלב 3%" is said, bought things go down to "בעגלה"', async () => {
+  // A 360px phone (the smallest in the households).
+  const { page, db, errors } = await openHousehold(HOUSEHOLDS[2], (d) => {
+    history(d);
+    d.tables.shopping_items.push({ id: 'p1', household_id: d.hid, name: 'חלב 3%', qty: null, aisle: 'dairy', done: true, created_at: '2026-11-20T08:00:00Z', cleared_at: '2026-11-20T11:00:00Z' });
+  });
+  // The household's only list was opened without a tap on "הרשימות שלי".
+  assert.equal(await page.locator('.sl-chat').count(), 0);
+  assert.equal(await page.locator('.shop-listhead .back-btn').count(), 1);
+  // The add box says it all inside a small phone.
+  assert.equal(await page.locator('.shop-add .input').evaluate((e) => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(e).font; return c.measureText(e.placeholder).width <= e.clientWidth - 24; }), true, 'placeholder fits');
+
+  // Typing "חל": what this home bought before, one tap adds it.
+  await page.locator('.shop-add .input').fill('לחם, חל');
+  await page.waitForSelector('.shop-sug');
+  assert.deepEqual(await page.locator('.shop-sug').allTextContents(), ['+ חלב', '+ חלב 3%']);
+  await page.locator('.shop-sug', { hasText: 'חלב 3%' }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.shop-name')].some((e) => e.textContent === 'חלב 3%'));
+  assert.equal(await page.locator('.shop-add .input').inputValue(), 'לחם, ', 'what was typed before the comma stays');
+  // "חלב" next to "חלב 3%": added, and said, with a way back.
+  await page.locator('.shop-add .input').fill('חלב');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.toast');
+  assert.match(await page.locator('.toast').textContent(), /כבר יש ברשימה חלב 3%/);
+  await page.locator('.toast button', { hasText: 'ביטול' }).click();
+  await page.waitForFunction(() => ![...document.querySelectorAll('.shop-name')].some((e) => e.textContent === 'חלב'));
+  assert.equal(db.tables.shopping_items.filter((i) => i.name === 'חלב' && !i.cleared_at).length, 0);
+
+  // Corrected in place: the pencil opens it, + makes it 2, the name changes, Enter saves.
+  const row = page.locator('.shop-item', { hasText: 'חלב 3%' });
+  await row.locator('.shop-qty').click();
+  await page.waitForSelector('.shop-edit');
+  await page.locator('.shop-edit button[aria-label="עוד אחד"]').click();
+  await page.locator('.shop-edit button[aria-label="עוד אחד"]').click();
+  assert.equal(await page.locator('.shop-edit input[aria-label="כמות"]').inputValue(), '3');
+  await page.locator('.shop-edit input[aria-label="שם המוצר"]').fill('חלב 1%');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('.shop-item')].some((e) => /חלב 1%/.test(e.textContent) && /3/.test(e.querySelector('.shop-qty').textContent)));
+  const saved = db.tables.shopping_items.find((i) => i.name === 'חלב 1%');
+  assert.equal(saved.qty, '3');
+  assert.equal(saved.aisle, 'dairy');
+  // Escape leaves without a change.
+  await page.locator('.shop-item', { hasText: 'חלב 1%' }).locator('.shop-qty').click();
+  await page.locator('.shop-edit input[aria-label="שם המוצר"]').fill('משהו אחר');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.shop-edit').count(), 0);
+  assert.equal(db.tables.shopping_items.filter((i) => i.name === 'משהו אחר').length, 0);
+
+  // Bought: down to "בעגלה", out of its department; a tap there brings it back.
+  await page.locator('.shop-item', { hasText: 'חלב 1%' }).locator('input[type=checkbox]').click();
+  await page.waitForSelector('.shop-cart .shop-item.done');
+  assert.equal(await page.locator('.shop-groups .shop-item.done').count(), 0);
+  assert.match(await page.locator('.shop-cart-h').textContent(), /בעגלה \(1\)/);
+  await page.locator('.shop-cart .shop-item input[type=checkbox]').click();
+  await page.waitForFunction(() => !document.querySelector('.shop-cart'));
+  // Every button on a row is big enough for a finger.
+  const small = await page.$$eval('.shop-item button', (bs) => bs.map((b) => b.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
+  assert.equal(small, 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'no sideways scroll');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
