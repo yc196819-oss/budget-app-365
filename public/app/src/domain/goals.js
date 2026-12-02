@@ -3,6 +3,7 @@
 // families: only what this household really spent and kept.
 
 import { categoryRows, monthShare } from './money.js';
+import { periodOf, dayOfPeriod, periodShare } from './period.js';
 
 const roundTo = (n, step) => Math.round(n / step) * step;
 
@@ -38,18 +39,18 @@ export function suggestBudget(avg, cut = 0.05) {
   return Math.max(10, v < 200 ? roundTo(v, 10) : roundTo(v, 50));
 }
 
-// How far into the month today is, 0..1.
-export function monthPace(today) {
-  const days = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  return Math.min(1, today.getDate() / days);
+// How far into the month today is, 0..1 (startDay: the day the household's month starts).
+export function monthPace(today, startDay = 1) {
+  const { day, days } = dayOfPeriod(today, startDay);
+  return Math.min(1, day / days);
 }
 
 // Where the month stands against the budgets that are set: spent, planned,
 // where they "should" be by today, and the category furthest over its pace.
-export function paceOf({ txs, categories, budgets, today }) {
-  const mo = { y: today.getFullYear(), m: today.getMonth() };
-  const pace = monthPace(today);
-  const rows = categoryRows(txs, categories, budgets, [mo]).filter((r) => r.id && r.budget > 0);
+export function paceOf({ txs, categories, budgets, today, startDay = 1 }) {
+  const mo = periodOf(today, startDay);
+  const pace = monthPace(today, startDay);
+  const rows = categoryRows(txs, categories, budgets, [mo], (t, p) => periodShare(t, p, startDay)).filter((r) => r.id && r.budget > 0);
   const planned = rows.reduce((s, r) => s + r.budget, 0);
   const spent = rows.reduce((s, r) => s + r.spent, 0);
   let worst = null;

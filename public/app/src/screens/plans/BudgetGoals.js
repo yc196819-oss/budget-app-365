@@ -4,7 +4,8 @@ import { categoryRows, parseDate, MONTH_NAMES } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
 import { catColor } from '../../domain/colors.js';
 import { averages, suggestBudget, paceOf, monthlyFor, averageLeft } from '../../domain/goals.js';
-import { setBudget, saveGoal, deleteGoal, setPeople } from '../../data/household.js';
+import { setBudget, saveGoal, deleteGoal, setPeople, setMonthStartDay } from '../../data/household.js';
+import { periodOf, periodBounds, dayOfPeriod, periodShare } from '../../domain/period.js';
 import { showToast } from '../../lib/toast.js';
 import { Icon } from '../../components/Icon.js';
 import { SuggestSheet } from './SuggestSheet.js';
@@ -12,6 +13,8 @@ import { GoalSheet } from './GoalSheet.js';
 
 const toNumber = (v) => { const n = Number(String(v).replace(/[,₪\s]/g, '')); return Number.isFinite(n) ? n : null; };
 const PEOPLE = [1, 2, 3, 4, 5, 6, 7];
+const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+const dm = (iso) => Number(iso.slice(8, 10)) + '.' + Number(iso.slice(5, 7));
 
 // The month so far, a budget for each category (typed, or one tap from the
 // household's own average), how many people live at home, and the goals.
@@ -20,17 +23,21 @@ export function BudgetGoals({ data, onTrip }) {
   const [goalOpen, setGoalOpen] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const today = new Date();
-  const mo = { y: today.getFullYear(), m: today.getMonth() };
+  // The household's month: from its start day (1 = the calendar month).
+  const startDay = data.monthStartDay || 1;
+  const mo = periodOf(today, startDay);
+  const span = periodBounds(mo, startDay);
   const avg = averages({ txs: data.txs, categories: data.categories, today });
-  const spent = new Map(categoryRows(data.txs, data.categories, data.budgets, [mo]).map((r) => [r.id, r.spent]));
+  const spent = new Map(categoryRows(data.txs, data.categories, data.budgets, [mo], (t, p) => periodShare(t, p, startDay)).map((r) => [r.id, r.spent]));
   const budgetOf = new Map(data.budgets.map((b) => [b.category_id, Number(b.monthly_amount) || 0]));
   const tops = data.categories.filter((c) => !c.parent_id && c.kind !== 'income')
     .map((c) => ({ ...c, spent: spent.get(c.id) || 0, budget: budgetOf.get(c.id) || 0, avg: avg.byCat.get(c.id) || 0 }))
     .filter((c) => c.budget > 0 || c.spent > 0 || c.avg > 0)
     .sort((a, b) => b.budget - a.budget || b.avg - a.avg || b.spent - a.spent);
   const total = tops.reduce((s, c) => s + c.budget, 0);
-  const pace = paceOf({ txs: data.txs, categories: data.categories, budgets: data.budgets, today });
+  const pace = paceOf({ txs: data.txs, categories: data.categories, budgets: data.budgets, today, startDay });
   const missing = tops.filter((c) => !c.budget && c.avg > 0).length;
   const people = data.people || null;
   const perPerson = (n) => (people && people > 1 ? money(n / people) + ' לנפש' : '');
@@ -39,13 +46,16 @@ export function BudgetGoals({ data, onTrip }) {
   const choosePeople = async (n) => {
     try { await setPeople(n); setPeopleOpen(false); showToast('נשמר: ' + n + ' נפשות בבית'); } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
   };
+  const chooseStart = async (n) => {
+    try { await setMonthStartDay(n); setStartOpen(false); showToast(Number(n) === 1 ? 'נשמר: החודש מתחיל ב-1 לחודש' : 'נשמר: החודש מתחיל ב-' + n + ' לחודש'); } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
+  };
 
   return html`<div class="stack">
     ${pace.planned > 0 && html`<section class="card stack pace-card" style="gap:8px">
-      <b style="font-size:17px">${MONTH_NAMES[mo.m]} עד עכשיו</b>
+      <b style="font-size:17px">${startDay > 1 ? 'החודש' : MONTH_NAMES[mo.m]} עד עכשיו</b>
       <div class="sec-row"><span class="muted">הוצאתם</span><b class="num">${money(pace.spent)} מתוך ${money(pace.planned)}</b></div>
       <span class="bar pace-bar"><span style=${'width:' + Math.min(100, Math.round((pace.spent / pace.planned) * 100)) + '%;background:' + (pace.state === 'ok' ? 'var(--accent)' : 'var(--danger)')}></span><i class="pace-tick" style=${'inset-inline-start:' + Math.round(pace.pace * 100) + '%'} aria-hidden="true"></i></span>
-      <span class="muted" style="font-size:14px;line-height:1.55">היום ה-${today.getDate()} בחודש, ${Math.round(pace.pace * 100)}% מהחודש. ${
+      <span class="muted" style="font-size:14px;line-height:1.55">${startDay > 1 ? 'החודש שלכם: מ-' + dm(span.from) + ' עד ' + dm(span.until) + '. ' : ''}היום ה-${dayOfPeriod(today, startDay).day} בחודש, ${Math.round(pace.pace * 100)}% מהחודש. ${
         pace.state === 'over' ? 'עברתם את התקציב של החודש.' : pace.state === 'ahead' ? 'אתם מעל הקצב' + (pace.worst ? ', בעיקר ב' + pace.worst.name : '') + '.' : 'אתם בקצב.'}</span>
     </section>`}
 
@@ -63,8 +73,19 @@ export function BudgetGoals({ data, onTrip }) {
       <span class="muted" style="font-size:14px">כך נראה גם כמה יוצא לנפש, למשל באוכל.</span>
     </section>` : ''}
 
+    ${startOpen && html`<section class="card stack month-start-card" style="gap:8px">
+      <b style="font-size:15px">באיזה יום מתחיל אצלכם החודש?</b>
+      <label class="sec-row" style="justify-content:flex-start;gap:8px"><span>החודש מתחיל ב-</span>
+        <select class="input" style="width:auto" aria-label="יום תחילת החודש" value=${String(startDay)} onChange=${(e) => chooseStart(e.currentTarget.value)}>
+          ${DAYS.map((n) => html`<option value=${String(n)}>${n}</option>`)}
+        </select><span>לחודש</span></label>
+      <span class="muted" style="font-size:14px;line-height:1.55">למשל יום החיוב של האשראי או יום המשכורת. "נשאר להוציא" והקצב של החודש נספרים מהיום הזה.</span>
+      <button type="button" class="btn btn-ghost" onClick=${() => setStartOpen(false)}>סגירה</button>
+    </section>`}
+
     <section class="stack" style="gap:8px">
       <div class="sec-row"><h2 class="section-h">תקציב חודשי</h2><span class="muted">סה״כ <b class="num">${money(total)}</b>${people ? html` · <button type="button" class="btn-text" onClick=${() => setPeopleOpen(true)}>${people} נפשות</button>` : ''}</span></div>
+      <span class="muted" style="font-size:14px">החודש מתחיל ב-<button type="button" class="btn-text" aria-expanded=${String(startOpen)} onClick=${() => setStartOpen(!startOpen)}>${startDay} לחודש</button></span>
       ${tops.length === 0 && html`<div class="card muted" style="font-size:14px">אחרי שתעלו פירוט, נציע כאן תקציב לכל קטגוריה לפי מה שאתם מוציאים.</div>`}
       <div class="list">
         ${tops.map((c) => {

@@ -75,15 +75,15 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
 
   const today = new Date();
   // (The owner's board first: payments still to come this month are spoken for.)
-  const plan = monthPlan({ txs: data.txs, budgets: data.budgets, today, smart: owner });
+  const plan = monthPlan({ txs: data.txs, budgets: data.budgets, today, smart: owner, startDay: data.monthStartDay });
   const catName = (id) => (data.categories.find((c) => c.id === id) || {}).name || '';
   const cash = cashNow(data.accounts, data.cards, data.txs, today, data.cardPending || []);
   const soon = upcoming({ txs: data.txs, cards: data.cards, today });
   // "Complete the picture" (its card, or the ✓ at the top) already says which
   // statement is due: the "card was charged, upload it" notes would repeat it.
   const days = transferDays(readLocal('transfer:days:' + data.hid, '2'));
-  const items = attention({ txs: data.txs, categories: data.categories, budgets: data.budgets, cards: onPicture ? [] : data.cards, today, plan, dupeOk, transferDays: days });
-  const top = topCategories(data.txs, data.categories, data.budgets, today);
+  const items = attention({ txs: data.txs, categories: data.categories, budgets: data.budgets, cards: onPicture ? [] : data.cards, today, plan, dupeOk, transferDays: days, startDay: data.monthStartDay });
+  const top = topCategories(data.txs, data.categories, data.budgets, today, 3, data.monthStartDay);
 
   const act = async (a) => {
     if (a.to === 'dupe-ok') {
