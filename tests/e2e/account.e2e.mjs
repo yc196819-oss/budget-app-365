@@ -492,6 +492,9 @@ test('owner inbox: swipe left sends the ready answer after a moment (undo stops 
   await page.click('.inbox-thread button[aria-label="אפשרויות"]');
   await page.click('button:has-text("להחזיר לרשימה")');
   assert.equal(acts.filter((a) => a.id === 'f2' && a.message).length, 0, 'setting aside sends nothing to the person');
+  const z = acts.filter((a) => a.id === 'f2' && 'snooze' in a);
+  assert.match(z[0].snooze, /^\d{4}-\d{2}-\d{2}$/, 'kept on the server until a day');
+  assert.equal(z[z.length - 1].snooze, null, 'and back from the menu');
   assert.deepEqual(errors, []);
   await page.close();
 });

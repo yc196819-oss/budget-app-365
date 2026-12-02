@@ -62,7 +62,7 @@ export function useFeedbackUnread(userId) {
 export async function adminFeedback() {
   try { return (await api('/api/admin/feedback')).items || []; } catch (_e) { return null; }
 }
-// { message, close, mail } | { note } | { status } | { pinned } | { archived } | { unread: true } | { seen: true }
+// { message, close, mail } | { note } | { snooze: 'YYYY-MM-DD' | null } | { status } | { pinned } | { archived } | { unread: true } | { seen: true }
 export function setFeedback(id, body) {
   return api('/api/admin/feedback/' + encodeURIComponent(id), { method: 'POST', body });
 }
@@ -117,12 +117,3 @@ export async function imageUrl(path) {
   return URL.createObjectURL(await res.blob());
 }
 
-// Requests set aside until tomorrow ("later"), kept on this device only:
-// { [id]: { until: 'YYYY-MM-DD', at: ISO } }.
-const SNOOZE_KEY = 'inboxSnooze';
-export function readSnooze() {
-  try { return JSON.parse(localStorage.getItem(SNOOZE_KEY)) || {}; } catch (_e) { return {}; }
-}
-export function saveSnooze(map) {
-  try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(map)); } catch (_e) { /* not kept */ }
-}

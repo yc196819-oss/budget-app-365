@@ -11,7 +11,7 @@ import { KashrutTab } from './KashrutView.js';
 import { TodayCard, PeopleCard } from './PeopleView.js';
 import { Bento, useSwipeBack } from './AdminBento.js';
 import { PageHero, Tabs, LiveIsland, CommandBar } from './AdminPage.js';
-import { adminFeedback, readSnooze } from '../../data/feedback.js';
+import { adminFeedback } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
 import { greeting, ago, areas, record, duration, waiting, night, timeIn, eventName } from '../../domain/admin.js';
 import { loadStart, loadState, kashrutList, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
@@ -522,7 +522,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
   const summary = s ? adminSummary(s) : '';
   // The numbers each part's top card shows (from what the dashboard has).
-  const w = inbox ? waiting(inbox, readSnooze()) : [];
+  const w = inbox ? waiting(inbox) : [];
   const nt = night(load);
   const tm = s ? timeIn(s.usage, 'day') : null;
   const verAt = ver && ver.startedAt ? new Date(ver.startedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '';

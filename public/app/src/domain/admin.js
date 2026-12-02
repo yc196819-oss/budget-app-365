@@ -60,7 +60,7 @@ export function record(daily = []) {
 
 // Requests that wait for the owner: open, not archived, and the person
 // wrote last. The newest first.
-// snoozed: requests set aside until tomorrow do not wait.
+// Requests set aside until tomorrow (f.snooze, or newer ones by id in snoozed) do not wait.
 export function waiting(items = [], snoozed = {}, now = new Date()) {
   return (items || []).filter((f) => !f.archived && !f.closed && f.last_by !== 'owner' && !isSnoozed(f, snoozed, now))
     .sort((a, b) => String(b.last_at).localeCompare(String(a.last_at)));

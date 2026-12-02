@@ -1,9 +1,9 @@
 import { html } from '../../lib/html.js';
 import { FbImage } from '../../components/FbImage.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { adminFeedback, setFeedback, draftReply, readSnooze, saveSnooze, FEEDBACK_KIND, FEEDBACK_STATUS } from '../../data/feedback.js';
+import { adminFeedback, setFeedback, draftReply, FEEDBACK_KIND, FEEDBACK_STATUS } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
-import { sortInbox, filterInbox, isSnoozed, snoozeDay, pruneSnooze } from '../../domain/inbox.js';
+import { sortInbox, filterInbox, isSnoozed, snoozeDay } from '../../domain/inbox.js';
 import { Icon } from '../../components/Icon.js';
 import { buzz } from './AdminBento.js';
 
@@ -22,13 +22,17 @@ export function InboxView({ onChange = null }) {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
-  const [snoozed, setSnoozed] = useState(() => pruneSnooze(readSnooze()));
   // Swiped away, waiting for the toast's "ביטול" (or already gone).
   const [gone, setGone] = useState({});
   const pending = useRef({});
   const load = () => adminFeedback().then((l) => { setItems(l); if (l && onChange) onChange(l); return l; });
   useEffect(() => { load(); }, []);
-  const snooze = (map) => { saveSnooze(map); setSnoozed(map); if (onChange && items) onChange([...items]); };
+  // Set aside until a day (kept on the server, so on every device), or back.
+  const snooze = (x, value) => {
+    const patch = (v) => setItems((l) => { const n = l.map((y) => (y.id === x.id ? { ...y, snooze: v } : y)); if (onChange) onChange(n); return n; });
+    patch(value);
+    setFeedback(x.id, { snooze: value ? value.until : null }).catch(() => { patch(x.snooze || null); showToast('לא נשמר. נסו שוב.'); });
+  };
   // The answer is sent only after the toast ends; leaving the screen or the
   // app sends what is waiting at once.
   const commit = (id) => {
@@ -60,19 +64,18 @@ export function InboxView({ onChange = null }) {
     return true;
   };
   const later = (x) => {
-    const before = snoozed;
-    snooze({ ...pruneSnooze(snoozed), [x.id]: { until: snoozeDay(), at: new Date().toISOString() } });
+    snooze(x, { until: snoozeDay(), at: new Date().toISOString() });
     buzz(12);
-    showToast('הפנייה של ' + x.who + ' תחזור מחר', { undo: () => snooze(before) });
+    showToast('הפנייה של ' + x.who + ' תחזור מחר', { undo: () => snooze(x, x.snooze || null) });
     return true;
   };
-  const wake = (x) => { const n = { ...snoozed }; delete n[x.id]; snooze(n); showToast('הפנייה חזרה לרשימה'); };
+  const wake = (x) => { snooze(x, null); showToast('הפנייה חזרה לרשימה'); };
   if (items === undefined) return html`<span class="muted">טוען את הפניות…</span>`;
   if (items === null) return null;
   const f = open && items.find((x) => x.id === open);
-  if (f) return html`<${InboxThread} f=${f} snoozed=${isSnoozed(f, snoozed)} onLater=${() => { later(f); setOpen(null); }} onWake=${() => wake(f)} onBack=${() => setOpen(null)} reload=${load} patchLocal=${(p) => setItems((l) => l.map((x) => (x.id === f.id ? { ...x, ...p } : x)))} />`;
+  if (f) return html`<${InboxThread} f=${f} snoozed=${isSnoozed(f)} onLater=${() => { later(f); setOpen(null); }} onWake=${() => wake(f)} onBack=${() => setOpen(null)} reload=${load} patchLocal=${(p) => setItems((l) => l.map((x) => (x.id === f.id ? { ...x, ...p } : x)))} />`;
   const unread = items.filter((x) => x.unread > 0 && !x.archived).length;
-  const shown = sortInbox(filterInbox(items, filter, q, snoozed)).filter((x) => !gone[x.id]);
+  const shown = sortInbox(filterInbox(items, filter, q)).filter((x) => !gone[x.id]);
   const swipes = shown.some((x) => !x.archived);
   return html`<div class="card stack admin-inbox inbox">
     <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">פניות</b><span class="muted" style="font-size:14px"><b class="inbox-unread-count" style="color:var(--income)">${unread}</b> לא נקראו</span></div>
