@@ -158,3 +158,47 @@ test('Shabbat candles with no size in a chain\'s file still count there', () => 
   assert.ok(l.product, 'Rami Levy has candles');
   assert.equal(l.price, 3, l.product.name);
 });
+
+// 2026-12-01, kobi: where a chain has no package of about the size asked,
+// offer its plain one of another size and say so ("גודל אחר: 570 גרם"),
+// not "missing". And "ביצים" alone means a tray of 30.
+test('another size is offered and marked, not "missing"', () => {
+  let missing = 0, other = 0;
+  for (const item of Object.keys(sample.items)) {
+    const [c] = chooseAll([{ id: 1, name: item }], { [item]: productsOf(item) });
+    if (!c.pick) continue;
+    for (const r of basket([c])) {
+      const l = r.lines[0];
+      if (!l.product) { missing++; continue; }
+      if (!l.otherSize) continue;
+      other++;
+      const a = sizeOfProduct(c.pick), b = sizeOfProduct(l.product);
+      assert.ok(a && b && a.unit === b.unit && (a.qty / b.qty < 0.8 || a.qty / b.qty > 1.25), `${item} @ ${r.chain}: ${l.product.name}`);
+      // (beyond half to twice the size, of the plain kind only: never almond
+      // flour for "קמח")
+      if (a.qty / b.qty < 0.5 || a.qty / b.qty > 2) assert.ok(!notBasic(l.product.name, c.query), `${item} @ ${r.chain}: ${l.product.name}`);
+    }
+  }
+  // Before: 8 of 684 lines missing, none marked; after: 2 missing, 16 marked.
+  assert.ok(missing <= 2, 'missing ' + missing);
+  assert.ok(other >= 10, 'marked ' + other);
+  const [c] = chooseAll([{ id: 1, name: 'קמח' }], { 'קמח': productsOf('קמח') });
+  for (const r of basket([c])) assert.ok(!/שקדים/.test((r.lines[0].product || {}).name || ''), r.chain);
+});
+
+test('"ביצים" alone is a tray of 30; a smaller pack only where no tray is sold, marked', () => {
+  const products = productsOf('ביצים');
+  const [c] = chooseAll([{ id: 1, name: 'ביצים' }], { 'ביצים': products });
+  assert.equal(sizeOfProduct(c.pick).qty, 30, c.pick.name);
+  const rows = basket([c]);
+  const shufersal = rows.find((r) => r.chain === 'shufersal').lines[0];
+  assert.equal(shufersal.otherSize, true);
+  assert.ok(sizeOfProduct(shufersal.product).qty < 30);
+  for (const r of rows) {
+    const l = r.lines[0];
+    if (l.product && sizeOfProduct(l.product).qty === 30) assert.ok(!l.otherSize, r.chain);
+  }
+  // A size written is kept as written.
+  const [d] = chooseAll([{ id: 1, name: 'ביצים 12' }], { 'ביצים 12': products });
+  assert.equal(sizeOfProduct(d.pick).qty, 12, d.pick.name);
+});

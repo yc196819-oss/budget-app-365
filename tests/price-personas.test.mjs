@@ -55,7 +55,10 @@ for (const f of FAMILIES) {
       const at = (p) => p.barcode !== c.pick.barcode && (p.offers || []).some((o) => o.chain === r.chain);
       const close = (c.pool || []).some((p) => at(p) && equivalent(c.pick, p) > 0);
       // (or the same product with no size in one chain's file: "נרות שבת מס 4")
-      assert.ok(close ? equivalent(c.pick, l.product) > 0 : equivalent(c.pick, l.product, true) > 0 || unsizedLike(c.pick, l.product, r.chain) > 0, c.pick.name + ' ↔ ' + l.product.name);
+      // (or, with nothing from half to twice the size there, another size of
+      // the plain kind, marked so: a 570 gram tomato paste for a 100 gram one)
+      assert.ok(close ? equivalent(c.pick, l.product) > 0 : equivalent(c.pick, l.product, true) > 0 || unsizedLike(c.pick, l.product, r.chain) > 0 || (l.otherSize && equivalent(c.pick, l.product, 'any') > 0), c.pick.name + ' ↔ ' + l.product.name);
+      if (l.otherSize) assert.ok(!equivalent(c.pick, l.product), 'marked another size: ' + l.product.name);
     }
     // Strict: only confirmed kashrut, so nothing unverified.
     assert.ok(run(f, { strict: true }).choices.every((c) => c.status !== 'unverified'));
