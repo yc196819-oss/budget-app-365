@@ -684,3 +684,17 @@ test('the owner\'s unsent answer: kept as typed (empty removes it), never on its
   assert.equal(threadView(f, [], { draft: 'היי' }).draft, 'היי');
   assert.equal(threadView(f, []).draft, '');
 });
+
+test('the owner sets a request aside until a day (Israel), or back; the view carries it', () => {
+  const { ownerSnooze, threadView } = require('../server/ops');
+  const now = new Date('2026-12-02T23:30:00Z'); // Dec 3 in Israel
+  assert.equal(ownerSnooze({ draft: 'x' }, now), undefined);
+  assert.equal(ownerSnooze({ snooze: null }, now), null);
+  assert.equal(ownerSnooze({ snooze: '2026-12-04' }, now), '2026-12-04');
+  assert.equal(ownerSnooze({ snooze: '2026-12-03' }, now), undefined, 'today is not later');
+  assert.equal(ownerSnooze({ snooze: '2027-02-01' }, now), undefined, 'at most 30 days');
+  assert.equal(ownerSnooze({ snooze: 'tomorrow' }, now), undefined);
+  const f = { id: 'f1', kind: 'bug', text: 'abc', created_at: '2026-12-01T10:00:00Z', last_at: '2026-12-01T10:00:00Z', last_by: 'user' };
+  assert.equal(threadView(f, []).snooze, null);
+  assert.deepEqual(threadView(f, [], { snooze: { until: '2026-12-04', at: '2026-12-02T23:00:00Z' } }).snooze, { until: '2026-12-04', at: '2026-12-02T23:00:00Z' });
+});
