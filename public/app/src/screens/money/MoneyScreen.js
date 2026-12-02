@@ -17,7 +17,8 @@ import { routeView } from '../../domain/routes.js';
 const VIEWS = [{ key: 'list', label: 'תנועות' }, { key: 'cats', label: 'קטגוריות' }, { key: 'report', label: 'דוח' }];
 
 export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
-  const months = useMemo(() => monthsBack(new Date(), 12), []);
+  // The household's months (from the day its month starts).
+  const months = useMemo(() => monthsBack(new Date(), 12, data.monthStartDay || 1), [data.monthStartDay]);
   const [period, setPeriod] = useState('month');
   const [index, setIndex] = useState(months.length - 1);
   // The search in "transactions" lives here, so a transaction can open "every purchase at this place".

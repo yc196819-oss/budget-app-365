@@ -118,7 +118,7 @@ export function impact({ amount, wanted_by }, data, today) {
   const before = fcBefore.months[i];
   const after = householdForecast(data, today, [{ kind: 'buy', amount: amt, month: i }]).months[i];
   const known = fcBefore.hasBalance;
-  const plan = monthPlan({ txs: data.txs || [], budgets: data.budgets || [], today });
+  const plan = monthPlan({ txs: data.txs || [], budgets: data.budgets || [], today, startDay: data.monthStartDay || 1 });
   return {
     month: MONTH_NAMES[before.month.m],
     thisMonth: i === 0,

@@ -18,7 +18,7 @@ export function ComingMonths({ data, onSheet, onBudget }) {
   const base = scenarios.length ? householdForecast(data, today) : null;
   const v = verdict(fc);
   const gap = -fc.regularNet;
-  const ideas = gap > 0 ? cutIdeas(data.txs, data.categories, data.budgets, today) : [];
+  const ideas = gap > 0 ? cutIdeas(data.txs, data.categories, data.budgets, today, 2, data.monthStartDay || 1) : [];
 
   if (!fc.base.income && !fc.base.variable) {
     return html`<div class="card empty">אחרי חודש מלא של תנועות תופיע כאן תחזית לחצי השנה הקרובה.</div>`;
