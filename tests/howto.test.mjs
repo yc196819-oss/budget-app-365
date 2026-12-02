@@ -135,3 +135,22 @@ test('where the profile is, on a phone and on a computer', () => {
   assert.match(t, /כתבו לנו/);
   assert.match(t, /ספר לחבריך/);
 });
+
+import { isSnoozed, snoozeDay, dayIL } from '../public/app/src/domain/inbox.js';
+test('the inbox: set aside until tomorrow (Israel day), back early if the person writes again', () => {
+  const now = new Date('2026-12-02T23:30:00Z'); // already Dec 3 in Israel
+  assert.equal(dayIL(now), '2026-12-03');
+  assert.equal(snoozeDay(now), '2026-12-04');
+  const map = { a: { until: '2026-12-04', at: '2026-12-02T23:00:00Z' }, old: { until: '2026-12-03', at: '2026-12-01T10:00:00Z' } };
+  const a = { id: 'a', who: 'רון', kind: 'bug', last_by: 'user', last_at: '2026-12-02T20:00:00Z', archived: false, closed: false, unread: 0, pinned: false, messages: [{ author: 'user', text: 'x' }] };
+  assert.equal(isSnoozed(a, map, now), true);
+  assert.equal(isSnoozed(a, map, new Date('2026-12-03T22:30:00Z')), false); // Dec 4 in Israel
+  assert.equal(isSnoozed({ ...a, last_at: '2026-12-02T23:10:00Z' }, map, now), false); // wrote again
+  assert.equal(isSnoozed({ ...a, id: 'old' }, map, now), false);
+  // From the server, on the request itself.
+  assert.equal(isSnoozed({ ...a, snooze: map.a }, {}, now), true);
+  assert.equal(isSnoozed({ ...a, snooze: map.a }, { a: null }, now), false, 'a newer "back now" wins');
+  assert.deepEqual(filterInbox([a], 'all', '', map, now), []);
+  assert.deepEqual(filterInbox([a], 'later', '', map, now).map((x) => x.id), ['a']);
+  assert.deepEqual(filterInbox([a], 'all', '', {}, now).map((x) => x.id), ['a']);
+});

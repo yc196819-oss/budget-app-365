@@ -907,6 +907,19 @@ function ownerAction(body, now = new Date()) {
 }
 // The owner's unsent answer, kept in the reply box until sent: a string
 // (empty removes it), or undefined when the request is not about a draft.
+// The owner sets a request aside until a day ("למחר"): a YYYY-MM-DD within
+// the next 30 days, null to bring it back, or undefined when the request is
+// not about that.
+function ownerSnooze(body, now = new Date()) {
+  const b = body || {};
+  if (!('snooze' in b)) return undefined;
+  if (b.snooze === null || b.snooze === '') return null;
+  const d = String(b.snooze);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + 'T00:00:00Z'))) return undefined;
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const max = new Date(now.getTime() + 30 * DAY).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  return d > today && d <= max ? d : undefined;
+}
 function ownerDraft(body) {
   const b = body || {};
   if (typeof b.draft !== 'string') return undefined;
@@ -946,7 +959,7 @@ function feedbackImage(dataUrl) {
 // A stored picture's path: <request id>/<random>.<ext>, nothing else.
 const IMAGE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 
-function threadView(f, messages = [], { name = '', label = '', draft = '' } = {}) {
+function threadView(f, messages = [], { name = '', label = '', draft = '', snooze = null } = {}) {
   const list = [{ author: 'user', text: f.text, created_at: f.created_at }, ...messages.map((m) => ({ author: m.author, text: m.text, created_at: m.created_at, image: m.image || null }))];
   const lastOwner = [...list].reverse().find((m) => m.author === 'owner');
   const unread = list.filter((m) => m.author === 'user' && (!f.owner_seen_at || m.created_at > f.owner_seen_at)).length;
@@ -956,6 +969,7 @@ function threadView(f, messages = [], { name = '', label = '', draft = '' } = {}
     last_at: f.last_at || f.created_at, last_by: f.last_by || 'user', unread,
     readByUser: !!(lastOwner && f.user_seen_at && f.user_seen_at >= lastOwner.created_at),
     draft: draft || '',
+    snooze: snooze && snooze.until ? { until: String(snooze.until).slice(0, 10), at: snooze.at || null } : null,
     messages: list
   };
 }
@@ -1056,4 +1070,4 @@ function isOwnerEmail(email, emails = [], hashes = []) {
   if (emails.includes(e)) return true;
   return hashes.includes(require('crypto').createHash('sha256').update(e).digest('hex'));
 }
-module.exports = { usageMeter, estimateMinutes, usage, isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };
+module.exports = { usageMeter, estimateMinutes, usage, isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, ownerSnooze, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };

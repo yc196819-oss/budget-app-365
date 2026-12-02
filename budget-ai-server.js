@@ -3608,9 +3608,13 @@ app.get('/api/admin/feedback', requireAuth, async (req, res) => {
   const { data: drafts } = ids.length ? await supabaseAdmin.from('feedback_drafts').select('feedback_id,text').in('feedback_id', ids) : { data: [] };
   const draftOf = {};
   for (const d of drafts || []) draftOf[d.feedback_id] = d.text;
+  // Set aside until a day ("למחר"); a missing table only means none.
+  const { data: snoozes } = ids.length ? await supabaseAdmin.from('feedback_snooze').select('feedback_id,until,snoozed_at').in('feedback_id', ids) : { data: [] };
+  const snoozeOf = {};
+  for (const z of snoozes || []) snoozeOf[z.feedback_id] = { until: z.until, at: z.snoozed_at };
   const by = {};
   for (const m of msgs || []) (by[m.feedback_id] = by[m.feedback_id] || []).push(m);
-  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '' })) });
+  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '', snooze: snoozeOf[f.id] || null })) });
 });
 // Answer (and close, or ask and keep open), a note only the owner sees,
 // status, pin, archive, unread/seen.
@@ -3625,6 +3629,17 @@ app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
       : supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', fid);
     const { error: dErr } = await q;
     if (dErr) return res.status(500).json({ error: 'failed' });
+    return res.json({ ok: true });
+  }
+  // Set aside until a day, or back now (nothing is sent to the person).
+  const snooze = ops.ownerSnooze(req.body);
+  if (snooze !== undefined) {
+    const fid = String(req.params.id);
+    const q = snooze
+      ? supabaseAdmin.from('feedback_snooze').upsert({ feedback_id: fid, until: snooze, snoozed_at: new Date().toISOString() }, { onConflict: 'feedback_id' })
+      : supabaseAdmin.from('feedback_snooze').delete().eq('feedback_id', fid);
+    const { error: zErr } = await q;
+    if (zErr) return res.status(500).json({ error: 'failed' });
     return res.json({ ok: true });
   }
   const act = ops.ownerAction(req.body);
