@@ -944,6 +944,9 @@ body.chat-open { overflow: hidden; }
 .bt-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 .bt-row b { color: var(--hero-text); }
 .bt-say { font-size: 13px; line-height: 1.5; }
+.bt-time { font-size: 14px; }
+.bt-time b { font-size: 16px; }
+.is-hero .bt-time span { color: var(--hero-muted); }
 .bt-chip { align-self: flex-start; font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
 .bt-chip.up { background: var(--income-tint); color: var(--income); }
 .bt-chip.down { background: var(--danger-tint); color: var(--danger); }
@@ -982,6 +985,72 @@ body.chat-open { overflow: hidden; }
   .admin-tile:hover { border-color: var(--accent); }
 }
 
+/* Owner dashboard, inside each part: the same look as the main tiles. */
+.admin-page-hero { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--radius-l); background: var(--hero-bg); color: var(--hero-text); }
+.admin-page-hero .bt-ic { background: var(--hero-track); color: var(--hero-text); }
+.admin-page-hero .bt-t { margin: 0; font-size: 16px; }
+.admin-page-hero .bt-big b { font-size: 44px; }
+.admin-page-hero .bt-big span, .admin-page-hero .bt-say { color: var(--hero-muted); }
+.admin-page-hero.is-warn, .admin-page-hero.is-bad { box-shadow: inset 0 0 0 2px var(--hero-text); }
+.admin-minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.admin-mini { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--line); animation: pop .45s var(--spring) backwards; }
+.admin-mini:nth-child(2) { animation-delay: .05s; } .admin-mini:nth-child(3) { animation-delay: .1s; }
+.admin-mini b { font-family: var(--font-display); font-size: 16px; }
+.admin-sec .admin-mini b.num { font-size: 30px; line-height: 1.1; white-space: nowrap; }
+.admin-sec .admin-mini b.is-long { font-size: 16px; line-height: 1.6; }
+.admin-mini span { font-size: 12px; color: var(--muted); font-weight: 700; }
+.admin-mini.is-ok b { color: var(--income); }
+.admin-mini.is-bad b { color: var(--danger); }
+.admin-tabs { background: var(--surface-2); padding: 3px; position: sticky; top: 0; z-index: 2; }
+.admin-tabs button { height: 40px; font-size: 14px; font-weight: 800; }
+.admin-tabs button.on { background: var(--surface); color: var(--text); }
+.admin-tab { animation: fade-in .25s var(--out) both; }
+.admin-sec .card { border: 1px solid var(--line); border-radius: var(--radius-l); }
+.admin-sec .card:not(.admin-mini) > b:first-child { font-size: 16px; }
+.admin-sec > .stack { margin-top: 10px; }
+.admin-funnel-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.admin-funnel-row > span:first-child { width: 110px; }
+.admin-funnel-bar { flex: 1; height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.admin-funnel-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transform-origin: right center; animation: grow-x .8s var(--out) both .1s; }
+.admin-funnel-row > b { width: 64px; text-align: end; }
+.admin-weeks { display: grid; gap: 8px; }
+.admin-week { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-m); background: var(--surface-2); }
+.admin-week-h { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.admin-week-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.admin-week-steps b { color: var(--text); }
+.admin-use-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.admin-use-row:last-child { border-bottom: 0; }
+.admin-err { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.admin-err:last-of-type { border-bottom: 0; }
+.admin-err > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.admin-err-m { overflow-wrap: anywhere; }
+.admin-sec .admin-ver { text-align: start; }
+
+/* The live island: a dark pill on top that opens into what is going on now. */
+.admin-island { position: relative; display: flex; justify-content: flex-end; }
+.admin-island-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--text); color: var(--bg); font: inherit; font-size: 14px; cursor: pointer; transition: transform .15s ease; }
+.admin-island-pill:active { transform: scale(.95); }
+.admin-island-alert { font-weight: 800; }
+.admin-island-body { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 5; width: min(320px, 86vw); display: grid; gap: 4px; padding: 8px; border-radius: var(--radius-l); background: var(--text); color: var(--bg); animation: pop .35s var(--spring) both; transform-origin: top left; }
+.admin-island-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: var(--radius-m); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.admin-island-row:hover, .admin-island-row:focus-visible { background: var(--faint); }
+.admin-island-row .bt-ic { background: var(--bg); color: var(--text); }
+.admin-island-t { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.admin-island-t small { font-size: 12px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The command bar: jump to a part or ask about the numbers. */
+.admin-cmd { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 15px; text-align: start; cursor: pointer; }
+.admin-cmd svg { color: var(--accent); flex: none; }
+.admin-cmd-open { display: grid; gap: 8px; border: 1px solid var(--accent); animation: pop .3s var(--spring) both; }
+.admin-cmd-row { display: flex; gap: 8px; align-items: center; }
+.admin-cmd-row .input { flex: 1; min-width: 0; }
+.admin-cmd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.admin-cmd-list button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: var(--radius-m); background: transparent; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.admin-cmd-list button:hover, .admin-cmd-list button:focus-visible { background: var(--surface-2); }
+.admin-cmd-list .admin-island-t small { color: var(--muted); opacity: 1; }
+.bt-ic.is-ask { background: var(--accent); color: var(--accent-ink); }
+.admin-cmd-h { font-size: 12px; font-weight: 800; padding: 6px 8px 0; }
+
 /* Owner dashboard: things arrive one after another, numbers count up, lines draw themselves */
 @keyframes admin-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes admin-pop { 0% { opacity: 0; transform: scale(.92); } 70% { opacity: 1; transform: scale(1.02); } 100% { transform: none; } }
@@ -993,6 +1062,8 @@ body.chat-open { overflow: hidden; }
 .admin-sec { animation: admin-open .4s var(--out, ease) backwards; touch-action: pan-y; }
 @keyframes admin-open { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
 .admin-sec-title + .stack > * { animation: admin-rise .45s var(--out, ease) both; }
+.admin-time .admin-bar { background: var(--accent); }
+.admin-time .admin-bar.is-guess { background: var(--accent-tint); }
 .admin-bar { transform-origin: bottom center; animation: admin-grow .7s var(--spring, ease) both; }
 .admin-spark-line { display: block; width: 100%; height: 30px; margin-top: 6px; }
 .admin-spark-line .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: admin-draw 1.2s var(--out, ease) both .3s; vector-effect: non-scaling-stroke; }

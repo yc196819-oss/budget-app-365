@@ -131,6 +131,14 @@ test("the owner's main screen passes WCAG 2 AA (light and dark)", async () => {
     await page.waitForSelector('.admin-tile[data-k="inbox"] .bt-quote');
     const v = await audit(page);
     if (v.length) found[scheme] = v;
+    // The live island open, then a part inside (its big card, small tiles and tabs).
+    await page.click('.admin-island-pill');
+    const vi = await audit(page);
+    if (vi.length) found[scheme + ' island'] = vi;
+    await page.click('.admin-island-row:has-text("פניות")');
+    await page.waitForSelector('.admin-page-hero');
+    const vp = await audit(page);
+    if (vp.length) found[scheme + ' inbox'] = vp;
     await page.close();
   }
   assert.deepEqual(found, {}, JSON.stringify(found, null, 1));

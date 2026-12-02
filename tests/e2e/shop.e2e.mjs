@@ -1211,6 +1211,8 @@ test('the owner can try the shopping tab as a regular family sees it, and come b
   await page.click('button[aria-label^="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
   await page.click('.admin-tile:has-text("מחירי סופר")');
+  // On a phone, the tools are in their own tab.
+  await page.click('.admin-tabs button:has-text("כלים לבדיקה")');
   const card = page.locator('.admin-asuser');
   await card.locator('input[type=checkbox]').check();
   assert.match(await card.textContent(), /פעיל/);
