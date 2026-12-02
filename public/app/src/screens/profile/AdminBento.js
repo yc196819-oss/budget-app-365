@@ -2,6 +2,7 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { ago, waiting, night, span, tileOrder, swap, duration, timeIn } from '../../domain/admin.js';
+import { readSnooze } from '../../data/feedback.js';
 
 // The owner's main screen: tiles of different sizes ("בנטו"). Each shows the
 // one thing worth knowing at a glance and opens its part full screen. A long
@@ -141,7 +142,7 @@ function usePull(ref, onRefresh) {
 function tiles({ s, live, inbox, load, kosher, range, summary }) {
   const sp = span(s, range);
   const tm = s ? timeIn(s.usage, range) : null;
-  const w = inbox ? waiting(inbox) : null;
+  const w = inbox ? waiting(inbox, readSnooze()) : null;
   const first = w && w[0];
   const nt = night(load);
   const pending = kosher ? (kosher.pending || 0) + (kosher.conflict || 0) : null;

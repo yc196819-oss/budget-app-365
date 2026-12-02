@@ -1,51 +1,149 @@
 import { html } from '../../lib/html.js';
 import { FbImage } from '../../components/FbImage.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { adminFeedback, setFeedback, draftReply, FEEDBACK_KIND, FEEDBACK_STATUS } from '../../data/feedback.js';
+import { adminFeedback, setFeedback, draftReply, readSnooze, saveSnooze, FEEDBACK_KIND, FEEDBACK_STATUS } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
-import { sortInbox, filterInbox } from '../../domain/inbox.js';
+import { sortInbox, filterInbox, isSnoozed, snoozeDay, pruneSnooze } from '../../domain/inbox.js';
+import { Icon } from '../../components/Icon.js';
+import { buzz } from './AdminBento.js';
 
 const QUICK = ['תודה, אנחנו בודקים', 'תוקן, נסו שוב', 'רעיון מצוין, נכנס לרשימה', 'אפשר צילום מסך?'];
 // Draft with AI, by where things stand. Writing by hand stays as it is.
 const DRAFTS = [['fixed', 'תוקן'], ['working', 'בטיפול'], ['explain', 'להסביר איך'], ['idea', 'תודה על הרעיון'], ['more', 'לבקש פרטים']];
-const FILTERS = [['all', 'הכול'], ['unread', 'לא נקראו'], ['open', 'פתוחות'], ['bug', 'תקלות'], ['idea', 'רעיונות'], ['archived', 'ארכיון']];
+const FILTERS = [['all', 'הכול'], ['unread', 'לא נקראו'], ['open', 'פתוחות'], ['bug', 'תקלות'], ['idea', 'רעיונות'], ['later', 'למחר'], ['archived', 'ארכיון']];
+// A send waits this long, so "ביטול" can still stop it (the toast shows 5 seconds).
+const SEND_DELAY = 5200;
 const hm = (iso) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : String(iso).slice(0, 10).split('-').reverse().slice(0, 2).join('.'); };
 
 // The owner's requests, like a messaging app: a list with unread counts,
 // and each request as a conversation.
-export function InboxView() {
+export function InboxView({ onChange = null }) {
   const [items, setItems] = useState(undefined);
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
-  const load = () => adminFeedback().then((l) => { setItems(l); return l; });
+  const [snoozed, setSnoozed] = useState(() => pruneSnooze(readSnooze()));
+  // Swiped away, waiting for the toast's "ביטול" (or already gone).
+  const [gone, setGone] = useState({});
+  const pending = useRef({});
+  const load = () => adminFeedback().then((l) => { setItems(l); if (l && onChange) onChange(l); return l; });
   useEffect(() => { load(); }, []);
+  const snooze = (map) => { saveSnooze(map); setSnoozed(map); if (onChange && items) onChange([...items]); };
+  // The answer is sent only after the toast ends; leaving the screen or the
+  // app sends what is waiting at once.
+  const commit = (id) => {
+    const p = pending.current[id];
+    if (!p) return;
+    delete pending.current[id];
+    clearTimeout(p.timer);
+    setFeedback(id, { message: p.text, close: true, mail: true })
+      .then(() => load(), () => { showToast('התשובה ל' + p.who + ' לא נשלחה. נסו שוב.'); })
+      .finally(() => setGone((g) => { const n = { ...g }; delete n[id]; return n; }));
+  };
+  const flush = () => Object.keys(pending.current).forEach(commit);
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); flush(); };
+  }, []);
+  const send = (x) => {
+    const text = (x.draft || '').trim();
+    if (!text) { showToast('אין תשובה מוכנה. פתחו את הפנייה כדי לכתוב.'); return false; }
+    setGone((g) => ({ ...g, [x.id]: true }));
+    pending.current[x.id] = { text, who: x.who, timer: setTimeout(() => commit(x.id), SEND_DELAY) };
+    buzz(12);
+    showToast('התשובה תישלח ל' + x.who + ' והפנייה תיסגר', { undo: () => {
+      const p = pending.current[x.id];
+      if (p) { clearTimeout(p.timer); delete pending.current[x.id]; }
+      setGone((g) => { const n = { ...g }; delete n[x.id]; return n; });
+    } });
+    return true;
+  };
+  const later = (x) => {
+    const before = snoozed;
+    snooze({ ...pruneSnooze(snoozed), [x.id]: { until: snoozeDay(), at: new Date().toISOString() } });
+    buzz(12);
+    showToast('הפנייה של ' + x.who + ' תחזור מחר', { undo: () => snooze(before) });
+    return true;
+  };
+  const wake = (x) => { const n = { ...snoozed }; delete n[x.id]; snooze(n); showToast('הפנייה חזרה לרשימה'); };
   if (items === undefined) return html`<span class="muted">טוען את הפניות…</span>`;
   if (items === null) return null;
   const f = open && items.find((x) => x.id === open);
-  if (f) return html`<${InboxThread} f=${f} onBack=${() => setOpen(null)} reload=${load} patchLocal=${(p) => setItems((l) => l.map((x) => (x.id === f.id ? { ...x, ...p } : x)))} />`;
+  if (f) return html`<${InboxThread} f=${f} snoozed=${isSnoozed(f, snoozed)} onLater=${() => { later(f); setOpen(null); }} onWake=${() => wake(f)} onBack=${() => setOpen(null)} reload=${load} patchLocal=${(p) => setItems((l) => l.map((x) => (x.id === f.id ? { ...x, ...p } : x)))} />`;
   const unread = items.filter((x) => x.unread > 0 && !x.archived).length;
-  const shown = sortInbox(filterInbox(items, filter, q));
+  const shown = sortInbox(filterInbox(items, filter, q, snoozed)).filter((x) => !gone[x.id]);
+  const swipes = shown.some((x) => !x.archived);
   return html`<div class="card stack admin-inbox inbox">
     <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">פניות</b><span class="muted" style="font-size:14px"><b class="inbox-unread-count" style="color:var(--income)">${unread}</b> לא נקראו</span></div>
     <input class="input" type="search" placeholder="חיפוש בפניות" aria-label="חיפוש בפניות" value=${q} onInput=${(e) => setQ(e.target.value)} />
     <div class="chips" role="group" aria-label="סינון">${FILTERS.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${String(filter === k)} onClick=${() => setFilter(k)}>${l}</button>`)}</div>
-    ${shown.length === 0 && html`<span class="muted" style="font-size:14px">${items.length ? 'אין פניות בסינון הזה.' : 'עוד אין פניות.'}</span>`}
+    ${swipes && html`<span class="inbox-swipe-hint faint">החליקו שמאלה לשלוח תשובה מוכנה, ימינה לדחות למחר</span>`}
+    ${shown.length === 0 && html`<span class="muted" style="font-size:14px">${items.length ? (filter === 'later' ? 'אין פניות שנדחו למחר.' : 'אין פניות בסינון הזה.') : 'עוד אין פניות.'}</span>`}
     <div class="inbox-list">${shown.map((x) => {
       const last = x.messages.filter((m) => m.author !== 'note').slice(-1)[0];
-      return html`<button type="button" class=${'inbox-row' + (x.unread ? ' is-unread' : '')} key=${x.id} onClick=${() => setOpen(x.id)}>
+      const ready = !!(x.draft && x.draft.trim()) && !x.closed;
+      const row = html`<button type="button" class=${'inbox-row' + (x.unread ? ' is-unread' : '')} onClick=${() => setOpen(x.id)}>
         <span class=${'inbox-avatar k-' + x.kind} aria-hidden="true">${x.who.replace('#', '').slice(0, 1)}</span>
         <span class="inbox-main">
           <span class="inbox-top"><b>${x.pinned ? 'מוצמד · ' : ''}${x.who}<span class="muted"> · ${FEEDBACK_KIND[x.kind].label}</span></b><span class="inbox-time">${hm(x.last_at)}</span></span>
           <span class="inbox-bottom"><span class="inbox-last">${last.author === 'owner' && html`<span class=${'inbox-ticks' + (x.readByUser ? ' read' : '')} aria-label=${x.readByUser ? 'נקרא' : 'נשלח'}>${x.readByUser ? '✓✓' : '✓'} </span>`}${last.text.split('\n')[0]}</span>${x.unread > 0 && html`<span class="inbox-badge" aria-label=${x.unread + ' לא נקראו'}>${x.unread}</span>`}</span>
-          <span class=${'inbox-status s-' + x.status}>${FEEDBACK_STATUS[x.status]}</span>
+          <span class="inbox-tags"><span class=${'inbox-status s-' + x.status}>${FEEDBACK_STATUS[x.status]}</span>${ready && html`<span class="inbox-ready">תשובה מוכנה</span>`}${filter === 'later' && html`<span class="inbox-status">חוזרת מחר</span>`}</span>
         </span>
       </button>`;
+      return x.archived ? html`<div key=${x.id}>${row}</div>`
+        : html`<${SwipeRow} key=${x.id} ready=${ready} onSend=${() => send(x)} onLater=${() => later(x)}>${row}</${SwipeRow}>`;
     })}</div>
   </div>`;
 }
 
-function InboxThread({ f, onBack, reload, patchLocal }) {
+// A row that can be pushed aside: to the left sends the ready answer, to the
+// right sets it aside until tomorrow. Past the line it goes; short of it, it
+// springs back. A tap still opens it.
+function SwipeRow({ ready, onSend, onLater, children }) {
+  const ref = useRef(null);
+  const [dx, setDx] = useState(0);
+  const [out, setOut] = useState(0);
+  const g = useRef(null);
+  const moved = useRef(false);
+  const line = () => Math.min(120, (ref.current ? ref.current.offsetWidth : 300) * 0.32);
+  const down = (e) => { if (e.button > 0) return; g.current = { x: e.clientX, y: e.clientY, drag: false, id: e.pointerId, passed: false }; moved.current = false; };
+  const move = (e) => {
+    const s = g.current;
+    if (!s) return;
+    const x = e.clientX - s.x;
+    const y = e.clientY - s.y;
+    if (!s.drag) {
+      if (Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.5) { s.drag = true; moved.current = true; try { ref.current.setPointerCapture(s.id); } catch (_e) { /* fine */ } }
+      else if (Math.abs(y) > 12) { g.current = null; return; } else return;
+    }
+    const passed = Math.abs(x) >= line();
+    if (passed !== s.passed) { s.passed = passed; if (passed) buzz(6); }
+    s.last = x;
+    setDx(x);
+  };
+  const up = () => {
+    const s = g.current;
+    g.current = null;
+    if (!s || !s.drag) return;
+    const x = s.last || 0;
+    if (Math.abs(x) >= line()) {
+      const ok = x < 0 ? onSend() : onLater();
+      if (ok) { setOut(x < 0 ? -1 : 1); return; }
+    }
+    setDx(0);
+  };
+  const side = dx < 0 ? 'send' : dx > 0 ? 'later' : '';
+  const passed = Math.abs(dx) >= line();
+  return html`<div ref=${ref} class=${'inbox-swipe' + (side ? ' is-' + side : '') + (passed ? ' is-past' : '') + (side === 'send' && !ready ? ' is-none' : '')} data-noswipe
+    onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => { g.current = null; setDx(0); }}
+    onClickCapture=${(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
+    <span class="inbox-swipe-bg" aria-hidden="true">${side === 'send' ? html`<span class="inbox-swipe-act is-send"><${Icon} name="check" size=${18} />${ready ? 'לשלוח' : 'אין תשובה מוכנה'}</span>` : side === 'later' ? html`<span class="inbox-swipe-act is-later"><${Icon} name="clock" size=${18} />למחר</span>` : ''}</span>
+    <div class=${'inbox-swipe-fg' + (dx === 0 || out ? ' is-settle' : '')} style=${out ? 'transform:translateX(' + (out * 110) + '%)' : dx ? 'transform:translateX(' + dx + 'px)' : ''}>${children}</div>
+  </div>`;
+}
+
+function InboxThread({ f, snoozed, onLater, onWake, onBack, reload, patchLocal }) {
   // The reply box starts with the saved draft, and what is typed is kept a
   // moment after typing stops (and on leaving), so an answer waits here, on
   // any device, until it is sent. Nothing reaches the person before that.
@@ -114,6 +212,7 @@ function InboxThread({ f, onBack, reload, patchLocal }) {
         <button type="button" class="btn btn-ghost" disabled=${busy} onClick=${() => act({ pinned: !f.pinned }, f.pinned ? 'ההצמדה בוטלה' : 'הוצמד למעלה')}>${f.pinned ? 'לבטל הצמדה' : 'להצמיד למעלה'}</button>
         <button type="button" class="btn btn-ghost" disabled=${busy} onClick=${() => act({ unread: true }, 'סומן כלא נקרא').then(onBack)}>לסמן כלא נקרא</button>
         <button type="button" class="btn btn-ghost" onClick=${() => { setNoting(true); setMenu(false); }}>הערה פנימית</button>
+        ${!f.archived && html`<button type="button" class="btn btn-ghost" onClick=${snoozed ? onWake : onLater}>${snoozed ? 'להחזיר לרשימה' : 'לדחות למחר'}</button>`}
         <button type="button" class="btn btn-ghost" disabled=${busy} onClick=${() => act({ archived: !f.archived }, f.archived ? 'הוחזר מהארכיון' : 'הועבר לארכיון').then(onBack)}>${f.archived ? 'להחזיר מהארכיון' : 'לארכיון'}</button>
       </div>
       <span class="muted" style="font-size:14px">מכשיר: ${f.device || '—'} · מסך: ${f.screen || '—'} · נפתחה ב-${hm(f.created_at)}${f.label && f.label !== f.who ? ' · ' + f.label : ''}</span>

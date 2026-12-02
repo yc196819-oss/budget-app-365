@@ -116,3 +116,13 @@ export async function imageUrl(path) {
   if (!res.ok) return null;
   return URL.createObjectURL(await res.blob());
 }
+
+// Requests set aside until tomorrow ("later"), kept on this device only:
+// { [id]: { until: 'YYYY-MM-DD', at: ISO } }.
+const SNOOZE_KEY = 'inboxSnooze';
+export function readSnooze() {
+  try { return JSON.parse(localStorage.getItem(SNOOZE_KEY)) || {}; } catch (_e) { return {}; }
+}
+export function saveSnooze(map) {
+  try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(map)); } catch (_e) { /* not kept */ }
+}

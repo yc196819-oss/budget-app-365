@@ -433,6 +433,69 @@ test('owner inbox: an unsent answer waits in the reply box, is kept as typed, an
   await page.close();
 });
 
+test('owner inbox: swipe left sends the ready answer after a moment (undo stops it), swipe right sets it aside until tomorrow', async () => {
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  const acts = [];
+  const at = new Date().toISOString();
+  const items = [
+    { id: 'f1', who: 'רון', label: '#abc123', kind: 'bug', status: 'new', created_at: at, last_at: at, last_by: 'user', unread: 1, pinned: false, archived: false, closed: false, helped: null, readByUser: false,
+      draft: 'היי רון, תיקנו. נסו שוב.', messages: [{ author: 'user', text: 'הייבוא נתקע', created_at: at }] },
+    { id: 'f2', who: 'נועה', label: '#def456', kind: 'idea', status: 'new', created_at: at, last_at: at, last_by: 'user', unread: 0, pinned: false, archived: false, closed: false, helped: null, readByUser: false,
+      draft: '', messages: [{ author: 'user', text: 'רעיון לקטגוריות', created_at: at }] }
+  ];
+  await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 1, week: 1, month: 1 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
+  await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":0,"visitors":0,"screens":{},"devices":{"mobile":0,"desktop":0},"installed":0}' }));
+  await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
+  await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
+  await page.route('**/api/admin/feedback/f*', (r) => { acts.push({ id: r.request().url().split('/').pop(), ...JSON.parse(r.request().postData()) }); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  await page.click('.admin-tile:has-text("פניות")');
+  const row = (who) => page.locator('.admin-inbox .inbox-swipe', { hasText: who });
+  await row('רון').locator('.inbox-ready').waitFor();
+  const swipe = async (who, dx) => {
+    await row(who).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const b = await row(who).boundingBox();
+    const y = b.y + b.height / 2;
+    const x = b.x + b.width / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y + 1);
+    await page.mouse.up();
+  };
+  // Left on a ready answer: gone from the list, nothing sent yet, "ביטול" brings it back.
+  await swipe('רון', -180);
+  await page.waitForSelector('.toast:has-text("התשובה תישלח לרון")');
+  assert.equal(await row('רון').count(), 0, 'the row left the list');
+  await page.click('.toast button:has-text("ביטול")');
+  await row('רון').waitFor();
+  await page.waitForTimeout(5600);
+  assert.deepEqual(acts, [], 'undo: nothing was sent');
+  // Again, and this time it goes after the toast.
+  await swipe('רון', -180);
+  for (let i = 0; i < 70 && !acts.length; i++) await page.waitForTimeout(100);
+  assert.deepEqual(acts, [{ id: 'f1', message: 'היי רון, תיקנו. נסו שוב.', close: true, mail: true }]);
+  // A short pull springs back and a tap still opens it.
+  await swipe('נועה', -40);
+  assert.equal(await row('נועה').count(), 1);
+  // Left without a ready answer: it stays, and says why.
+  await swipe('נועה', -180);
+  await page.waitForSelector('.toast:has-text("אין תשובה מוכנה")');
+  assert.equal(await row('נועה').count(), 1);
+  // Right: set aside until tomorrow, found under "למחר", and back with one tap.
+  await swipe('נועה', 180);
+  await page.waitForSelector('.toast:has-text("הפנייה של נועה תחזור מחר")');
+  assert.equal(await row('נועה').count(), 0);
+  await page.click('.admin-inbox .chip:has-text("למחר")');
+  await row('נועה').waitFor();
+  await row('נועה').locator('.inbox-row').click();
+  await page.click('.inbox-thread button[aria-label="אפשרויות"]');
+  await page.click('button:has-text("להחזיר לרשימה")');
+  assert.equal(acts.filter((a) => a.id === 'f2' && a.message).length, 0, 'setting aside sends nothing to the person');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('a wrong file is removed whole: every line it brought, after a second tap to be sure', async () => {
   const { page, errors, db } = await open({
     setup: (d) => {

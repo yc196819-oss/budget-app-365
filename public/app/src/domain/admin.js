@@ -1,5 +1,6 @@
 // The owner dashboard's small calculations: the greeting, how long ago,
 // where in the app people spend their actions, and the best day. Pure.
+import { isSnoozed } from './inbox.js';
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const MONTHS = ['בינואר', 'בפברואר', 'במרץ', 'באפריל', 'במאי', 'ביוני', 'ביולי', 'באוגוסט', 'בספטמבר', 'באוקטובר', 'בנובמבר', 'בדצמבר'];
@@ -59,8 +60,9 @@ export function record(daily = []) {
 
 // Requests that wait for the owner: open, not archived, and the person
 // wrote last. The newest first.
-export function waiting(items = []) {
-  return (items || []).filter((f) => !f.archived && !f.closed && f.last_by !== 'owner')
+// snoozed: requests set aside until tomorrow do not wait.
+export function waiting(items = [], snoozed = {}, now = new Date()) {
+  return (items || []).filter((f) => !f.archived && !f.closed && f.last_by !== 'owner' && !isSnoozed(f, snoozed, now))
     .sort((a, b) => String(b.last_at).localeCompare(String(a.last_at)));
 }
 

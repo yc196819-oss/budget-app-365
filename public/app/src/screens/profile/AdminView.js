@@ -11,7 +11,7 @@ import { KashrutTab } from './KashrutView.js';
 import { TodayCard, PeopleCard } from './PeopleView.js';
 import { Bento, useSwipeBack } from './AdminBento.js';
 import { PageHero, Tabs, LiveIsland, CommandBar } from './AdminPage.js';
-import { adminFeedback } from '../../data/feedback.js';
+import { adminFeedback, readSnooze } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
 import { greeting, ago, areas, record, duration, waiting, night, timeIn, eventName } from '../../domain/admin.js';
 import { loadStart, loadState, kashrutList, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
@@ -522,7 +522,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
   const summary = s ? adminSummary(s) : '';
   // The numbers each part's top card shows (from what the dashboard has).
-  const w = inbox ? waiting(inbox) : [];
+  const w = inbox ? waiting(inbox, readSnooze()) : [];
   const nt = night(load);
   const tm = s ? timeIn(s.usage, 'day') : null;
   const verAt = ver && ver.startedAt ? new Date(ver.startedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '';
@@ -534,7 +534,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
       hero: () => html`<${PageHero} icon="chat" title="פניות" big=${inbox ? w.length : '…'} unit="מחכות לך" tone=${w.length ? 'warn' : ''}
         line=${w[0] ? 'האחרונה: ' + w[0].who + ', ' + ago(w[0].last_at) : 'אין פניות שמחכות לך'}
         minis=${inbox ? [{ label: 'לא נקראו', value: inbox.filter((x) => x.unread > 0 && !x.archived).length }, { label: 'פתוחות', value: inbox.filter((x) => !x.closed && !x.archived).length }, { label: 'תשובות מוכנות', value: inbox.filter((x) => x.draft && !x.closed).length, tone: 'ok' }] : []} />`,
-      body: () => html`<${InboxView} /><${TodayCard} />` },
+      body: () => html`<${InboxView} onChange=${setInbox} /><${TodayCard} />` },
     { key: 'activity', icon: 'chart', title: 'פעילות ומשתמשים', sub: 'גרף, זמן באתר, לפי שבוע הרשמה, מי משתמש', words: 'משתמשים פעילים זמן נרשמו גרף',
       hero: () => html`<${PageHero} icon="chart" title="פעילות ומשתמשים" big=${s ? s.active.day : '…'} unit="פעילים היום"
         line=${live ? 'מחוברים עכשיו: ' + live.users + (live.users ? ' (' + Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(', ') + ')' : '') : ''}
