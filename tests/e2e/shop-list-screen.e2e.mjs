@@ -182,9 +182,10 @@ test('stage 2b: a new home starts from a tap, the advisor button does not cover 
   assert.equal(await page.locator('.ask-fab').isVisible(), false);
   await page.click('.shop-menu-btn');
   await page.click('.shop-menu-ask');
-  await page.locator('[aria-label="שאלה ליועץ"]').waitFor();
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('.sheet [aria-label="שאלה ליועץ"]'));
+  const sheet = page.locator('.sheet[aria-label="היועץ"]');
+  await sheet.locator('[aria-label="שאלה ליועץ"]').waitFor();
+  await sheet.locator('[aria-label="סגירה"]').click();
+  await sheet.waitFor({ state: 'detached' });
   // Another tab still has it.
   await page.goto(page.url().replace('#/shop', '#/home'));
   await page.locator('.ask-fab').waitFor({ state: 'visible' });
