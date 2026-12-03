@@ -290,7 +290,8 @@ function Record({ daily }) {
 
 // A question about the numbers, answered by the AI from totals only.
 const ASK_EXAMPLES = ['כמה נרשמו השבוע לעומת שבוע שעבר?', 'איפה אנשים נתקעים בהעלאה?', 'מה הכי השתנה בחודש האחרון?'];
-function AskCard({ s }) {
+// first: a question to ask at once (the insight tile's "why?").
+function AskCard({ s, first = '' }) {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(null);
@@ -301,6 +302,7 @@ function AskCard({ s }) {
     try { setAnswer({ q: t, text: (await adminAsk(t, s)).answer }); } catch (err) { setAnswer({ q: t, error: err.message || 'לא התקבלה תשובה. נסו שוב.' }); }
     setBusy(false);
   };
+  useEffect(() => { if (first) ask(first); }, [first]);
   return html`<div class="card stack admin-ask">
     <b class="admin-ask-title"><span class="admin-spark" aria-hidden="true"><${Icon} name="spark" size=${16} /></span>שאלו את הנתונים</b>
     <form class="admin-ask-row" onSubmit=${(e) => { e.preventDefault(); ask(); }}>
@@ -517,6 +519,8 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     return () => m.removeEventListener('change', on);
   }, []);
   const [section, setSection] = useState(null);
+  // A question the insight tile asks the AI as the ask part opens.
+  const [askFirst, setAskFirst] = useState('');
   // Which version the server runs, and since when: did the update go up?
   const [ver, setVer] = useState(null);
   useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
@@ -529,7 +533,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   const sections = [
     { key: 'ask', icon: 'spark', title: 'שאלו את הנתונים', sub: 'שאלה במילים, תשובה מה-AI', words: 'AI שאלה תשובה',
       hero: () => html`<${PageHero} icon="spark" title="שאלו את הנתונים" line=${summary || 'שאלה במילים, והתשובה מה-AI לפי המספרים.'} />`,
-      body: () => html`${s && html`<${AskCard} s=${s} />`}` },
+      body: () => html`${s && html`<${AskCard} s=${s} first=${askFirst} />`}` },
     { key: 'inbox', icon: 'chat', title: 'פניות', sub: 'פניות ותשובות, ומה קרה היום', words: 'הודעות תשובה בעיה רעיון',
       hero: () => html`<${PageHero} icon="chat" title="פניות" big=${inbox ? w.length : '…'} unit="מחכות לך" tone=${w.length ? 'warn' : ''}
         line=${w[0] ? 'האחרונה: ' + w[0].who + ', ' + ago(w[0].last_at) : 'אין פניות שמחכות לך'}
@@ -598,8 +602,9 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   // swipe (or the button at the top) goes back to the main screen.
   const from = useRef(null);
   const secRef = useRef(null);
-  const openPart = (key, rect = null) => {
+  const openPart = (key, rect = null, q = null) => {
     from.current = rect;
+    setAskFirst(key === 'ask' && q ? q : '');
     setSection(key);
     const el = document.querySelector('.sheet-body, .sheet');
     if (el) el.scrollTop = 0;
