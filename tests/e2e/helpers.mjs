@@ -184,6 +184,8 @@ export async function signIn(page, base) {
       access_token: b({ alg: 'HS256' }) + '.' + b({ sub: 'u1', exp }) + '.s', token_type: 'bearer', expires_in: 3600, expires_at: exp,
       refresh_token: 'r', user: { id: 'u1', email: 'yossi@example.com', aud: 'authenticated', user_metadata: { terms_version: '2026-10' } }
     }));
+    // The owner's morning story was already seen today (its own test opens it).
+    localStorage.setItem('adminStoryDay', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
   });
   await page.reload();
 }

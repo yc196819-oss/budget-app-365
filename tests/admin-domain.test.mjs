@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { greeting, ago, areas, record, waiting, night, span, tileOrder, swap, streak, insight } from '../public/app/src/domain/admin.js';
+import { greeting, ago, areas, record, waiting, night, span, tileOrder, swap, streak, insight, storySlides, storyDue } from '../public/app/src/domain/admin.js';
 
 test('the greeting fits the hour and the date is written in Hebrew', () => {
   assert.deepEqual(greeting(new Date(2026, 10, 9, 8, 0)), { hello: 'בוקר טוב', date: 'יום שני, 9 בנובמבר' });
@@ -131,4 +131,35 @@ test('the insight: yesterday against the two weeks before, the biggest real chan
   const use = (y, est) => Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), minutes: i === 28 ? y : 60, estimate: est }));
   assert.equal(insight({ daily: daily(10), funnel: { byDay: {} }, usage: { byDay: use(150, false) } }, now).text, 'אתמול היו באפליקציה 2:30 שע׳ בסך הכול, 150% יותר מהרגיל (בדרך כלל 1:00 שע׳).');
   assert.equal(insight({ daily: daily(10), funnel: { byDay: {} }, usage: { byDay: use(150, true) } }, now).tone, 'calm');
+});
+
+test('the morning story: only cards with something to say, each opening its part; the week on Sunday', () => {
+  const now = new Date('2026-12-03T07:00:00Z'); // Thursday 09:00 in Israel
+  const inbox = [{ id: 'a', who: 'רון', last_by: 'user', closed: false, archived: false, last_at: '2026-12-02T08:00:00Z', draft: 'היי', messages: [{ author: 'user', created_at: '2026-12-02T08:00:00Z' }] }];
+  const load = { lastRun: { chains: [{ name: 'רשת א', count: 3 }, { name: 'רשת ב', count: 0 }], added: 15200 } };
+  const s = { daily: [{ day: '2026-12-02', active: 6 }], usage: { byDay: [{ day: '2026-12-02', minutes: 160 }] }, funnel: { byDay: { '2026-12-02': 2 } } };
+  const cards = storySlides({ s, inbox, load, kosher: { pending: 3, conflict: 0 }, now });
+  assert.deepEqual(cards.map((c) => c.key), ['inbox', 'prices', 'activity', 'kashrut']);
+  assert.equal(cards[0].line, 'פנייה מחכה לך');
+  assert.equal(cards[0].sub, 'יש לה כבר תשובה מוכנה. הכי ישנה: רון, לפני 23 שעות.');
+  assert.equal(cards[1].big, '1/2');
+  assert.equal(cards[1].sub, 'לא נטענו: רשת ב.');
+  assert.equal(cards[2].sub, 'זמן באתר 2:40 שע׳. נרשמו 2 חדשים.');
+  // Nothing waits: the streak instead; nothing in the kashrut queue: no card.
+  const calm = storySlides({ inbox: [], kosher: { pending: 0 }, now });
+  assert.deepEqual(calm.map((c) => c.key), ['inbox']);
+  assert.match(calm[0].line, /ענית לכל הפניות/);
+  // Sunday: the week in numbers, last.
+  const sunday = new Date('2026-12-06T07:00:00Z');
+  const answered = [{ ...inbox[0], messages: [{ author: 'user', created_at: '2026-12-02T08:00:00Z' }, { author: 'owner', created_at: '2026-12-02T09:00:00Z' }], last_by: 'owner' }];
+  const week = storySlides({ s, inbox: answered, now: sunday }).pop();
+  assert.equal(week.key, 'week');
+  assert.deepEqual(week.week, [['1', 'תשובות שלך לפניות'], ['2:40 שע׳', 'זמן באתר, כל המשתמשים יחד'], ['2', 'נרשמו']]);
+  assert.equal(storySlides({}).length, 0);
+});
+
+test('the morning story opens by itself once a day, from 06:00 Israel time', () => {
+  assert.equal(storyDue(null, new Date('2026-12-03T05:00:00Z')), true); // 07:00
+  assert.equal(storyDue('2026-12-03', new Date('2026-12-03T05:00:00Z')), false);
+  assert.equal(storyDue('2026-12-02', new Date('2026-12-03T02:00:00Z')), false); // 04:00
 });
