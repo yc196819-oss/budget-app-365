@@ -9,6 +9,7 @@ import { sb } from '../../lib/supabase.js';
 import { readLocal } from '../../lib/storage.js';
 import { PENDING_INVITE } from '../../data/onboarding.js';
 import { consentData } from '../../domain/legal.js';
+import { rememberGo } from '../../lib/go.js';
 
 const MESSAGES = {
   'Invalid login credentials': 'האימייל או הסיסמה לא נכונים',
@@ -18,6 +19,8 @@ const MESSAGES = {
 
 export function LoginScreen() {
   setScreen('login');
+  // Came from a link to a place in the app: go there once signed in.
+  useEffect(() => { rememberGo(); }, []);
   // A new person who came from an invite link starts on sign-up.
   const [mode, setMode] = useState(() => (readLocal(PENDING_INVITE, '') ? 'register' : 'login'));
   const [name, setName] = useState('');

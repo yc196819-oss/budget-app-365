@@ -154,3 +154,19 @@ test('the inbox: set aside until tomorrow (Israel day), back early if the person
   assert.deepEqual(filterInbox([a], 'later', '', map, now).map((x) => x.id), ['a']);
   assert.deepEqual(filterInbox([a], 'all', '', {}, now).map((x) => x.id), ['a']);
 });
+
+import { rememberGo, takeGo } from '../public/app/src/lib/go.js';
+test('a link opened while signed out still goes there after signing in, once, for 15 minutes', () => {
+  const store = {};
+  globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  try {
+    const t0 = 1_000_000;
+    rememberGo('?go=profile%2Fadmin', t0);
+    assert.equal(takeGo('', t0 + 60_000), 'profile/admin');
+    assert.equal(takeGo('', t0 + 61_000), null, 'taken once');
+    rememberGo('?go=profile%2Fadmin', t0);
+    assert.equal(takeGo('', t0 + 16 * 60_000), null, 'too old');
+    rememberGo('', t0);
+    assert.equal(takeGo('?go=money', t0), 'money', 'the address wins');
+  } finally { delete globalThis.localStorage; }
+});

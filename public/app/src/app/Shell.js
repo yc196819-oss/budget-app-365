@@ -41,7 +41,7 @@ import { useProperties } from '../data/property.js';
 import { useMedia } from '../lib/useMedia.js';
 import { AdvisorPanel } from '../screens/advisor/AdvisorPanel.js';
 import { claimRef } from '../data/share.js';
-import { parseGo, go } from '../lib/go.js';
+import { parseGo, go, takeGo, OWNER_TARGETS } from '../lib/go.js';
 import { useFeedbackUnread } from '../data/feedback.js';
 import { GO_TARGETS } from '../content/howto.js';
 
@@ -178,12 +178,15 @@ export function Shell({ tab, session }) {
       const q = new URLSearchParams(location.search); q.delete('m');
       history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
     }
-    const target = new URLSearchParams(location.search).get('go');
-    if (target && GO_TARGETS[target]) {
-      history.replaceState(null, '', location.pathname + location.hash);
-      setTimeout(() => go(target), 0);
-      return;
+    // Where a link (or a link opened before signing in) asked to go.
+    const target = takeGo();
+    if (new URLSearchParams(location.search).get('go')) {
+      const q = new URLSearchParams(location.search); q.delete('go');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
     }
+    if (target && GO_TARGETS[target]) { setTimeout(() => go(target), 0); return; }
+    // The owner's dashboard (the nightly email's button): only for the owner.
+    if (target && OWNER_TARGETS.includes(target)) { isOwnerEmail(session.user && session.user.email).then((yes) => { if (yes) go(target); }); return; }
     const action = new URLSearchParams(location.search).get('action');
     if (!action) return;
     history.replaceState(null, '', location.pathname + location.hash);
