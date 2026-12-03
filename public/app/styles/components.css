@@ -2546,3 +2546,5 @@ body.store-on { overflow: hidden; }
 .kr-history ol { margin: 4px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; }
 .kr-old { padding: 0 4px; }
 .kr-files summary { cursor: pointer; font-size: 14px; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.kr-progress { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
+.kr-bar > span { background: var(--accent); transition: width .3s ease; }

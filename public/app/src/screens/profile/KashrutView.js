@@ -9,7 +9,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { showToast } from '../../lib/toast.js';
 import { kashrutList, kashrutDetail, kashrutAddSource, kashrutVerify, kashrutMissing, kashrutRemaining } from '../../data/prices.js';
 import { download } from '../../data/account.js';
-import { toCsvParts } from '../../domain/kashrutFile.js';
+import { toCsvParts, toCsvAll } from '../../domain/kashrutFile.js';
 import { CERTS, NOT_KOSHER, certFromText, sizeOfProduct, sizeText } from '../../domain/prices.js';
 import { STATUS, KINDS, VIEWS, canVerify, disagree } from '../../domain/kashrutReview.js';
 
@@ -78,7 +78,7 @@ function Product({ barcode, onChanged }) {
         <span class="kr-src-t"><b>${s.cert_text}</b>${s.cert && s.cert !== s.cert_text ? html` <small class="muted">(${s.cert})</small>` : ''}
           <small class="muted">${KINDS[s.kind]} · ${s.issuer} · ${dmy(s.source_date)}${s.note ? ' · ' + s.note : ''}</small>
           <a class="btn-text" href=${s.url} target="_blank" rel="noopener noreferrer">לפתוח את המקור</a></span>
-        ${canVerify(s) ? (r.status === 'verified' && r.cert === s.cert ? html`<span class="kosher kosher-mehadrin">זה מה שאושר</span>` : html`<button type="button" class="btn btn-primary kr-ok" disabled=${busy || (split && note.trim().length < 3)} onClick=${() => act(() => kashrutVerify(barcode, s.id, note), 'אושר: ' + s.cert)}>לאשר: ${s.cert}</button>`)
+        ${canVerify(s) ? (r.status === 'verified' && r.cert === s.cert ? html`<span class="kosher kosher-mehadrin">זה מה שאושר</span>` : html`<button type="button" class="btn kr-ok" disabled=${busy || (split && note.trim().length < 3)} onClick=${() => act(() => kashrutVerify(barcode, s.id, note), 'אושר: ' + s.cert)}>לאשר: ${s.cert}</button>`)
           : html`<small class="muted kr-why">${s.kind === 'other' ? 'מקור משני: לא מספיק לאישור' : 'הכשרות לא מהרשימה שלנו'}</small>`}
       </li>`)}</ul>`}
     ${split && html`<span class="kosher kosher-none">המקורות לא אומרים אותו דבר. כדי לאשר, כתבו בהערה למה בחרתם במקור.</span>`}
@@ -97,25 +97,43 @@ function Product({ barcode, onChanged }) {
 // example with an AI that searches the web): parts of 5,000, each its own
 // button, so they can be sent one at a time. The lists already handed out
 // are left out by the server.
-function RemainingFiles() {
+function RemainingFiles({ waiting }) {
   const [parts, setParts] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(null);
   const [got, setGot] = useState(() => new Set());
   const load = async () => {
-    setBusy(true);
+    const products = [];
+    let after = null, read = 0;
+    setStep({ read: 0, found: 0 });
     try {
-      const { products } = await kashrutRemaining();
-      setParts({ total: products.length, list: toCsvParts(products, 5000, (p) => sizeText(sizeOfProduct(p))) });
+      for (let i = 0; i < 100; i++) {
+        const x = await kashrutRemaining(after);
+        products.push(...x.products);
+        read += x.scanned || 0;
+        after = x.after;
+        setStep({ read, found: products.length });
+        if (x.done || !after) break;
+      }
+      const size = (p) => sizeText(sizeOfProduct(p));
+      setParts({ total: products.length, all: toCsvAll(products, size), list: toCsvParts(products, 10000, size) });
     } catch (x) { showToast(x.message || 'לא הצלחנו להכין את הקבצים.'); }
-    setBusy(false);
+    setStep(null);
   };
   const save = (p) => { download(p.name, p.text, 'text/csv;charset=utf-8'); setGot((g) => new Set(g).add(p.name)); };
+  const pct = step && waiting ? Math.min(100, Math.round((step.read / waiting) * 100)) : 0;
   return html`<details class="kr-files"><summary>קובץ לכל מה שנשאר, למילוי מחוץ לאפליקציה</summary>
     <div class="stack" style="gap:8px">
-      <span class="muted kr-small">כל מוצרי המזון שעוד מחכים, לפי הסדר בתור, בלי 2,200 המוצרים שכבר נשלחו. כל קובץ הוא עד 5,000 מוצרים. הקובץ שמולא חוזר כהצעות לבדיקה, ושום דבר לא עולה לאתר בלי אישור.</span>
-      ${!parts ? html`<button type="button" class="btn btn-ghost kr-ok" disabled=${busy} onClick=${load}>${busy ? 'מכין… (עד דקה)' : 'להכין את הקבצים'}</button>`
-        : html`<span class="kr-small"><b class="num">${n(parts.total)}</b> מוצרים ב-<b class="num">${parts.list.length}</b> קבצים</span>
-          <div class="kr-actions">${parts.list.map((p, i) => html`<button type="button" key=${p.name} class="btn btn-ghost" onClick=${() => save(p)}>${got.has(p.name) ? '✓ ' : ''}חלק ${i + 1} · <span class="num">${n(p.rows)}</span></button>`)}</div>`}
+      <span class="muted kr-small">כל מוצרי המזון שעוד מחכים, לפי הסדר בתור, בלי 2,200 המוצרים שכבר נשלחו. אפשר קובץ אחד של הכל, או חלקים של 10,000. הקובץ שמולא חוזר כהצעות לבדיקה, ושום דבר לא עולה לאתר בלי אישור.</span>
+      ${!parts && !step && html`<button type="button" class="btn btn-ghost kr-ok" onClick=${load}>להכין את הקבצים</button>`}
+      ${step && html`<div class="kr-progress" role="status" aria-live="polite">
+        <span class="adv-thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>אוסף מוצרים… <b class="num">${n(step.read)}</b>${waiting ? html` מתוך <b class="num">${n(waiting)}</b>` : ''}</span>
+        ${waiting ? html`<div class="bar kr-bar" role="progressbar" aria-label="כמה כבר נאסף" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct}><span style=${'width:' + pct + '%'}></span></div>` : ''}
+        <span class="muted kr-small"><span class="num">${n(step.found)}</span> מוצרי מזון לקובץ עד עכשיו</span>
+      </div>`}
+      ${parts && html`<span class="kr-small"><b class="num">${n(parts.total)}</b> מוצרים</span>
+        ${parts.all && html`<button type="button" class="btn kr-ok" onClick=${() => save(parts.all)}>${got.has(parts.all.name) ? '✓ ' : ''}קובץ אחד של הכל · <span class="num">${n(parts.all.rows)}</span></button>`}
+        ${parts.list.length > 1 && html`<span class="muted kr-small">או בחלקים של 10,000:</span>
+        <div class="kr-actions">${parts.list.map((p, i) => html`<button type="button" key=${p.name} class="btn btn-ghost" onClick=${() => save(p)}>${got.has(p.name) ? '✓ ' : ''}חלק ${i + 1} · <span class="num">${n(p.rows)}</span></button>`)}</div>`}`}
     </div>
   </details>`;
 }
@@ -139,7 +157,7 @@ export function KashrutTab() {
   return html`<div class="card stack kr">
     <span class="muted kr-small">כל מוצר חדש בקטלוג נכנס לתור לבד אחרי טעינת הלילה. קודם מה שמשפחות שמו ברשימה, אחר כך מה שהכי הרבה רשתות מוכרות. מה שתאשרו מופיע מיד בחיפוש המוצרים כ"אושר על ידינו".</span>
     ${d && html`<span class="kr-small">${n(c.verified)} אושרו · ${n((c.pending || 0) + (c.manual || 0) + (c.conflict || 0))} מחכים${c.free ? ' · ' + n(c.free) + ' לא צריכים כשרות' : ''}</span>`}
-    <${RemainingFiles} />
+    <${RemainingFiles} waiting=${d ? (c.pending || 0) + (c.manual || 0) + (c.conflict || 0) : 0} />
     <div class="chips" role="group" aria-label="איזו רשימה">${Object.entries(VIEWS).map(([k, v]) => html`<button type="button" key=${k} class="chip" aria-pressed=${String(view === k)} onClick=${() => setView(k)}>${v.name}${d ? html` · <span class="num">${n(viewCount(k, c))}</span>` : ''}</button>`)}</div>
     <form class="kr-search" onSubmit=${(e) => { e.preventDefault(); setD(undefined); load(view, q); }}><input class="input" value=${q} placeholder="שם מוצר או ברקוד" aria-label="חיפוש מוצר" onInput=${(e) => setQ(e.currentTarget.value)} /><button class="btn btn-ghost">לחפש</button></form>
     ${d === undefined && html`<span class="muted">טוען…</span>`}

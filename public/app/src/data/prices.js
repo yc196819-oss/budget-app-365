@@ -179,4 +179,4 @@ export const kashrutAddSource = (barcode, source) => api(KR + '/' + encodeURICom
 export const kashrutVerify = (barcode, sourceId, note) => api(KR + '/' + encodeURIComponent(barcode) + '/verify', { method: 'POST', body: { source_id: sourceId, note } });
 export const kashrutMissing = (barcode, note) => api(KR + '/' + encodeURIComponent(barcode) + '/missing', { method: 'POST', body: { note } });
 // Every food product still waiting, to fill in outside the app.
-export const kashrutRemaining = () => api('/api/admin/kashrut-remaining');
+export const kashrutRemaining = (after) => api('/api/admin/kashrut-remaining' + (after ? '?after=' + encodeURIComponent(after) : ''));

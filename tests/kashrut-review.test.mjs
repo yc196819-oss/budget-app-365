@@ -97,7 +97,15 @@ function fakeDb(tables) {
       ilike(k, v) { const w = v.replace(/%/g, ''); st.filters.push((r) => String((r.price_products || {}).names || '').includes(w)); return b; },
       order(k, o = {}) { st.order.push([k, o.ascending !== false]); return b; },
       range(a, z) { st.range = [a, z]; return b; },
-      limit() { return b; },
+      // Only the cursor shape the server sends: priority.lt.P,and(priority.eq.P,barcode.gt.B)
+      or(text) {
+        const m = /^priority\.lt\.(-?\d+),and\(priority\.eq\.(-?\d+),barcode\.gt\.(\d+)\)$/.exec(text);
+        if (!m) throw new Error('unexpected or(): ' + text);
+        const p = Number(m[1]);
+        st.filters.push((r) => r.priority < p || (r.priority === p && r.barcode > m[3]));
+        return b;
+      },
+      limit(n) { st.range = [0, n - 1]; return b; },
       maybeSingle() { st.maybe = true; return b; },
       single() { st.single = true; return b; },
       then(ok, bad) { return Promise.resolve(run()).then(ok, bad); }
@@ -184,18 +192,42 @@ test('a product that is not in the catalog, or a bad barcode, is refused', async
 test('everything still waiting, for a file: food only, most important first, without what was handed out', async () => {
   const { k } = setup();
   const all = await k.remaining();
-  assert.deepEqual(all.map((p) => p.barcode), ['7290000000035', '7290000000011'], 'toilet paper left out');
-  assert.equal(all[0].name, 'קפה נמס 200 גרם');
-  assert.deepEqual((await k.remaining({ skip: ['7290000000035'] })).map((p) => p.barcode), ['7290000000011']);
+  assert.equal(all.done, true);
+  assert.deepEqual(all.products.map((p) => p.barcode), ['7290000000035', '7290000000011'], 'toilet paper left out');
+  assert.equal(all.products[0].name, 'קפה נמס 200 גרם');
+  assert.deepEqual((await k.remaining({ skip: ['7290000000035'] })).products.map((p) => p.barcode), ['7290000000011']);
   // A confirmed product is not sent again.
   const { db } = setup();
   db.tables.kashrut_reviews[0].status = 'verified';
   const k2 = makeKashrut({ db, rules, prices, ownerVote: OWNER, now: () => NOW });
-  assert.deepEqual((await k2.remaining()).map((p) => p.barcode), ['7290000000035']);
+  assert.deepEqual((await k2.remaining()).products.map((p) => p.barcode), ['7290000000035']);
 });
 
-test('the file in parts: 5,000 a file, numbered on, with the columns to fill', async () => {
-  const { toCsvParts, csvRows, readFilled } = await import('../public/app/src/domain/kashrutFile.js');
+test('everything still waiting comes in steps by cursor, none twice and none skipped', async () => {
+  const { readCursor } = require('../server/kashrut.js');
+  const price_products = [], kashrut_reviews = [];
+  for (let i = 0; i < 2500; i++) {
+    const barcode = '729' + String(i).padStart(10, '0');
+    price_products.push({ barcode, name: 'מוצר ' + i, names: 'מוצר ' + i, maker: '', qty: 100, unit: 'גרם' });
+    kashrut_reviews.push({ barcode, status: 'pending', chains: i % 7, families: 0, priority: i % 7 });
+  }
+  const db = fakeDb({ price_products, kashrut_reviews });
+  const k = makeKashrut({ db, rules, prices, ownerVote: OWNER, now: () => NOW });
+  const seen = [];
+  let after = null, steps = 0, x;
+  do { x = await k.remaining({ after, max: 1000 }); seen.push(...x.products.map((p) => p.barcode)); after = x.after; steps++; } while (!x.done);
+  assert.equal(steps, 3);
+  assert.equal(seen.length, 2500);
+  assert.equal(new Set(seen).size, 2500);
+  assert.equal(seen[0], '7290000000006', 'highest priority first');
+  // A cursor that is not ours starts from the top.
+  assert.equal(readCursor('1|abc'), null);
+  assert.equal(readCursor("1|7290000000001),barcode.gt.0"), null);
+  assert.deepEqual(readCursor('6|7290000000013'), { priority: 6, barcode: '7290000000013' });
+});
+
+test('the file in parts: 10,000 a file or all in one, numbered on, with the columns to fill', async () => {
+  const { toCsvParts, toCsvAll, csvRows, readFilled } = await import('../public/app/src/domain/kashrutFile.js');
   const products = Array.from({ length: 12 }, (_, i) => ({ barcode: '72900000001' + String(i).padStart(2, '0'), name: 'מוצר "' + i + '", לדוגמה', maker: 'יצרן', chains: 20 - i }));
   const parts = toCsvParts(products, 5, () => '500 גרם');
   assert.deepEqual(parts.map((p) => [p.name, p.rows]), [['kashrut-part-01.csv', 5], ['kashrut-part-02.csv', 5], ['kashrut-part-03.csv', 2]]);
@@ -204,4 +236,9 @@ test('the file in parts: 5,000 a file, numbered on, with the columns to fill', a
   assert.deepEqual(rows[1].slice(0, 6), ['6', '7290000000105', 'מוצר "5", לדוגמה', 'יצרן', '500 גרם', '15']);
   // Sent back empty, it reads as all unknown.
   assert.equal(readFilled(parts[2].text).unknown, 2);
+  const all = toCsvAll(products, () => '500 גרם');
+  assert.equal(all.name, 'kashrut-all.csv');
+  assert.equal(all.rows, 12);
+  assert.deepEqual(csvRows(all.text)[12].slice(0, 2), ['12', '7290000000111']);
+  assert.equal(toCsvAll([]), null);
 });

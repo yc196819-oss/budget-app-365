@@ -959,10 +959,19 @@ test('owner: the kashrut tab: a queue, sources with a link, confirm only from a 
   const sources = [];
   const sent = [];
   const views = [];
+  const afters = [];
+  let letSecond;
+  const secondStep = new Promise((ok) => { letSecond = ok; });
   await page.route('**/api/admin/kashrut**', (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (u.pathname === '/api/admin/kashrut-remaining') return json(200, { products: Array.from({ length: 7 }, (_, i) => ({ barcode: '72900000002' + i + '0', name: 'מוצר לדוגמה ' + i, maker: 'יצרן', qty: 500, unit: 'גרם', chains: 20 - i })) });
+    if (u.pathname === '/api/admin/kashrut-remaining') {
+      // Two steps; the second waits until the progress has been seen.
+      const all = Array.from({ length: 7 }, (_, i) => ({ barcode: '72900000002' + i + '0', name: 'מוצר לדוגמה ' + i, maker: 'יצרן', qty: 500, unit: 'גרם', chains: 20 - i }));
+      afters.push(u.searchParams.get('after'));
+      if (!u.searchParams.get('after')) return json(200, { products: all.slice(0, 4), after: '20|7290000000230', scanned: 1, done: false });
+      return secondStep.then(() => json(200, { products: all.slice(4), after: '14|7290000000260', scanned: 0, done: true }));
+    }
     if (u.pathname === '/api/admin/kashrut') {
       views.push(u.searchParams.get('view'));
       return json(200, { counts: { pending: 1, manual: 0, conflict: 0, verified: 0, missing: 0, free: 5, due: 0 }, items: [{ ...review, product }], next: null });
@@ -1019,10 +1028,18 @@ test('owner: the kashrut tab: a queue, sources with a link, confirm only from a 
   // Everything still waiting, as files to fill in outside the app.
   await k.locator('.kr-files summary').click();
   await k.locator('.kr-files button:has-text("להכין את הקבצים")').click();
-  await k.locator('.kr-files button:has-text("חלק 1")').waitFor();
-  assert.match(await k.locator('.kr-files').textContent(), /7 מוצרים ב-1 קבצים/);
-  const [file] = await Promise.all([page.waitForEvent('download'), k.locator('.kr-files button:has-text("חלק 1")').click()]);
-  assert.equal(file.suggestedFilename(), 'kashrut-part-01.csv');
+  // While it gathers: moving dots, how many so far out of how many, a bar.
+  await k.locator('.kr-progress').waitFor();
+  await page.waitForFunction(() => /4 מוצרי מזון/.test(document.querySelector('.kr-progress').textContent));
+  assert.match(await k.locator('.kr-progress').textContent(), /אוסף מוצרים… 1 מתוך 1/);
+  assert.equal(await k.locator('.kr-bar').getAttribute('aria-valuenow'), '100');
+  letSecond();
+  await k.locator('.kr-files button:has-text("קובץ אחד של הכל")').waitFor();
+  assert.deepEqual(afters, [null, '20|7290000000230'], 'the second step goes on from the first');
+  assert.match(await k.locator('.kr-files').textContent(), /7 מוצרים/);
+  assert.equal(await k.locator('.kr-files button:has-text("חלק")').count(), 0, 'one part only: no part buttons');
+  const [file] = await Promise.all([page.waitForEvent('download'), k.locator('.kr-files button:has-text("קובץ אחד של הכל")').click()]);
+  assert.equal(file.suggestedFilename(), 'kashrut-all.csv');
   const text = await readFile(await file.path(), 'utf8');
   assert.match(text, /#,barcode,name,maker,size,chains,kashrut,source_url,confidence,notes/);
   assert.match(text, /7290000000200,מוצר לדוגמה 0,יצרן,500 גרם,20/);
