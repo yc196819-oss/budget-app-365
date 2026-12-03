@@ -78,6 +78,22 @@ export async function searchPrices(names) {
   return Object.fromEntries(list.map((n) => [n, found.get(searchTerm(n)) || []]));
 }
 
+// The same names asked again within ten minutes (the list's prices, then the
+// comparison opened from it) are answered from the first answer, not searched
+// again. fresh: true searches anyway (after new prices were fetched).
+const RECENT = new Map(); // name -> { rows, at }
+const RECENT_MS = 10 * 60 * 1000;
+export async function searchPricesRecent(names, { fresh = false } = {}) {
+  const now = Date.now();
+  const list = [...new Set(names.map((n) => String(n || '').trim()).filter(Boolean))];
+  const want = fresh ? list : list.filter((n) => !(RECENT.has(n) && now - RECENT.get(n).at < RECENT_MS));
+  if (want.length) {
+    const got = await searchPrices(want);
+    for (const n of want) RECENT.set(n, { rows: got[n] || [], at: now });
+  }
+  return Object.fromEntries(list.map((n) => [n, (RECENT.get(n) || {}).rows || []]));
+}
+
 // Ask the service for items with nothing in our catalog; then check on it.
 // (A guest does not send the price service looking: the catalog only.)
 export const fetchPrices = (hid, queries) => (GUEST ? Promise.resolve({}) : api('/api/prices/fetch', { method: 'POST', body: { hid, queries } }));

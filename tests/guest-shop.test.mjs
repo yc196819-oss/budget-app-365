@@ -29,3 +29,9 @@ test('what a partner adds to the home list is cut to size', () => {
   assert.equal(g.isId('11111111-1111-1111-1111-111111111111'), true);
   assert.equal(g.isId("1' or 1=1"), false);
 });
+
+test('the shopping tab\'s buttons are counted, and a household has at most 10 open invite links', () => {
+  const { EVENTS } = createRequire(import.meta.url)('../server/ops.js');
+  for (const n of ['shop_store', 'shop_edit', 'shop_list_open', 'shop_invite', 'shop_invite_wa', 'price_order_open', 'shop_advisor_open']) assert.ok(EVENTS.includes(n), n);
+  assert.equal(g.MAX_INVITES, 10);
+});

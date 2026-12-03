@@ -15,36 +15,69 @@ export function isoDate(date) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
 
+// A month is { y, m } (m from 0), and may carry s: the day the household's
+// month starts (see period.js). With s = 10, { y: 2026, m: 10, s: 10 } is
+// 10.11 to 9.12. Without s (or s = 1) it is the calendar month.
+
+// Which month a date belongs to, as one number (y * 12 + m), counting the
+// days before the start day s in the month before.
+function monthKeyOf(iso, s = 1) {
+  const d = parseDate(iso);
+  return d.y * 12 + d.m - (d.d < (s || 1) ? 1 : 0);
+}
+
 // The n months ending with the month of `today`, oldest first: [{ y, m }]
-export function monthsBack(today, n) {
+// (startDay > 1: the household's months, each with s).
+export function monthsBack(today, n, startDay = 1) {
   const out = [];
+  const shift = startDay > 1 && today.getDate() < startDay ? 1 : 0;
   for (let i = n - 1; i >= 0; i--) {
-    const dt = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    out.push({ y: dt.getFullYear(), m: dt.getMonth() });
+    const dt = new Date(today.getFullYear(), today.getMonth() - i - shift, 1);
+    out.push(startDay > 1 ? { y: dt.getFullYear(), m: dt.getMonth(), s: startDay } : { y: dt.getFullYear(), m: dt.getMonth() });
   }
   return out;
 }
 
-export function monthLabel({ y, m }) {
-  return MONTH_NAMES[m] + ' ' + y;
+const dm = (y, m, d) => { const t = new Date(y, m, d); return t.getDate() + '.' + (t.getMonth() + 1); };
+
+// A household month by its days: "10.11 עד 9.12".
+export function monthSpan({ y, m, s }) {
+  return dm(y, m, s) + ' עד ' + dm(y, m + 1, s - 1);
 }
 
-export function inMonth(tx, { y, m }) {
-  const d = parseDate(tx.tx_date);
-  return d.y === y && d.m === m;
+// Several household months, with the years: "מ-10.1.26 עד 9.1.27".
+export function monthsSpan(first, last) {
+  const f = new Date(first.y, first.m, first.s), l = new Date(last.y, last.m + 1, last.s - 1);
+  const dmy = (t) => t.getDate() + '.' + (t.getMonth() + 1) + '.' + String(t.getFullYear()).slice(2);
+  return 'מ-' + dmy(f) + ' עד ' + dmy(l);
+}
+
+// The calendar month most of its days fall in (the start month up to a
+// start day of 15, else the next one): its name on a short label.
+function mainMonth({ y, m, s }) {
+  if (!(s > 15)) return { y, m };
+  const t = new Date(y, m + 1, 1);
+  return { y: t.getFullYear(), m: t.getMonth() };
+}
+export const monthName = (mo) => MONTH_NAMES[mainMonth(mo).m];
+export const monthShort = (mo) => monthName(mo).slice(0, 3);
+
+export function monthLabel(mo) {
+  return mo.s > 1 ? monthSpan(mo) : MONTH_NAMES[mo.m] + ' ' + mo.y;
+}
+
+export function inMonth(tx, { y, m, s }) {
+  return monthKeyOf(tx.tx_date, s) === y * 12 + m;
 }
 
 // How much of a transaction belongs to month y/m. A transaction marked
 // spread='year' is split evenly over 12 months starting with its own month
 // (same rule as the current app).
-export function monthShare(tx, { y, m }) {
-  const d = parseDate(tx.tx_date);
+export function monthShare(tx, { y, m, s }) {
   const amount = Number(tx.amount) || 0;
-  if (tx.spread === 'year') {
-    const diff = (y - d.y) * 12 + (m - d.m);
-    return diff >= 0 && diff < 12 ? amount / 12 : 0;
-  }
-  return d.y === y && d.m === m ? amount : 0;
+  const diff = y * 12 + m - monthKeyOf(tx.tx_date, s);
+  if (tx.spread === 'year') return diff >= 0 && diff < 12 ? amount / 12 : 0;
+  return diff === 0 ? amount : 0;
 }
 
 export function totalsFor(txs, months) {
@@ -160,13 +193,15 @@ export function dayLabel(iso, today) {
 
 // Spending per top-level expense category for the given months, against the
 // monthly budget × number of months. Biggest first.
-export function categoryRows(txs, categories, budgets, months) {
+// share: how much of a line belongs to a month (a household whose month
+// starts on another day passes period.js's periodShare).
+export function categoryRows(txs, categories, budgets, months, share = monthShare) {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const spent = new Map();
   let uncategorized = 0;
   for (const tx of txs) {
     if (tx.type === 'income') continue;
-    const v = months.reduce((s, mo) => s + monthShare(tx, mo), 0);
+    const v = months.reduce((s, mo) => s + share(tx, mo), 0);
     if (!v) continue;
     const top = topCategoryId(tx, byId);
     if (!top || !byId.has(top)) { uncategorized += v; continue; }

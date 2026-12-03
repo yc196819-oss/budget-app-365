@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Segmented } from '../../components/Segmented.js';
 import { TxRow } from './TxRow.js';
-import { filterTxs, groupByDay, groupByMonth, dayLabel, monthLabel, inMonth, MONTH_NAMES } from '../../domain/money.js';
+import { filterTxs, groupByDay, groupByMonth, dayLabel, monthLabel, inMonth, monthName, monthShort } from '../../domain/money.js';
 import { monthlySeries, spendStats } from '../../domain/spend.js';
 import { money, signed } from '../../domain/format.js';
 
@@ -100,8 +100,8 @@ function SearchSummary({ query, visible, months, year }) {
     </div>
     ${year && html`<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:86px">
       ${series.map((v, i) => html`<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:86px">
-        <span style=${'width:100%;max-width:18px;border-radius:4px;height:' + Math.max(2, Math.round((v / max) * 66)) + 'px;background:var(--accent)' + (i === st.topIndex ? ';opacity:.7' : '')} title=${MONTH_NAMES[months[i].m] + ': ' + money(v)}></span>
-        <small style="font-size:9px;color:var(--faint)">${MONTH_NAMES[months[i].m].slice(0, 3)}</small>
+        <span style=${'width:100%;max-width:18px;border-radius:4px;height:' + Math.max(2, Math.round((v / max) * 66)) + 'px;background:var(--accent)' + (i === st.topIndex ? ';opacity:.7' : '')} title=${monthName(months[i]) + ': ' + money(v)}></span>
+        <small style="font-size:9px;color:var(--faint)">${monthShort(months[i])}</small>
       </div>`)}
     </div>`}
     ${year && st.topMonth && html`<span class="muted" style="font-size:13px">הכי הרבה ב${st.topMonth} (${money(series[st.topIndex])}).</span>`}
