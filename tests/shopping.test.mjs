@@ -123,3 +123,22 @@ test('stepQty: plain numbers step, nothing is one, units are typed', async () =>
   assert.equal(stepQty('×3', -1), '2');
   assert.equal(stepQty('1 ק"ג', 1), null);
 });
+
+test('listCost: the cheapest chain for the list, each thing\'s price there, and how many have a price at all', async () => {
+  const { listCost } = await import('../public/app/src/domain/prices.js');
+  const P = (barcode, name, offers) => ({ barcode, name, names: [name], qty: 1, unit: 'יחידה', kosher: { certs: { 'רבנות': 2 } }, offers });
+  const catalog = {
+    'קפה טורקי': [P('5', 'קפה טורקי 200 גרם', [{ chain: 'a', chain_name: 'רשת א', price: 14.9 }, { chain: 'b', chain_name: 'רשת ב', price: 16.9 }])],
+    'במבה': [P('7', 'במבה 80 גרם', [{ chain: 'a', chain_name: 'רשת א', price: 4.5 }, { chain: 'b', chain_name: 'רשת ב', price: 5.2 }])],
+    'אקונומיקה': []
+  };
+  const open = [{ id: 'x', name: 'קפה טורקי', qty: null }, { id: 'y', name: 'במבה', qty: '3' }, { id: 'z', name: 'אקונומיקה', qty: null }];
+  const r = listCost(open, catalog, { now: new Date(2026, 10, 27) });
+  assert.equal(r.best.name, 'רשת א');
+  assert.equal(r.priced, 2);
+  assert.equal(r.total, 3);
+  assert.equal(r.byId.x, 14.9);
+  assert.equal(Math.round(r.byId.y * 100) / 100, 13.5);
+  assert.equal(r.byId.z, undefined, 'no price: nothing made up');
+  assert.equal(Math.round(r.best.total * 100) / 100, 28.4);
+});
