@@ -27,7 +27,9 @@ jobs:
   e2e:
     # The new app in a real browser, against a fake in-memory Supabase.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The whole suite takes about 24 minutes now (one run on 2026-12-02 was
+    # cut off after 360 of 367 passing tests); room to grow.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

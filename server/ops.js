@@ -10,7 +10,9 @@ const EVENTS = ['app_open', 'open_desktop', 'open_mobile', 'open_installed', 'tx
   ...['ai_off', 'excel', 'password', 'xls', 'type', 'empty', 'pdf_scan', 'image_big', 'no_rows', 'junk', 'other'].map((c) => 'import_fail_' + c),
   ...['pick', 'work', 'review', 'error'].map((s) => 'import_abandon_' + s),
   // The first month built from their own data; the shopping list in use.
-  'first_value', 'shop_add', 'shop_done', 'shop_reuse', 'picture_open', 'picture_add', 'picture_check', 'guide_start', 'guide_upload', 'guide_skip_step', 'share_in', 'share_pick', 'picture_cards_only', 'picture_cards_only_undo', 'transfer_mark', 'transfer_undo', 'transfer_yes', 'transfer_no', 'transfer_days', 'move_bit_refund', 'move_bit_income', 'move_bit_own', 'move_invest_move', 'move_invest_income', 'fixed_open', 'fixed_ok', 'fixed_link', 'price_open', 'price_pick', 'price_notify'];
+  'first_value', 'shop_add', 'shop_done', 'shop_reuse', 'picture_open', 'picture_add', 'picture_check', 'guide_start', 'guide_upload', 'guide_skip_step', 'share_in', 'share_pick', 'picture_cards_only', 'picture_cards_only_undo', 'transfer_mark', 'transfer_undo', 'transfer_yes', 'transfer_no', 'transfer_days', 'move_bit_refund', 'move_bit_income', 'move_bit_own', 'move_invest_move', 'move_invest_income', 'fixed_open', 'fixed_ok', 'fixed_link', 'price_open', 'price_pick', 'price_notify',
+  // The shopping tab, button by button (which parts are really used).
+  'shop_list_open', 'shop_list_new', 'shop_list_delete', 'shop_edit', 'shop_store', 'shop_trip_done', 'shop_trips_open', 'shop_invite_open', 'shop_invite', 'shop_invite_wa', 'shop_advisor_open', 'shop_advisor_add', 'shop_cart_build', 'shop_cart_recipe', 'receipt_scan', 'receipt_save', 'trip_receipt_scan', 'trip_receipt_save', 'price_open_first', 'price_area', 'price_clubs', 'price_order_open', 'price_paste_copy', 'price_list_copy', 'price_list_wa', 'price_search_site', 'price_open_line'];
 const text = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // A failure report from the app -> a row, or null. Never more than 20 at once.
@@ -685,7 +687,7 @@ function maskEmail(email) {
   return (u.length <= 2 ? u[0] + '*' : u.slice(0, 2) + '***') + '@' + d;
 }
 function codeMail(code, purpose = 'login') {
-  const what = purpose === 'enable' ? 'להפעלת כניסה בשני שלבים' : 'לכניסה לחשבון';
+  const what = purpose === 'enable' ? 'להפעלת כניסה בשני שלבים' : purpose === 'reset' ? 'למחיקת כל הנתונים והתחלה מחדש' : 'לכניסה לחשבון';
   const subject = code + ' הוא הקוד שלך ' + what;
   const text = 'הקוד שלך ' + what + ' ב"התקציב שלנו": ' + code + '\n\nהקוד בתוקף ל-10 דקות. אם לא ביקשתם אותו, אפשר להתעלם מהמייל, ולשנות סיסמה ליתר ביטחון.';
   const html = '<!doctype html><html lang="he" dir="rtl"><body style="margin:0;padding:24px 12px;background:#F3EDE6;font-family:Arial,Helvetica,sans-serif">'
@@ -1070,4 +1072,27 @@ function isOwnerEmail(email, emails = [], hashes = []) {
   if (emails.includes(e)) return true;
   return hashes.includes(require('crypto').createHash('sha256').update(e).digest('hex'));
 }
-module.exports = { usageMeter, estimateMinutes, usage, isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, ownerSnooze, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };
+// Starting over: which household the caller may empty. Only an owner, and
+// when they own more than one, only the one they named.
+function startOverHousehold(rows, wanted) {
+  const own = (rows || []).filter((r) => r && r.role === 'owner').map((r) => r.household_id);
+  if (!own.length) return { error: 'not_owner' };
+  if (wanted) return own.includes(wanted) ? { household: wanted } : { error: 'not_owner' };
+  return own.length === 1 ? { household: own[0] } : { error: 'which' };
+}
+// The email the other members get after a start over.
+function startOverMail(who) {
+  const name = String(who || '').trim() || 'מי שפתח את הבית';
+  const subject = 'הנתונים בבית שלכם ב"התקציב שלנו" נמחקו';
+  const body = escHtml(name) + ' מחק/ה את כל הנתונים הכספיים של הבית ב"התקציב שלנו", כדי להתחיל מחדש.';
+  const back = 'אם זו טעות: באפליקציה, בפרופיל, "המידע שלנו", ואז "נמחקו לאחרונה" ו"להחזיר הכל". אפשר עד 30 יום.';
+  const text = name + ' מחק/ה את כל הנתונים הכספיים של הבית ב"התקציב שלנו", כדי להתחיל מחדש.\n\n' + back;
+  const html = '<!doctype html><html lang="he" dir="rtl"><body style="margin:0;padding:24px 12px;background:#F3EDE6;font-family:Arial,Helvetica,sans-serif">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="max-width:480px;margin:0 auto;background:#FFFFFF;border-radius:16px"><tr><td style="padding:26px 24px;text-align:right">'
+    + '<p style="margin:0 0 12px;font-size:16px;line-height:1.6;color:#2B2118">' + body + '</p>'
+    + '<p style="margin:0;font-size:14px;line-height:1.6;color:#5B4B3D">' + escHtml(back) + '</p>'
+    + '</td></tr></table></body></html>';
+  return { subject, text, html };
+}
+
+module.exports = { startOverHousehold, startOverMail, usageMeter, estimateMinutes, usage, isOwnerEmail, mailHistory, mailOutcomes, mailKpis, campaignResults, aiMonthlyLimit, aiRefundable,AI_MONTHLY_DEFAULT, pageAll, mailedThisWeek, thanksMail, feedbackImage, IMAGE_PATH, IMAGE_MAX, readDraft, draftPrompt, DRAFT_STATUS, shareStats, refCode, campaignStats, israelClock, ownerDigestMail, heavyAiLine, healthOf, todayRows, israelDay, firstName, ownerAction, ownerDraft, ownerSnooze, userAction, threadView, unsubToken, unsubOk, monthInsights, monthlyMail, answerMail, mailShell, escHtml, tokenClaims, makeCode, hashCode, checkCode, CODE_TTL_MS, CODE_TRIES, CODE_ERRORS, maskEmail, codeMail, mailErrorText, reengageList, reengageMail, campaignList, campaignMail, campaignTitle, campaignImage, mailReady, CAMPAIGNS, ON_BOARD, cleanFeedback, feedbackPatch, EVENTS, cleanErrors, cleanEvents, stats, sessionCache, tokenExp, aiCallRow, costOf, alias, perUser, presenceStore, daily, cohorts, uploadFunnel, weekOf };

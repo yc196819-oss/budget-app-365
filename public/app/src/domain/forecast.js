@@ -6,7 +6,8 @@
 // planned expenses (goals with a date) and holidays not planned yet. The
 // current month uses the month plan (what already happened + the rest).
 
-import { MONTH_NAMES, monthShare, parseDate } from './money.js';
+import { MONTH_NAMES, monthShare, parseDate, inMonth, monthName, monthSpan } from './money.js';
+import { periodOf, periodAdd, periodBounds } from './period.js';
 import { monthPlan, cashNow } from './home.js';
 import { holidaysBetween, holidayGoalName, lastHolidayExtra } from './calendar.js';
 import { installmentOf, similarText } from './statement.js';
@@ -15,8 +16,11 @@ import { loanDueIn, investPattern } from './assets.js';
 const sum = (list, f = (x) => x) => list.reduce((s, x) => s + f(x), 0);
 const isExpense = (t) => t.type !== 'income';
 
-function fullMonthsBefore(today, n) {
-  return Array.from({ length: n }, (_, i) => { const d = new Date(today.getFullYear(), today.getMonth() - 1 - i, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+// The household's months carry s, the day they start (money.js); 1 = calendar months.
+const withS = (mo, s) => (s > 1 ? { ...mo, s } : mo);
+function fullMonthsBefore(today, n, s = 1) {
+  const cur = periodOf(today, s);
+  return Array.from({ length: n }, (_, i) => withS(periodAdd(cur, -1 - i), s));
 }
 
 function average(txs, months, pick) {
@@ -37,7 +41,7 @@ export function samePayee(a, b) {
   return sa.length >= 2 && sa === sb;
 }
 
-const monthOf = (t, months) => { const d = parseDate(t.tx_date); return months.findIndex((mo) => mo.y === d.y && mo.m === d.m); };
+const monthOf = (t, months) => months.findIndex((mo) => inMonth(t, mo));
 
 // The fixed payments of the last 3 full months, as items: lines with a
 // similar description are one item (rent is rent, even when one month's
@@ -46,8 +50,8 @@ const monthOf = (t, months) => { const d = parseDate(t.tx_date); return months.f
 // does not turn the rent into a variable expense. It counts once, at its
 // latest month's amount, when it was paid last month or in at least two
 // of the three months (a one-time line marked fixed is not a payment).
-export function fixedItems(txs, today) {
-  const months = fullMonthsBefore(today, 3);
+export function fixedItems(txs, today, s = 1) {
+  const months = fullMonthsBefore(today, 3, s);
   const items = [];
   for (const t of txs) {
     if (!isExpense(t) || t.spread === 'year' || installmentOf(t.description)) continue;
@@ -71,8 +75,8 @@ export function fixedItems(txs, today) {
 // flight, a deposit to investments). Left out of the regular month, since
 // they do not come back every month; the forecast says which ones.
 export const ONE_OFF = 1500;
-export function oneOffs(txs, today) {
-  const months = fullMonthsBefore(today, 3);
+export function oneOffs(txs, today, s = 1) {
+  const months = fullMonthsBefore(today, 3, s);
   const lines = txs.filter((t) => isExpense(t) && t.spread !== 'year' && t.nature !== 'fixed' && !installmentOf(t.description) && monthOf(t, months) >= 0);
   return lines.filter((t) => (Number(t.amount) || 0) >= ONE_OFF && String(t.description || '').trim()
     && !lines.some((o) => o !== t && monthOf(o, months) !== monthOf(t, months) && samePayee(o.description || '', t.description)));
@@ -89,15 +93,15 @@ function median(vals) {
 // The household's regular month, from history.
 // skip: lines kept out of the regular month (deposits to investments, which
 // the forecast counts on their own line when they are regular).
-export function baseline(allTxs, today, skip = null) {
+export function baseline(allTxs, today, skip = null, s = 1) {
   const txs = skip ? allTxs.filter((t) => !skip(t)) : allTxs;
-  const months = fullMonthsBefore(today, 3);
-  const items = fixedItems(txs, today);
+  const months = fullMonthsBefore(today, 3, s);
+  const items = fixedItems(txs, today, s);
   const fixedIds = new Set(items.flatMap((it) => it.lines));
   // Every line of a fixed item, in any month, is out of the variable average
   // (as is a line marked fixed that is not a regular payment).
   const isFixed = (t) => t.nature === 'fixed' || fixedIds.has(t) || items.some((it) => samePayee(it.desc, t.description || ''));
-  const once = new Set(oneOffs(txs, today));
+  const once = new Set(oneOffs(txs, today, s));
   return {
     income: average(txs, months, (t) => t.type === 'income'),
     fixed: sum(items, (it) => it.amount),
@@ -111,7 +115,7 @@ export function baseline(allTxs, today, skip = null) {
 
 // Payments marked "spread over the year" come round again 12 months later.
 function yearly(txs, mo) {
-  return txs.filter((t) => isExpense(t) && t.spread === 'year' && (() => { const d = parseDate(t.tx_date); return d.y === mo.y - 1 && d.m === mo.m; })())
+  return txs.filter((t) => isExpense(t) && t.spread === 'year' && inMonth(t, { ...mo, y: mo.y - 1 }))
     .map((t) => ({ label: 'תשלום שנתי: ' + t.description, amount: -(Number(t.amount) || 0), kind: 'yearly' }));
 }
 
@@ -147,14 +151,15 @@ function loansIn(loans, mo, today, first) {
 }
 
 function plannedIn(goals, mo) {
-  return goals.filter((g) => g.target_date && (() => { const d = parseDate(g.target_date); return d.y === mo.y && d.m === mo.m; })())
+  return goals.filter((g) => g.target_date && inMonth({ tx_date: g.target_date }, mo))
     .map((g) => ({ label: 'מתוכנן: ' + g.name, amount: -Math.max(0, (Number(g.target_amount) || 0) - (Number(g.saved_amount) || 0)), kind: 'planned' }))
     .filter((x) => x.amount < 0);
 }
 
 function holidaysIn(goals, txs, mo) {
   const out = [];
-  for (const h of holidaysBetween(new Date(mo.y, mo.m, 1), new Date(mo.y, mo.m + 1, 0))) {
+  const b = periodBounds(mo, mo.s || 1);
+  for (const h of holidaysBetween(b.start, new Date(b.end.getFullYear(), b.end.getMonth(), b.end.getDate() - 1))) {
     if (goals.some((g) => g.name === holidayGoalName(h))) continue;
     const extra = lastHolidayExtra(h.key, h.date, txs);
     if (extra) out.push({ label: h.name + ' (לפי מה שהחג עלה בפעם הקודמת)', amount: -extra, kind: 'holiday', holiday: h });
@@ -179,7 +184,7 @@ function scenarioLines(scenarios, i) {
 // not taken yet), when balances are known.
 export function householdForecast(data, today = new Date(), scenarios = []) {
   const cash = cashNow(data.accounts || [], data.cards || [], data.txs || [], today, data.cardPending || []);
-  return forecast({ txs: data.txs || [], goals: data.goals || [], installments: data.installments || [], loans: data.loans || [], categories: data.categories || [], budgets: data.budgets || [], income: data.income || [], today, startBalance: cash.known ? cash.free : null, scenarios, toldExtra: cash.known ? cash.toldExtra || 0 : 0 });
+  return forecast({ txs: data.txs || [], goals: data.goals || [], installments: data.installments || [], loans: data.loans || [], categories: data.categories || [], budgets: data.budgets || [], income: data.income || [], today, startBalance: cash.known ? cash.free : null, scenarios, toldExtra: cash.known ? cash.toldExtra || 0 : 0, startDay: data.monthStartDay || 1 });
 }
 
 // income: the household's expected monthly income lines (what they told the
@@ -189,20 +194,22 @@ export function householdForecast(data, today = new Date(), scenarios = []) {
 // toldExtra: card purchases told to the advisor and not in the lines yet.
 // They are in the start balance already (as a card charge to come), so this
 // month's expected spending is that much smaller: counted once, not twice.
-export function forecast({ txs, goals = [], installments = [], loans = [], categories = [], budgets = [], income = [], today, startBalance = null, scenarios = [], months = 6, toldExtra = 0 }) {
+// startDay: the day the household's month starts; each month is then its own
+// (10.11 to 9.12), named by the calendar month most of its days fall in.
+export function forecast({ txs, goals = [], installments = [], loans = [], categories = [], budgets = [], income = [], today, startBalance = null, scenarios = [], months = 6, toldExtra = 0, startDay = 1 }) {
+  const s = startDay > 1 ? startDay : 1;
   // Deposits to investments: out of the average. Regular ones come back
   // every month on a line of their own; a one-off is not expected again.
   const invest = investPattern(txs, categories, today);
   const anyInvest = categories.length > 0 && txs.some((t) => isExpense(t) && invest.isInv(t));
-  const base = baseline(txs, today, anyInvest ? (t) => isExpense(t) && invest.isInv(t) : null);
-  const plan = monthPlan({ txs, budgets, today });
+  const base = baseline(txs, today, anyInvest ? (t) => isExpense(t) && invest.isInv(t) : null, s);
+  const plan = monthPlan({ txs, budgets, today, startDay: s });
   const expected = sum(Array.isArray(income) ? income : [], (l) => Number(l && l.amount) || 0);
   const monthlyIncome = expected > 0 ? expected : base.income;
   let balance = startBalance ?? 0;
   const out = [];
   for (let i = 0; i < months; i++) {
-    const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
-    const mo = { y: d.getFullYear(), m: d.getMonth() };
+    const mo = withS(periodAdd(periodOf(today, s), i), s);
     let lines;
     if (i === 0) {
       // Only what is still to come this month moves the balance.
@@ -219,14 +226,14 @@ export function forecast({ txs, goals = [], installments = [], loans = [], categ
         ...(invest.recurring ? [{ label: 'הפקדה קבועה להשקעות (לפי ' + invest.months + ' החודשים האחרונים)', amount: -invest.monthly, kind: 'saving' }] : [])
       ];
     }
-    const paidNow = i === 0 ? txs.filter((t) => isExpense(t) && (() => { const d = parseDate(t.tx_date); return d.y === mo.y && d.m === mo.m; })()) : [];
+    const paidNow = i === 0 ? txs.filter((t) => isExpense(t) && inMonth(t, mo)) : [];
     lines.push(...installmentsIn(installments, mo, paidNow), ...loansIn(loans, mo, today, i === 0), ...plannedIn(goals, mo), ...holidaysIn(goals, txs, mo), ...scenarioLines(scenarios, i));
     lines = lines.filter((l) => Math.round(l.amount) !== 0);
     const net = sum(lines, (l) => l.amount);
     balance += net;
-    out.push({ index: i, month: mo, name: MONTH_NAMES[mo.m] + ' ' + mo.y, short: MONTH_NAMES[mo.m], lines, net, end: balance });
+    out.push({ index: i, month: mo, name: s > 1 ? monthName(mo) + ' (' + monthSpan(mo) + ')' : MONTH_NAMES[mo.m] + ' ' + mo.y, short: s > 1 ? monthName(mo) : MONTH_NAMES[mo.m], lines, net, end: balance });
   }
-  const skipped = oneOffs(anyInvest ? txs.filter((t) => !(isExpense(t) && invest.isInv(t))) : txs, today).map((t) => ({ description: t.description, amount: Number(t.amount) || 0, date: t.tx_date }));
+  const skipped = oneOffs(anyInvest ? txs.filter((t) => !(isExpense(t) && invest.isInv(t))) : txs, today, s).map((t) => ({ description: t.description, amount: Number(t.amount) || 0, date: t.tx_date }));
   return { months: out, base, skipped, expectedIncome: expected, regularNet: monthlyIncome - base.fixed - base.variable - (invest.recurring ? invest.monthly : 0), investMonthly: invest.recurring ? invest.monthly : 0, hasBalance: startBalance !== null && startBalance !== undefined };
 }
 
@@ -248,8 +255,8 @@ export function verdict(fc) {
 
 // Where a cut would help most: the biggest variable categories of the last
 // 3 months that are over their budget, or simply the biggest.
-export function cutIdeas(txs, categories, budgets, today, n = 2) {
-  const months = fullMonthsBefore(today, 3);
+export function cutIdeas(txs, categories, budgets, today, n = 2, s = 1) {
+  const months = fullMonthsBefore(today, 3, s);
   const byId = new Map(categories.map((c) => [c.id, c]));
   const budgetOf = new Map(budgets.map((b) => [b.category_id, Number(b.monthly_amount) || 0]));
   const spent = new Map();

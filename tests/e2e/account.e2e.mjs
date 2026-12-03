@@ -433,6 +433,42 @@ test('owner inbox: an unsent answer waits in the reply box, is kept as typed, an
   await page.close();
 });
 
+test('the nightly email\'s button opens the owner dashboard itself, also after signing in; never for anyone else', async () => {
+  const OWNER = 'budgetapp2852@gmail.com';
+  const link = server.base + '/app/?go=profile%2Fadmin#/home';
+  const { page, errors } = await open({ email: OWNER });
+  const j = (b) => (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+  await page.route('**/api/admin/stats', j({ active: { day: 1, week: 1, month: 1 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }));
+  await page.route('**/api/admin/live', j({ users: 0, visitors: 0, screens: {}, devices: { mobile: 0, desktop: 0 }, installed: 0 }));
+  await page.route('**/api/admin/feedback', j({ items: [] }));
+  await page.route('**/api/admin/reengage', j({ count: 0, preview: null }));
+  // Signed in: straight to the dashboard, and the mark leaves the address.
+  await page.goto(link);
+  await page.waitForSelector('.admin-tile');
+  assert.ok(!page.url().includes('go='), 'the address is clean');
+  // Signed out: sign in first (Google comes back to the app without the mark), then the dashboard.
+  const token = await page.evaluate(() => { const k = 'sb-bwwupwbakefjhwropdin-auth-token'; const t = localStorage.getItem(k); localStorage.removeItem(k); return t; });
+  await page.goto(link);
+  await page.waitForSelector('.login');
+  await page.evaluate((t) => localStorage.setItem('sb-bwwupwbakefjhwropdin-auth-token', t), token);
+  await page.goto(server.base + '/app/#/home');
+  await page.waitForSelector('.admin-tile');
+  // Taken once: opening the app again is the home screen.
+  await page.reload();
+  await page.waitForSelector('.hero');
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('.admin-tile').count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+  // Someone else with the same link: the home screen, no dashboard.
+  const other = await open();
+  await other.page.goto(link);
+  await other.page.waitForSelector('.hero');
+  await other.page.waitForTimeout(800);
+  assert.equal(await other.page.locator('.admin-tile').count(), 0);
+  await other.page.close();
+});
+
 test('owner inbox: swipe left sends the ready answer after a moment (undo stops it), swipe right sets it aside until tomorrow', async () => {
   const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
   const acts = [];
