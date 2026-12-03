@@ -237,7 +237,7 @@ export function Shell({ tab, session }) {
   const close = () => setOverlay(null);
 
   return html`
-    <div class=${'shell' + (desktop && navMini ? ' nav-mini' : '') + (desktop && !railOn ? ' no-rail' : '') + (floating && floatOpen ? ' float-open' : '')}>
+    <div class=${'shell' + (tab === 'shop' ? ' on-shop' : '') + (desktop && navMini ? ' nav-mini' : '') + (desktop && !railOn ? ' no-rail' : '') + (floating && floatOpen ? ' float-open' : '')}>
       <${Sidebar} tabs=${tabs} mini=${navMini} onMini=${() => setMini(!navMini)} tab=${tab} badges=${{ ...badges, profile: answers }} profile=${profile} onAdd=${() => setOverlay('add')} onImport=${session.household ? () => openImport(null) : null} onLearn=${() => setOverlay('learn')} onProfile=${() => { setProfileView('main'); setOverlay('profile'); }} />
       <main class="shell-main">
         ${IS_DEMO && html`<div class="demo-bar" role="note">חשבון הדמו · מה שמשנים כאן נשמר בחשבון הדמו<button type="button" onClick=${() => window.close()}>לסגור את הלשונית</button></div>`}
