@@ -226,7 +226,14 @@ test('prices: the household picks the certifiers it relies on once, then every i
   }, OWNER);
   const { calls } = await priceRoutes(page, { db, found: { 'קפה': [{ barcode: '3001', name: 'קפה נמס 200 גרם', names: 'קפה נמס 200 גרם', maker: 'קלייה', qty: 200, unit: 'גרם', offers: [{ chain: 'x', chain_name: 'רשת א', price: 21 }], kosher: { owner_cert: 'הרב לנדא' } }] } });
   await page.click('.shop-cost');
-  // First the kashrut question: which certifiers, several at once, saved for the household.
+  // The first visit shows the prices at once (no preference, nothing saved),
+  // and asks the kashrut above them; "עוד…" opens the full list.
+  const ask = page.locator('.pp-ask');
+  await ask.waitFor();
+  await page.waitForSelector('.price-item');
+  assert.equal(db.tables.price_prefs.length, 0, 'nothing saved before the family says');
+  await ask.locator('.chip', { hasText: 'עוד' }).click();
+  // Which certifiers, several at once, saved for the household.
   const picker = page.locator('.price-certs');
   assert.equal(await picker.locator('button:has-text("לשמור")').isDisabled(), true, 'nothing picked yet');
   await picker.locator('.chip', { hasText: 'העדה החרדית' }).click();
@@ -1330,7 +1337,7 @@ test('on a computer the tab uses the width: lists beside the comparing, two colu
   assert.ok((await box(page, '.shop-side')).x + (await box(page, '.shop-side')).width <= (await box(page, '.shop-main')).x + 1, 'the side cards to the left of the list');
   // Prices: across the whole width, the sum beside the products.
   await page.click('.shop-cost');
-  await page.getByRole('button', { name: /בלי העדפה/ }).first().click();
+  await page.locator('.pp-ask-any').click();
   await page.waitForSelector('.pp-hero');
   const hero = await box(page, '.pp-hero');
   const list = await box(page, '.pp-list');
@@ -1447,6 +1454,60 @@ test('prices on the list: a family that has not set up the comparison sees no pr
   await page.waitForTimeout(1200);
   assert.equal(await page.locator('.shop-cost-line, .shop-price').count(), 0);
   assert.equal(calls.search.length, 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('prices, the first visit: the cheapest at once, and the kashrut in one tap (רבנות / מהדרין / בד"ץ); the question goes once answered', async () => {
+  const { page, db, errors } = await open(375, (d) => {
+    d.tables.shopping_items = [
+      { id: 's1', household_id: d.hid, name: 'חלב 3%', qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null },
+      { id: 's2', household_id: d.hid, name: 'ביצים', qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:01:00Z', cleared_at: null }
+    ];
+    d.tables.price_prefs = [];
+    d.tables.household_area = [];
+  }, OWNER);
+  await priceRoutes(page, { db });
+  await page.click('.shop-cost');
+  // No question before the prices: no kashrut list, no area step.
+  await page.locator('.pp-hero').waitFor();
+  assert.equal(await page.locator('.price-area-pick, .price-certs').count(), 0);
+  const ask = page.locator('.pp-ask');
+  assert.deepEqual((await ask.locator('.chip').allTextContents()).map((t) => t.trim()), ['רבנות', 'מהדרין', 'בד"ץ', 'עוד…']);
+  if (process.env.PREVIEW_DIR) await page.screenshot({ path: process.env.PREVIEW_DIR + '/first-visit.png' });
+  // Readable in light and dark.
+  await page.evaluate(AXE);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(700);
+    const v = await page.evaluate(async () => (await window.axe.run(document.querySelector('.price-panel'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] }, resultTypes: ['violations'] })).violations.map((x) => x.id + ': ' + x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')));
+    assert.deepEqual(v, [], scheme);
+    if (process.env.PREVIEW_DIR) await page.locator('.pp-ask').screenshot({ path: process.env.PREVIEW_DIR + '/ask-' + scheme + '.png' });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  // One tap: the Haredi certifiers, saved for the household, and the question is gone.
+  await ask.locator('.chip', { hasText: 'בד"ץ' }).click();
+  for (let i = 0; i < 50 && !db.tables.price_prefs.length; i++) await page.waitForTimeout(100);
+  const certs = db.tables.price_prefs[0].certs;
+  assert.ok(certs.includes('בד"ץ העדה החרדית') && certs.includes('הרב לנדא'));
+  assert.ok(!certs.includes('רבנות') && !certs.includes('רבנות מהדרין'));
+  assert.equal(await page.locator('.pp-ask').count(), 0);
+  if (process.env.PREVIEW_DIR) await page.screenshot({ path: process.env.PREVIEW_DIR + '/after-pick.png' });
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('prices, the first visit: "לא צריך, ככה טוב" saves no preference and the question does not come back', async () => {
+  const { page, db, errors } = await open(375, (d) => {
+    d.tables.shopping_items = [{ id: 's1', household_id: d.hid, name: 'חלב 3%', qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null }];
+    d.tables.price_prefs = [];
+  }, OWNER);
+  await priceRoutes(page, { db });
+  await page.click('.shop-cost');
+  await page.locator('.pp-ask-any').click();
+  for (let i = 0; i < 50 && !db.tables.price_prefs.length; i++) await page.waitForTimeout(100);
+  assert.equal(db.tables.price_prefs[0].kosher, 'any');
+  assert.equal(await page.locator('.pp-ask').count(), 0);
   assert.deepEqual(errors, []);
   await page.close();
 });
