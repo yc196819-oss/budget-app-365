@@ -2,6 +2,7 @@ import { html } from '../../lib/html.js';
 import { useState } from 'preact/hooks';
 import { adminToday, adminEmail } from '../../data/account.js';
 import { HEALTH, todaySummary, healthCounts } from '../../domain/people-health.js';
+import { duration } from '../../domain/admin.js';
 
 const dm = (iso) => (iso ? String(iso).slice(5, 10).split('-').reverse().join('.') : '—');
 
@@ -41,7 +42,8 @@ export function TodayCard() {
 export function PeopleCard({ users, aiCost, costNote, sharing }) {
   const [filter, setFilter] = useState('all');
   const counts = healthCounts(users);
-  const shown = users.filter((u) => filter === 'all' || u.health.level === filter);
+  // Who spends the most time in the app first.
+  const shown = users.filter((u) => filter === 'all' || u.health.level === filter).sort((a, b) => (b.minutes || 0) - (a.minutes || 0));
   return html`<div class="card stack per-user people">
     <b>המשתמשים (30 יום)</b>
     <span class="muted" style="font-size:14px;line-height:1.55">שם כפי שנתנו באפליקציה, ומה הם עשו (בלי סכומים ובלי מה שכתבו). המייל מופיע רק בלחיצה. החשבונות שלך לא נספרים. עלות AI החודש, של כולם: <b class="num">$${aiCost}</b>${costNote}.</span>
@@ -49,7 +51,7 @@ export function PeopleCard({ users, aiCost, costNote, sharing }) {
     <div class="chips" role="group" aria-label="סינון">${[['all', 'הכול', users.length], ...Object.entries(HEALTH).map(([k, h]) => [k, h.name, counts[k] || 0])].map(([k, l, n]) => html`<button type="button" class="chip" aria-pressed=${String(filter === k)} onClick=${() => setFilter(k)}>${l} · ${n}</button>`)}</div>
     <div class="people-list">${shown.map((u) => html`<div class="people-row" key=${u.who}>
       <span class="people-top"><b>${u.name || html`בלי שם · <bdi dir="ltr">${u.who}</bdi>`}</b><span class="muted">הצטרף ${dm(u.joined)} · נראה ${dm(u.lastSeen)}</span></span>
-      <span class="people-did">${[u.opens + ' כניסות', u.imports + ' פירוטים', u.importFails ? u.importFails + ' נכשלו' : '', u.added + ' הוספות', u.asked + ' שאלות', u.aiCalls ? u.tokens.toLocaleString('he-IL') + ' טוקנים · $' + u.cost.toFixed(2) : '', u.shares ? 'שיתף ' + u.shares : '', u.friends ? 'הצטרפו דרכו ' + u.friends : ''].filter(Boolean).join(' · ')}</span>
+      <span class="people-did">${[u.minutes ? 'זמן באתר ' + duration(u.minutes) : '', u.opens + ' כניסות', u.imports + ' פירוטים', u.importFails ? u.importFails + ' נכשלו' : '', u.added + ' הוספות', u.asked + ' שאלות', u.aiCalls ? u.tokens.toLocaleString('he-IL') + ' טוקנים · $' + u.cost.toFixed(2) : '', u.shares ? 'שיתף ' + u.shares : '', u.friends ? 'הצטרפו דרכו ' + u.friends : ''].filter(Boolean).join(' · ')}</span>
       ${u.health.reasons && u.health.reasons.length > 0 && html`<span class="people-why">${u.health.reasons.join(' · ')}</span>`}
       <span style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><${Chip} health=${u.health} /><${Reveal} who=${u.who} /></span>
     </div>`)}</div>

@@ -1,5 +1,5 @@
 import { html } from '../../lib/html.js';
-import { categoryRows, totalsFor, MONTH_NAMES } from '../../domain/money.js';
+import { categoryRows, totalsFor, monthShort } from '../../domain/money.js';
 import { catColor } from '../../domain/colors.js';
 import { money, signed } from '../../domain/format.js';
 
@@ -22,7 +22,7 @@ export function ReportView({ txs, categories, budgets, periodMonths, period }) {
         ${perMonth.map((x) => html`<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:120px">
           <small class="num" style=${'font-size:9px;font-weight:800;color:' + (x.net < 0 ? 'var(--danger)' : 'var(--income)')}>${(x.net < 0 ? '−' : '+') + (Math.abs(x.net) >= 1000 ? (Math.abs(x.net) / 1000).toFixed(1) + 'K' : Math.round(Math.abs(x.net)))}</small>
           <span class="col" style=${'height:' + Math.max(4, Math.round((x.expense / maxSpent) * 80)) + 'px;width:100%;max-width:24px;border-radius:6px;background:' + (x.net < 0 ? 'var(--danger)' : 'var(--income)')}></span>
-          <small>${MONTH_NAMES[x.mo.m].slice(0, 3)}</small>
+          <small>${monthShort(x.mo)}</small>
         </div>`)}
       </div>
       <span class="faint" style="font-size:12px">גובה העמודה: כמה יצא · ירוק נגמר בפלוס, אדום במינוס · ${neg} מתוך 12 חודשים במינוס</span>

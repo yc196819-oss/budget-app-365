@@ -1855,6 +1855,19 @@ app.post('/api/telemetry', telemetryLimiter, async (req, res) => {
 });
 // "Still here": once a minute from each open app, for the owner's live count.
 const presence = ops.presenceStore();
+// Minutes in the app (usage_minutes), saved every 5 minutes; a failed save
+// keeps them for the next try.
+const usageMeter = ops.usageMeter();
+async function saveUsage() {
+  if (!supabaseAdmin) return;
+  const rows = usageMeter.drain();
+  if (!rows.length) return;
+  const { error } = await supabaseAdmin.rpc('usage_add', { p_rows: rows });
+  if (error) { usageMeter.putBack(rows); console.error('usage save failed:', error.message); }
+}
+setInterval(() => { saveUsage().catch(() => {}); }, 5 * 60000).unref();
+// A deploy stops the server: the last minutes are saved first (a few seconds at most).
+process.once('SIGTERM', () => { Promise.race([saveUsage().catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]).then(() => process.exit(0)); });
 const presenceLimiter = rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.ip });
 app.post('/api/presence', presenceLimiter, async (req, res) => {
   const b = req.body || {};
@@ -1862,6 +1875,7 @@ app.post('/api/presence', presenceLimiter, async (req, res) => {
   if (/^[\w-]{8,40}$/.test(key)) {
     const userId = await optionalUser(req).catch(() => null);
     presence.beat({ key, userId, screen: String(b.screen || ''), device: b.device, installed: b.installed });
+    usageMeter.count(userId);
   }
   return res.status(204).end();
 });
@@ -1939,12 +1953,14 @@ app.get('/api/admin/stats', requireAuth, async (req, res) => {
     if (!(await isAdmin(req.authUserId))) return res.status(403).json({ error: 'not allowed' });
     const since = new Date(Date.now() - 60 * 86400000).toISOString();
     const month = new Date(Date.now() - 30 * 86400000).toISOString();
-    const [ev, er, calls, people] = await Promise.all([
+    const [ev, er, calls, people, used] = await Promise.all([
       allRows(() => supabaseAdmin.from('app_events').select('user_id,name,at').gte('at', since).order('at', { ascending: false })),
       supabaseAdmin.from('app_errors').select('message,path,at,source').gte('at', new Date(Date.now() - 7 * 86400000).toISOString()).order('at', { ascending: false }).limit(2000),
       allRows(() => supabaseAdmin.from('ai_calls').select('user_id,provider,model,input_tokens,output_tokens,at').gte('at', month).order('at')),
       // Ids, sign-up dates and names reach the dashboard; an email only on request.
-      listAllUsers()
+      listAllUsers(),
+      // Saved minutes in the app (a missing table only means none yet).
+      allRows(() => supabaseAdmin.from('usage_minutes').select('user_id,day,minutes').gte('day', month.slice(0, 10)).order('day')).then((r) => r, () => ({ data: [] }))
     ]);
     const all = (people.data && people.data.users) || [];
     // The owner's own accounts (by id; the emails stay here) are left out of
@@ -1964,10 +1980,14 @@ app.get('/api/admin/stats', requireAuth, async (req, res) => {
     const byLabel = new Map([...info.values()].map((x) => [x.label, x]));
     const costs = per.users.map((u) => u.cost).filter((c) => c > 0).sort((a, b) => a - b);
     const medianCost = costs.length ? costs[Math.floor(costs.length / 2)] : 0;
+    // Minutes in the app (30 days): saved ones, today's not saved yet, and an
+    // estimate from actions for the days before saving started.
+    const use = ops.usage({ rows: [...((used && used.data) || []), ...usageMeter.pending()], events, days: 30, exclude: owners });
+    const minutesByLabel = new Map([...use.byUser].map(([id, m]) => [ops.alias(id, ADMIN_SALT), m]));
     per.users = per.users.map((u) => {
       const x = byLabel.get(u.who) || {};
       const z = shareByLabel.get(u.who) || { shares: 0, friends: 0 };
-      return { ...u, name: x.name || '', shares: z.shares, friends: z.friends, health: ops.healthOf({ ...x, joined: u.joined, lastSeen: u.lastSeen, imports: u.imports, importFails: u.importFails, asked: u.asked, cost: u.cost, medianCost }) };
+      return { ...u, minutes: minutesByLabel.get(u.who) || 0, name: x.name || '', shares: z.shares, friends: z.friends, health: ops.healthOf({ ...x, joined: u.joined, lastSeen: u.lastSeen, imports: u.imports, importFails: u.importFails, asked: u.asked, cost: u.cost, medianCost }) };
     });
     let members = supabaseAdmin.from('memberships').select('user_id', { count: 'exact', head: true });
     if (owners.length) members = members.not('user_id', 'in', '(' + owners.join(',') + ')');
@@ -1980,7 +2000,7 @@ app.get('/api/admin/stats', requireAuth, async (req, res) => {
     return res.json({
       ...ops.stats({ events, errors: er.data || [] }), members: memberCount || 0, signedUp: signedUp.length, ...per,
       live: presence.snapshot(Date.now(), owners), funnel: funnel || null, sharing: sh.totals, daily: ops.daily({ events, calls: calls.data || [], days: 30 }),
-      cohorts: ops.cohorts({ users: signedUp, info, events }), upload: ops.uploadFunnel(events),
+      cohorts: ops.cohorts({ users: signedUp, info, events }), upload: ops.uploadFunnel(events), usage: { since: use.since, byDay: use.byDay },
       feed: insights.feed({ events, users: signedUp, nameOf: (id) => String((info.get(id) || {}).name || '').split(' ')[0] })
     });
   } catch (err) {
@@ -3646,9 +3666,13 @@ app.get('/api/admin/feedback', requireAuth, async (req, res) => {
   const { data: drafts } = ids.length ? await supabaseAdmin.from('feedback_drafts').select('feedback_id,text').in('feedback_id', ids) : { data: [] };
   const draftOf = {};
   for (const d of drafts || []) draftOf[d.feedback_id] = d.text;
+  // Set aside until a day ("למחר"); a missing table only means none.
+  const { data: snoozes } = ids.length ? await supabaseAdmin.from('feedback_snooze').select('feedback_id,until,snoozed_at').in('feedback_id', ids) : { data: [] };
+  const snoozeOf = {};
+  for (const z of snoozes || []) snoozeOf[z.feedback_id] = { until: z.until, at: z.snoozed_at };
   const by = {};
   for (const m of msgs || []) (by[m.feedback_id] = by[m.feedback_id] || []).push(m);
-  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '' })) });
+  return res.json({ items: rows.map((f) => ops.threadView(f, by[f.id] || [], { name: names[f.user_id] || '', label: ops.alias(f.user_id, ADMIN_SALT), draft: draftOf[f.id] || '', snooze: snoozeOf[f.id] || null })) });
 });
 // Answer (and close, or ask and keep open), a note only the owner sees,
 // status, pin, archive, unread/seen.
@@ -3663,6 +3687,17 @@ app.post('/api/admin/feedback/:id', requireAuth, async (req, res) => {
       : supabaseAdmin.from('feedback_drafts').delete().eq('feedback_id', fid);
     const { error: dErr } = await q;
     if (dErr) return res.status(500).json({ error: 'failed' });
+    return res.json({ ok: true });
+  }
+  // Set aside until a day, or back now (nothing is sent to the person).
+  const snooze = ops.ownerSnooze(req.body);
+  if (snooze !== undefined) {
+    const fid = String(req.params.id);
+    const q = snooze
+      ? supabaseAdmin.from('feedback_snooze').upsert({ feedback_id: fid, until: snooze, snoozed_at: new Date().toISOString() }, { onConflict: 'feedback_id' })
+      : supabaseAdmin.from('feedback_snooze').delete().eq('feedback_id', fid);
+    const { error: zErr } = await q;
+    if (zErr) return res.status(500).json({ error: 'failed' });
     return res.json({ ok: true });
   }
   const act = ops.ownerAction(req.body);

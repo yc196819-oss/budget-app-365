@@ -104,6 +104,8 @@ test('the owner makes a link, sees it once, and can cancel it', async () => {
   await page.click('button[aria-label^="פרופיל והגדרות"]');
   await page.click('text=לוח בעלים');
   await page.click('.admin-tile:has-text("מחירי סופר")');
+  // On a phone, the tools are in their own tab.
+  await page.click('.admin-tabs button:has-text("כלים לבדיקה")');
   const card = page.locator('.admin-guest');
   // A test link (a list of its own); "הבית שלנו" would share the owner's list.
   assert.equal(await card.locator('input[type=radio]').count(), 2);

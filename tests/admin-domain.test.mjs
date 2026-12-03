@@ -76,3 +76,10 @@ test('main screen: the saved tile order keeps new tiles and drops old ones; two 
   assert.deepEqual(swap(['a', 'b', 'c'], 'a', 'c'), ['c', 'b', 'a']);
   assert.deepEqual(swap(['a', 'b'], 'a', 'x'), ['a', 'b']);
 });
+
+test('a request set aside until tomorrow does not wait', () => {
+  const now = new Date('2026-12-02T10:00:00Z');
+  const items = [{ id: 'a', last_by: 'user', last_at: '2026-12-02T08:00:00Z' }, { id: 'b', last_by: 'user', last_at: '2026-12-02T09:00:00Z' }];
+  assert.deepEqual(waiting(items, { a: { until: '2026-12-03', at: '2026-12-02T09:30:00Z' } }, now).map((x) => x.id), ['b']);
+  assert.deepEqual(waiting(items).map((x) => x.id), ['b', 'a']);
+});

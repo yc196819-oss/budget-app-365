@@ -2,10 +2,13 @@ import { html } from '../../lib/html.js';
 import { Sheet } from '../../components/Sheet.js';
 import { money } from '../../domain/format.js';
 
+const dm = (iso) => Number(iso.slice(8, 10)) + '.' + Number(iso.slice(5, 7));
+
 // How the hero numbers were computed, so they can be trusted.
 export function HeroSheet({ plan, onClose, catName = () => '' }) {
   const end = plan.projectedEnd;
   return html`<${Sheet} title="החודש במספרים" onClose=${onClose}>
+    ${plan.startDay > 1 && html`<p class="muted" style="font-size:14px;margin:0">החודש שלכם מתחיל ב-${plan.startDay}: מ-${dm(plan.from)} עד ${dm(plan.until)}.</p>`}
     <div class="facts">
       ${plan.hasBudget && html`<div><span>תקציב חודשי</span><b class="num">${money(plan.budget)}</b></div>`}
       <div><span>הוצאתם עד היום</span><b class="num">${money(plan.spent)}</b></div>

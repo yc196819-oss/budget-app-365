@@ -9,13 +9,16 @@ let browser;
 before(async () => { server = await startServer(); browser = await launchBrowser(); });
 after(async () => { await browser?.close(); server?.stop(); });
 
-const today = new Date();
+// A fixed day in the middle of a month: on the 1st-4th of a real month these
+// dates would fold onto one day (or into the month before).
+const today = new Date(2026, 10, 18, 10);
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const day = (n) => iso(new Date(today.getFullYear(), today.getMonth(), Math.max(1, today.getDate() - n)));
 
 async function open(width = 390) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
-  const db = makeFakeDb();
+  await page.clock.setFixedTime(today);
+  const db = makeFakeDb(today);
   db.tables.bank_accounts.push({ id: 'a2', household_id: db.hid, name: 'חיסכון בבנק השני', balance: 5000 });
   db.tables.transactions.push(
     { id: 'tout', household_id: db.hid, type: 'expense', amount: 2000, description: 'העברה לחשבון אחר', tx_date: day(2), account_id: 'a1', source: 'import', nature: 'variable', spread: 'month' },

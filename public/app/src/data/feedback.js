@@ -62,7 +62,7 @@ export function useFeedbackUnread(userId) {
 export async function adminFeedback() {
   try { return (await api('/api/admin/feedback')).items || []; } catch (_e) { return null; }
 }
-// { message, close, mail } | { note } | { status } | { pinned } | { archived } | { unread: true } | { seen: true }
+// { message, close, mail } | { note } | { snooze: 'YYYY-MM-DD' | null } | { status } | { pinned } | { archived } | { unread: true } | { seen: true }
 export function setFeedback(id, body) {
   return api('/api/admin/feedback/' + encodeURIComponent(id), { method: 'POST', body });
 }
@@ -116,3 +116,4 @@ export async function imageUrl(path) {
   if (!res.ok) return null;
   return URL.createObjectURL(await res.blob());
 }
+

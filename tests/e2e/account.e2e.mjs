@@ -433,6 +433,72 @@ test('owner inbox: an unsent answer waits in the reply box, is kept as typed, an
   await page.close();
 });
 
+test('owner inbox: swipe left sends the ready answer after a moment (undo stops it), swipe right sets it aside until tomorrow', async () => {
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  const acts = [];
+  const at = new Date().toISOString();
+  const items = [
+    { id: 'f1', who: 'רון', label: '#abc123', kind: 'bug', status: 'new', created_at: at, last_at: at, last_by: 'user', unread: 1, pinned: false, archived: false, closed: false, helped: null, readByUser: false,
+      draft: 'היי רון, תיקנו. נסו שוב.', messages: [{ author: 'user', text: 'הייבוא נתקע', created_at: at }] },
+    { id: 'f2', who: 'נועה', label: '#def456', kind: 'idea', status: 'new', created_at: at, last_at: at, last_by: 'user', unread: 0, pinned: false, archived: false, closed: false, helped: null, readByUser: false,
+      draft: '', messages: [{ author: 'user', text: 'רעיון לקטגוריות', created_at: at }] }
+  ];
+  await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 1, week: 1, month: 1 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
+  await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":0,"visitors":0,"screens":{},"devices":{"mobile":0,"desktop":0},"installed":0}' }));
+  await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
+  await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
+  await page.route('**/api/admin/feedback/f*', (r) => { acts.push({ id: r.request().url().split('/').pop(), ...JSON.parse(r.request().postData()) }); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  await page.click('.admin-tile:has-text("פניות")');
+  const row = (who) => page.locator('.admin-inbox .inbox-swipe', { hasText: who });
+  await row('רון').locator('.inbox-ready').waitFor();
+  const swipe = async (who, dx) => {
+    await row(who).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const b = await row(who).boundingBox();
+    const y = b.y + b.height / 2;
+    const x = b.x + b.width / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y + 1);
+    await page.mouse.up();
+  };
+  // Left on a ready answer: gone from the list, nothing sent yet, "ביטול" brings it back.
+  await swipe('רון', -180);
+  await page.waitForSelector('.toast:has-text("התשובה תישלח לרון")');
+  assert.equal(await row('רון').count(), 0, 'the row left the list');
+  await page.click('.toast button:has-text("ביטול")');
+  await row('רון').waitFor();
+  await page.waitForTimeout(5600);
+  assert.deepEqual(acts, [], 'undo: nothing was sent');
+  // Again, and this time it goes after the toast.
+  await swipe('רון', -180);
+  for (let i = 0; i < 70 && !acts.length; i++) await page.waitForTimeout(100);
+  assert.deepEqual(acts, [{ id: 'f1', message: 'היי רון, תיקנו. נסו שוב.', close: true, mail: true }]);
+  // A short pull springs back and a tap still opens it.
+  await swipe('נועה', -40);
+  assert.equal(await row('נועה').count(), 1);
+  // Left without a ready answer: it stays, and says why.
+  await swipe('נועה', -180);
+  await page.waitForSelector('.toast:has-text("אין תשובה מוכנה")');
+  assert.equal(await row('נועה').count(), 1);
+  // Right: set aside until tomorrow, found under "למחר", and back with one tap.
+  await swipe('נועה', 180);
+  await page.waitForSelector('.toast:has-text("הפנייה של נועה תחזור מחר")');
+  assert.equal(await row('נועה').count(), 0);
+  await page.click('.admin-inbox .chip:has-text("למחר")');
+  await row('נועה').waitFor();
+  await row('נועה').locator('.inbox-row').click();
+  await page.click('.inbox-thread button[aria-label="אפשרויות"]');
+  await page.click('button:has-text("להחזיר לרשימה")');
+  assert.equal(acts.filter((a) => a.id === 'f2' && a.message).length, 0, 'setting aside sends nothing to the person');
+  const z = acts.filter((a) => a.id === 'f2' && 'snooze' in a);
+  assert.match(z[0].snooze, /^\d{4}-\d{2}-\d{2}$/, 'kept on the server until a day');
+  assert.equal(z[z.length - 1].snooze, null, 'and back from the menu');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('a wrong file is removed whole: every line it brought, after a second tap to be sure', async () => {
   const { page, errors, db } = await open({
     setup: (d) => {
@@ -647,7 +713,8 @@ test('owner on a phone: the main screen has the numbers and a button for each pa
   const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
   await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 7, week: 20, month: 40 }, retention: { started: 10, cameBack: 3, pct: 30 }, members: 1, use: [], errors: { week: 2, top: [] }, aiCost30d: 4.2,
     daily: [{ day: '2026-11-07', active: 5, cost: 0.1 }, { day: '2026-11-08', active: 7, cost: 0.38 }], funnel: { signups: 9, household: 7, tx: 2, import: 2, cameBack: 0, oldEnough: 0, byDay: { '2026-11-08': 3, '2026-11-07': 2 } },
-    cohorts: [{ week: '2026-11-08', signups: 5, household: 4, withData: 1, imported: 1, oldEnough: 0, cameBack: 0 }] }) }));
+    cohorts: [{ week: '2026-11-08', signups: 5, household: 4, withData: 1, imported: 1, oldEnough: 0, cameBack: 0 }],
+    usage: { since: '2026-11-08', byDay: [{ day: '2026-11-07', minutes: 30, people: 3, estimate: true }, { day: '2026-11-08', minutes: 95, people: 5, estimate: false }] } }) }));
   await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":3,"visitors":0,"screens":{},"devices":{"mobile":3,"desktop":0},"installed":0}' }));
   await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' }));
   await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
@@ -664,18 +731,44 @@ test('owner on a phone: the main screen has the numbers and a button for each pa
   assert.match(await hero.textContent(), /נרשמו 3/);
   assert.match(await hero.textContent(), /עלות AI \$0\.38/);
   assert.match(await hero.textContent(), /השבוע נרשמו 5, 1 מהם כבר עם נתונים/);
+  // Time in the app today: in total and per person who was in.
+  assert.match(await hero.textContent(), /זמן באתר היום 1:35 שע׳ · 19 דק׳ לאדם/);
   // "השבוע" swaps the numbers.
   await s.locator('.bt-bar button:has-text("השבוע")').click();
   assert.match(await hero.textContent(), /20פעילים השבוע/);
   assert.match(await hero.textContent(), /נרשמו 5/);
+  // The week holds a day from before the saving started: marked as an estimate.
+  assert.match(await hero.textContent(), /זמן באתר השבוע 2:05 שע׳ · 16 דק׳ לאדם \(הערכה\)/);
   // No requests wait; the system tile shows this week's failures.
   assert.match(await s.locator('.admin-tile[data-k="inbox"]').textContent(), /אין פניות שמחכות לך/);
   assert.match(await s.locator('.admin-tile[data-k="system"]').textContent(), /2תקלות השבוע/);
   // Nothing long on the main screen: the parts open on their own page.
   assert.equal(await s.locator('.admin-funnel').count(), 0);
   await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
-  await s.locator('.admin-funnel').waitFor();
+  // Inside, the same look: a big card with the number that matters, small tiles, then tabs.
+  await s.locator('.admin-page-hero').waitFor();
+  assert.match(await s.locator('.admin-page-hero').textContent(), /פעילות ומשתמשים7פעילים היום/);
+  assert.deepEqual(await s.locator('.admin-mini span').allTextContents(), ['השבוע', 'החודש', 'זמן באתר היום']);
   assert.equal(await s.locator('.admin-bento').count(), 0);
+  // The first tab: minutes each day, the estimate drawn lighter.
+  assert.equal(await s.locator('.admin-time .admin-bar').count(), 2);
+  assert.equal(await s.locator('.admin-time .admin-bar.is-guess').count(), 1);
+  assert.equal(await s.locator('.admin-funnel').count(), 0);
+  await s.locator('.admin-tabs button:has-text("צמיחה")').click();
+  await s.locator('.admin-funnel').waitFor();
+  await s.locator('button:has-text("לוח הבעלים")').click();
+  await s.locator('.admin-bento').waitFor();
+  // The live island opens into what is going on now; a row opens its part.
+  await s.locator('.admin-island-pill').click();
+  assert.match(await s.locator('.admin-island-body').textContent(), /מחוברים עכשיו: 3/);
+  await s.locator('.admin-island-row:has-text("מחוברים עכשיו")').click();
+  await s.locator('.admin-page-hero').waitFor();
+  await s.locator('button:has-text("לוח הבעלים")').click();
+  // The command bar: typing a part's name and Enter opens it.
+  await s.locator('.admin-cmd').click();
+  await s.locator('.admin-cmd-open input').fill('תקלות');
+  await s.locator('.admin-cmd-open input').press('Enter');
+  await s.locator('.admin-sec-system').waitFor();
   await s.locator('button:has-text("לוח הבעלים")').click();
   await s.locator('.admin-bento').waitFor();
   // A sideways swipe goes back too.

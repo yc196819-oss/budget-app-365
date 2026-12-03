@@ -1,7 +1,7 @@
 import { html } from '../../lib/html.js';
 import { Segmented } from '../../components/Segmented.js';
 import { Icon } from '../../components/Icon.js';
-import { MONTH_NAMES, monthLabel, totalsFor, monthsBack } from '../../domain/money.js';
+import { MONTH_NAMES, monthLabel, monthShort, monthsSpan, totalsFor, monthsBack } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
 
 // Month / last-12-months switch, month arrows, and 12 small bars (how much
@@ -21,12 +21,12 @@ export function PeriodBar({ months, period, index, onPeriod, onIndex, txs }) {
             <b>${monthLabel(months[index])}</b>
             <button type="button" class="icon-btn" aria-label="החודש הבא" disabled=${index === months.length - 1} onClick=${() => onIndex(index + 1)}><span style="transform:scaleX(-1);display:flex"><${Icon} name="back" size=${18} stroke=${2.4} /></span></button>
           </div>`
-        : html`<b style="text-align:center;font-size:15px;padding:8px 0 2px">${MONTH_NAMES[first.m] + ' ' + first.y + ' – ' + MONTH_NAMES[last.m] + ' ' + last.y}</b>`}
+        : html`<b style="text-align:center;font-size:15px;padding:8px 0 2px">${first.s > 1 ? monthsSpan(first, last) : MONTH_NAMES[first.m] + ' ' + first.y + ' – ' + MONTH_NAMES[last.m] + ' ' + last.y}</b>`}
       <div class="strip">
         ${months.map((mo, i) => html`<button type="button" aria-pressed=${String(period === 'year' || i === index)}
             aria-label=${monthLabel(mo) + ': ' + money(totals[i])} title=${monthLabel(mo) + ': ' + money(totals[i])} onClick=${() => onIndex(i, true)}>
           <span class="col" style=${'height:' + Math.max(4, Math.round((totals[i] / max) * 34)) + 'px'}></span>
-          <small>${MONTH_NAMES[mo.m].slice(0, 3)}</small>
+          <small>${monthShort(mo)}</small>
         </button>`)}
       </div>
     </div>`;

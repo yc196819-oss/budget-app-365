@@ -1,5 +1,6 @@
 // The owner dashboard's small calculations: the greeting, how long ago,
 // where in the app people spend their actions, and the best day. Pure.
+import { isSnoozed } from './inbox.js';
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const MONTHS = ['בינואר', 'בפברואר', 'במרץ', 'באפריל', 'במאי', 'ביוני', 'ביולי', 'באוגוסט', 'בספטמבר', 'באוקטובר', 'בנובמבר', 'בדצמבר'];
@@ -59,8 +60,9 @@ export function record(daily = []) {
 
 // Requests that wait for the owner: open, not archived, and the person
 // wrote last. The newest first.
-export function waiting(items = []) {
-  return (items || []).filter((f) => !f.archived && !f.closed && f.last_by !== 'owner')
+// Requests set aside until tomorrow (f.snooze, or newer ones by id in snoozed) do not wait.
+export function waiting(items = [], snoozed = {}, now = new Date()) {
+  return (items || []).filter((f) => !f.archived && !f.closed && f.last_by !== 'owner' && !isSnoozed(f, snoozed, now))
     .sort((a, b) => String(b.last_at).localeCompare(String(a.last_at)));
 }
 
@@ -110,4 +112,50 @@ export function swap(order, a, b) {
   if (i < 0 || j < 0) return next;
   [next[i], next[j]] = [next[j], next[i]];
   return next;
+}
+
+// Minutes as people say them: "45 דק׳", "2:05 שע׳".
+export function duration(min = 0) {
+  const m = Math.max(0, Math.round(Number(min) || 0));
+  return m < 60 ? m + ' דק׳' : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' שע׳';
+}
+
+// Time in the app for "today" or "this week": in total and per person who was
+// in, and whether any of it is an estimate (days before minutes were saved).
+export function timeIn(usage, range = 'day') {
+  const days = (usage && usage.byDay) || [];
+  if (!days.length) return null;
+  const pick = range === 'week' ? days.slice(-7) : days.slice(-1);
+  const minutes = pick.reduce((n, d) => n + (Number(d.minutes) || 0), 0);
+  const people = pick.reduce((n, d) => n + (Number(d.people) || 0), 0);
+  return { minutes, perPerson: people ? Math.round(minutes / people) : 0, estimate: pick.some((d) => d.estimate) };
+}
+
+// Every usage event in plain Hebrew (the owner's "what people use" list).
+const EVENT_NAMES = {
+  app_open: 'פתיחות', open_desktop: 'פתיחות במחשב', open_mobile: 'פתיחות בטלפון (דפדפן)', open_installed: 'פתיחות באפליקציה המותקנת',
+  tx_add: 'הוספת תנועה', import_done: 'ייבוא', import_open: 'פתחו העלאה', import_fail: 'ייבוא שנכשל', export: 'ייצוא', restore: 'שחזור',
+  advisor_ask: 'שאלות ליועץ', advisor_talk: 'שיחה קולית', learn_auto: 'עדכון אוטומטי מהיועץ', learn_undo: 'ביטול עדכון של היועץ',
+  decision_open: 'החלטה חדשה', decision_message: 'הודעות ביחד', trip_plan: 'תכנון טיול', news_open: 'חדשות', lesson_done: 'שיעור', shortcut: 'קיצור דרך', howto: 'מדריך "איך עושים"',
+  guide_step: 'צעד במסלול התחלה', guide_skip: 'דילוג במסלול', guide_start: 'התחילו את מסלול ההתחלה', guide_upload: 'העלאה מתוך המסלול', guide_skip_step: 'דילוג על צעד במסלול',
+  onboard_0: 'הרשמה: מסך פתיחה', onboard_1: 'הרשמה: מי אתם', onboard_2: 'הרשמה: מה רלוונטי', onboard_3: 'הרשמה: כרטיסים', onboard_4: 'הרשמה: הכנסה', onboard_5: 'הרשמה: פרטיות', onboard_done: 'הרשמה הושלמה',
+  share: 'שיתוף עם חבר', share_joined: 'חבר הצטרף דרך שיתוף', share_in: 'נכנסו מקישור שיתוף', share_pick: 'בחרו איך לשתף',
+  repair_shown: 'הוצע תיקון נתונים', repair_fix: 'תיקנו נתונים', repair_skip: 'דילגו על תיקון',
+  first_value: 'חודש ראשון מהנתונים שלהם', shop_add: 'הוספה לרשימת קניות', shop_done: 'סימון "נקנה"', shop_reuse: 'רשימה שחזרה לשימוש',
+  picture_open: 'פתחו את "התמונה המלאה"', picture_add: 'הוסיפו מקור לתמונה', picture_check: 'בדקו את התמונה', picture_cards_only: 'רק כרטיסי אשראי', picture_cards_only_undo: 'ביטול "רק כרטיסים"',
+  transfer_mark: 'סימון העברה', transfer_undo: 'ביטול העברה', transfer_yes: 'אישרו העברה', transfer_no: 'לא העברה', transfer_days: 'שינוי ימי העברה',
+  move_bit_refund: 'ביט: החזר', move_bit_income: 'ביט: הכנסה', move_bit_own: 'ביט: בין חשבונות שלנו', move_invest_move: 'השקעה: העברה', move_invest_income: 'השקעה: הכנסה',
+  fixed_open: 'פתחו הוצאות קבועות', fixed_ok: 'אישרו הוצאה קבועה', fixed_link: 'קישרו הוצאה קבועה',
+  price_open: 'פתחו השוואת מחירים', price_pick: 'בחרו מוצר בהשוואה', price_notify: 'ביקשו התראה על מחיר'
+};
+const FILE_WORDS = { xlsx: 'אקסל', xls: 'אקסל ישן', csv: 'CSV', pdf: 'PDF', image: 'צילום', other: 'אחר' };
+const STEP_WORDS = { pick: 'לפני שבחרו קובץ', work: 'בזמן הקריאה', review: 'במסך הבדיקה', error: 'אחרי שגיאה' };
+export function eventName(n = '') {
+  if (EVENT_NAMES[n]) return EVENT_NAMES[n];
+  let m;
+  if ((m = /^mail_click_(\w+)$/.exec(n))) return 'לחיצה במייל (' + m[1] + ')';
+  if ((m = /^import_file_(\w+)$/.exec(n))) return 'העלו ' + (FILE_WORDS[m[1]] || m[1]);
+  if ((m = /^import_fail_(\w+)$/.exec(n))) return 'ייבוא נכשל (' + m[1] + ')';
+  if ((m = /^import_abandon_(\w+)$/.exec(n))) return 'יצאו מהעלאה ' + (STEP_WORDS[m[1]] || m[1]);
+  return n;
 }

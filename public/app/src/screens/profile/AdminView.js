@@ -10,15 +10,15 @@ import { InboxView } from './InboxView.js';
 import { KashrutTab } from './KashrutView.js';
 import { TodayCard, PeopleCard } from './PeopleView.js';
 import { Bento, useSwipeBack } from './AdminBento.js';
+import { PageHero, Tabs, LiveIsland, CommandBar } from './AdminPage.js';
 import { adminFeedback } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
-import { greeting, ago, areas, record } from '../../domain/admin.js';
+import { greeting, ago, areas, record, duration, waiting, night, timeIn, eventName } from '../../domain/admin.js';
 import { loadStart, loadState, kashrutList, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
 import { toCsv as kashrutCsv, sentBarcodes, readFilled, preselected, batches as kashrutBatches } from '../../domain/kashrutFile.js';
 import { CERTS, NOT_KOSHER, certFromText, size, sizeOfProduct, sizeText } from '../../domain/prices.js';
 
 const SCREEN_NAMES = { home: 'בית', money: 'כסף', together: 'ביחד', shop: 'קניות', plans: 'יעדים', assets: 'נכסים', login: 'כניסה', onboarding: 'הרשמה', other: 'אחר' };
-const NAMES = { app_open: 'פתיחות', open_desktop: 'פתיחות במחשב', open_mobile: 'פתיחות בטלפון (דפדפן)', open_installed: 'פתיחות באפליקציה המותקנת', tx_add: 'הוספת תנועה', import_done: 'ייבוא', advisor_ask: 'שאלות ליועץ', advisor_talk: 'שיחה קולית', decision_open: 'החלטה חדשה', decision_message: 'הודעות ביחד', trip_plan: 'תכנון טיול', news_open: 'חדשות', lesson_done: 'שיעור', shortcut: 'קיצור דרך', export: 'ייצוא', restore: 'שחזור', import_fail: 'ייבוא שנכשל', guide_step: 'צעד במסלול התחלה', guide_skip: 'דילוג במסלול', learn_auto: 'עדכון אוטומטי מהיועץ', learn_undo: 'ביטול עדכון של היועץ', onboard_0: 'הרשמה: מסך פתיחה', onboard_1: 'הרשמה: מי אתם', onboard_2: 'הרשמה: מה רלוונטי', onboard_3: 'הרשמה: כרטיסים', onboard_4: 'הרשמה: הכנסה', onboard_5: 'הרשמה: פרטיות', onboard_done: 'הרשמה הושלמה' };
 
 // "(of which $x yours, $y system tasks)" under the AI cost.
 function costParts(s) {
@@ -38,12 +38,14 @@ function CohortCard({ rows }) {
   const pct = (n, of) => (of ? Math.round((n / of) * 100) + '%' : '–');
   return html`<div class="card stack admin-cohorts"><b>לפי שבוע הרשמה</b>
     <span class="faint" style="font-size:12px;line-height:1.5">כמה נרשמו בכל שבוע, וכמה מהם הגיעו לכל שלב. "חזרו" נספר רק למי שנרשם לפני יותר מ-8 ימים.</span>
-    <div style="overflow-x:auto"><table class="admin-table">
-      <thead><tr><th>שבוע</th><th>נרשמו</th><th>משק בית</th><th>יש נתונים</th><th>העלו</th><th>חזרו אחרי שבוע</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr key=${r.week}><td>${dmy(r.week)}</td><td class="num">${r.signups}</td><td class="num">${r.household}</td>
-        <td class="num">${r.withData} <span class="faint">${pct(r.withData, r.signups)}</span></td><td class="num">${r.imported}</td>
-        <td class="num">${r.oldEnough ? html`${r.cameBack} <span class="faint">${pct(r.cameBack, r.oldEnough)}</span>` : html`<span class="faint">מוקדם</span>`}</td></tr>`)}</tbody>
-    </table></div>
+    <div class="admin-weeks">${rows.map((r) => html`<div class="admin-week" key=${r.week}>
+      <span class="admin-week-h"><b class="num">${dmy(r.week)}</b><span><b class="num">${r.signups}</b> נרשמו</span></span>
+      <span class="admin-week-steps">
+        <span>משק בית <b class="num">${r.household}</b></span>
+        <span>יש נתונים <b class="num">${r.withData}</b> <span class="faint num">${pct(r.withData, r.signups)}</span></span>
+        <span>העלו <b class="num">${r.imported}</b></span>
+        <span>חזרו ${r.oldEnough ? html`<b class="num">${r.cameBack}</b> <span class="faint num">${pct(r.cameBack, r.oldEnough)}</span>` : html`<span class="faint">מוקדם</span>`}</span>
+      </span></div>`)}</div>
   </div>`;
 }
 
@@ -340,6 +342,24 @@ function DailyChart({ daily }) {
     </div><span class="faint" style="font-size:11px">גובה = משתמשים פעילים ביום. מעבר עם העכבר מראה גם את עלות ה-AI.</span></div>`;
 }
 
+// Minutes in the app each day (two weeks). Days before minutes were saved
+// are an estimate from what people did, drawn lighter.
+function TimeChart({ usage }) {
+  const days = ((usage && usage.byDay) || []).slice(-14);
+  if (!days.length) return null;
+  const top = Math.max(1, ...days.map((d) => d.minutes));
+  const total = days.reduce((n, d) => n + d.minutes, 0);
+  return html`<div class="card stack admin-time">
+    <span style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>זמן באתר, 14 הימים האחרונים</b><b>${duration(total)}</b></span>
+    <div style="display:flex;align-items:flex-end;gap:4px;height:90px" aria-label="דקות באתר לפי יום">
+      ${days.map((d, i) => html`<div key=${d.day} title=${d.day + ': ' + duration(d.minutes) + ', ' + d.people + ' אנשים' + (d.estimate ? ' (הערכה)' : '')} style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;justify-content:flex-end;height:100%">
+        <i class=${'admin-bar' + (d.estimate ? ' is-guess' : '')} style=${'display:block;width:100%;border-radius:3px 3px 0 0;height:' + Math.max(2, Math.round((d.minutes / top) * 70)) + 'px;animation-delay:' + i * 35 + 'ms'}></i>
+        <span class="num faint" style="font-size:9px">${Number(d.day.slice(8))}</span></div>`)}
+    </div>
+    <span class="faint" style="font-size:12px">${usage.since ? 'נמדד מ-' + usage.since.slice(8, 10) + '.' + usage.since.slice(5, 7) + ': כל דקה שהאפליקציה פתוחה על המסך. הימים שלפני (בהיר) הם הערכה לפי הפעולות.' : 'עוד לא נמדד: זו הערכה לפי הפעולות באפליקציה. המדידה מתחילה עם העדכון.'} החשבונות שלך לא נספרים.</span>
+  </div>`;
+}
+
 // Where people spend their actions (30 days): a ring that draws itself.
 const AREA_COLORS = ['var(--accent)', 'var(--income)', '#7aa7e0', '#c98a3e', '#b07ad6', 'var(--danger)', 'var(--faint)'];
 function UseDonut({ use }) {
@@ -469,7 +489,8 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   const [load, setLoad] = useState(null);
   const [kosher, setKosher] = useState(null);
   const refresh = () => Promise.all([
-    adminStats().then((x) => { setS(x); if (x && x.live) setLive(x.live); }),
+    // Who is in now comes with the numbers; without it, asked at once.
+    adminStats().then((x) => { setS(x); if (x && x.live) setLive(x.live); else adminLive().then((l) => l && setLive(l), () => {}); }),
     adminFeedback().then((l) => setInbox(l || [])),
     loadState().then(setLoad, () => setLoad(null)),
     kashrutList().then((r) => setKosher(r && r.counts ? r.counts : null), () => setKosher(null))
@@ -500,47 +521,76 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   const [ver, setVer] = useState(null);
   useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
   const summary = s ? adminSummary(s) : '';
+  // The numbers each part's top card shows (from what the dashboard has).
+  const w = inbox ? waiting(inbox) : [];
+  const nt = night(load);
+  const tm = s ? timeIn(s.usage, 'day') : null;
+  const verAt = ver && ver.startedAt ? new Date(ver.startedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '';
   const sections = [
-    { key: 'ask', icon: 'spark', title: 'שאלו את הנתונים', sub: 'שאלה במילים, תשובה מה-AI', body: () => html`${s && html`<${AskCard} s=${s} />`}` },
-    { key: 'inbox', icon: 'chat', title: 'פניות', sub: 'פניות ותשובות, ומה קרה היום', body: () => html`<${TodayCard} /><${InboxView} />` },
-    { key: 'activity', icon: 'chart', title: 'פעילות ומשתמשים', sub: 'גרף, לפי שבוע הרשמה, איפה נעצרים, מי משתמש', body: () => html`
-    ${live && html`<div class="card stack admin-live" role="status">
-      <span style="display:flex;align-items:baseline;gap:10px"><span aria-hidden="true" style="width:10px;height:10px;border-radius:5px;background:var(--income);display:inline-block"></span>
-        <b style="font-size:17px">מחוברים עכשיו: <span class="num">${live.users}</span></b>
-        <span class="muted" style="font-size:13px">${live.visitors ? '+ ' + live.visitors + ' לא מחוברים (במסך הכניסה)' : ''}</span></span>
-      ${live.users + live.visitors > 0 && html`<span class="muted" style="font-size:13px">${Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(' · ')}</span>
-        <span class="faint" style="font-size:12px">טלפון ${live.devices.mobile} · מחשב ${live.devices.desktop} · מותקנת ${live.installed}</span>`}
-      <span class="faint" style="font-size:11px">מתעדכן כל 15 שניות. נספר מי שהאפליקציה פתוחה אצלו ב-2 הדקות האחרונות.</span>
-    </div>`}
-    ${s && html`
-      <div class="card admin-counts"><span>פעילים: היום <b class="num">${s.active.day}</b> · השבוע <b class="num">${s.active.week}</b> · החודש <b class="num">${s.active.month}</b></span>${today && html`<span>נרשמו היום <b class="num">${(f && f.byDay && f.byDay[today.day]) || 0}</b></span>`}</div>
-      <${DailyChart} daily=${s.daily} />
-      <${CohortCard} rows=${s.cohorts} />
-      <${UploadCard} u=${s.upload} />
-      ${f && html`<div class="card stack admin-funnel"><b>מהרשמה לשימוש (30 יום)</b>
-        ${[['נרשמו', f.signups], ['הקימו משק בית', f.household], ['הכניסו תנועות', f.tx], ['העלו פירוט', f.import], ['חזרו אחרי שבוע', f.cameBack]].map(([label, n]) => html`<div style="display:flex;align-items:center;gap:8px;font-size:13px">
-          <span style="width:110px">${label}</span>
-          <span style="flex:1;height:8px;background:var(--line);border-radius:4px;overflow:hidden"><i style=${'display:block;height:100%;background:var(--accent);width:' + (f.signups ? Math.round((n / f.signups) * 100) : 0) + '%'}></i></span>
-          <b class="num" style="width:60px;text-align:end">${n} <span class="faint" style="font-weight:400">${pct(n)}</span></b></div>`)}
-        ${f.oldEnough === 0 && html`<span class="faint" style="font-size:11px">"חזרו אחרי שבוע" נספר רק למי שנרשם לפני יותר משבוע.</span>`}
-      </div>`}
-      <div class="card stack"><b>חזרו אחרי שבוע</b>
-        <span class="muted" style="font-size:14px">${s.retention.pct === null ? 'עוד אין מספיק נתונים.' : html`<b class="num">${s.retention.pct}%</b> (${s.retention.cameBack} מתוך ${s.retention.started} שהתחילו לפני 8–60 יום)`}</span>
-        <span class="faint" style="font-size:12px">נרשמו: <span class="num">${s.signedUp ?? s.members}</span> · עם משק בית: <span class="num">${s.members}</span></span></div>
-      <div class="card stack"><b>מה משתמשים (30 יום)</b>
-        ${s.use.length === 0 ? html`<span class="muted">עוד אין.</span>` : s.use.map((u) => html`<div style="display:flex;justify-content:space-between"><span>${NAMES[u.name] || u.name}</span><b class="num">${u.count}</b></div>`)}</div>
-      <${UseDonut} use=${s.use} />
-      ${s.users && html`<${PeopleCard} users=${s.users} aiCost=${s.aiCost30d} costNote=${costParts(s)} sharing=${s.sharing} />`}
-`}` },
-    { key: 'mail', icon: 'mail', title: 'מיילים', sub: 'מיילי עזרה וסיכום חודשי', body: () => html`
-    ${back && back.campaigns && html`<${MailBoard} back=${back} setBack=${setBack} />`}
-    ${back && html`<${MonthlyMailCard} />`}` },
-    { key: 'prices', icon: 'cart', title: 'מחירי סופר', sub: 'קטלוג המוצרים מהרשתות', body: () => html`<${ShopAsUserCard} onLeave=${onClose} /><${GuestLinksCard} hid=${hid} />${back && html`<${SeedCard} />`}${back && html`<${PriceReachCard} />`}` },
-    { key: 'kashrut', icon: 'shield', title: 'כשרות', sub: 'תור מוצרים, מקורות ואישור הכשר', body: () => html`${back && html`<${KashrutTab} />`}${back && html`<details class="kr-old"><summary>הכלים הקודמים: סימון מהיר, המאגר הפתוח וקובץ</summary><${KosherCard} /></details>`}` },
-    { key: 'demo', icon: 'together', title: 'חשבון הדמו', sub: 'לפתוח בלי סיסמה, ולרענן את הנתונים', body: () => html`<${DemoCard} />` },
-    { key: 'system', icon: 'wrench', title: 'מצב המערכת', sub: s ? 'תקלות השבוע: ' + s.errors.week : 'תקלות ומה שבור', body: () => html`${ver && html`<span class="admin-ver faint">גרסת השרת: <b class="num">${ver.version || 'לא ידוע'}</b>${ver.startedAt ? ' · עלה ' + new Date(ver.startedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : ''}${ver.db ? html` · מסד הנתונים: <b class="num" title=${'בין ' + ver.db.min + ' ל-' + ver.db.max + ' מ"ש'}>${ver.db.ms} מ"ש</b>` : ''}</span>`}${s && html`
-      <div class="card stack"><b>תקלות השבוע: <span class="num">${s.errors.week}</span></b>
-        ${s.errors.top.map((e) => html`<div style="font-size:13px"><b class="num">${e.count}×</b> ${e.message}<div class="faint" style="font-size:11px">${e.path || ''}</div></div>`)}</div>`}` }
+    { key: 'ask', icon: 'spark', title: 'שאלו את הנתונים', sub: 'שאלה במילים, תשובה מה-AI', words: 'AI שאלה תשובה',
+      hero: () => html`<${PageHero} icon="spark" title="שאלו את הנתונים" line=${summary || 'שאלה במילים, והתשובה מה-AI לפי המספרים.'} />`,
+      body: () => html`${s && html`<${AskCard} s=${s} />`}` },
+    { key: 'inbox', icon: 'chat', title: 'פניות', sub: 'פניות ותשובות, ומה קרה היום', words: 'הודעות תשובה בעיה רעיון',
+      hero: () => html`<${PageHero} icon="chat" title="פניות" big=${inbox ? w.length : '…'} unit="מחכות לך" tone=${w.length ? 'warn' : ''}
+        line=${w[0] ? 'האחרונה: ' + w[0].who + ', ' + ago(w[0].last_at) : 'אין פניות שמחכות לך'}
+        minis=${inbox ? [{ label: 'לא נקראו', value: inbox.filter((x) => x.unread > 0 && !x.archived).length }, { label: 'פתוחות', value: inbox.filter((x) => !x.closed && !x.archived).length }, { label: 'תשובות מוכנות', value: inbox.filter((x) => x.draft && !x.closed).length, tone: 'ok' }] : []} />`,
+      body: () => html`<${InboxView} onChange=${setInbox} /><${TodayCard} />` },
+    { key: 'activity', icon: 'chart', title: 'פעילות ומשתמשים', sub: 'גרף, זמן באתר, לפי שבוע הרשמה, מי משתמש', words: 'משתמשים פעילים זמן נרשמו גרף',
+      hero: () => html`<${PageHero} icon="chart" title="פעילות ומשתמשים" big=${s ? s.active.day : '…'} unit="פעילים היום"
+        line=${live ? 'מחוברים עכשיו: ' + live.users + (live.users ? ' (' + Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(', ') + ')' : '') : ''}
+        minis=${s ? [{ label: 'השבוע', value: s.active.week }, { label: 'החודש', value: s.active.month }, tm && { label: 'זמן באתר היום', value: duration(tm.minutes), text: true }] : []} />`,
+      body: () => s && html`<${Tabs} id="activity" all=${wide} tabs=${[['now', 'סקירה'], ['people', 'משתמשים'], ['grow', 'צמיחה'], ['use', 'שימוש']]}>${(tab) => html`
+        ${tab === 'now' && html`
+          ${live && html`<div class="card stack admin-live" role="status">
+            <b>מחוברים עכשיו: <span class="num">${live.users}</span>${live.visitors ? html` <span class="muted" style="font-weight:400;font-size:13px">+ ${live.visitors} לא מחוברים (במסך הכניסה)</span>` : ''}</b>
+            ${live.users + live.visitors > 0 && html`<span class="muted" style="font-size:13px">${Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(' · ')}</span>
+              <span class="faint" style="font-size:12px">טלפון ${live.devices.mobile} · מחשב ${live.devices.desktop} · מותקנת ${live.installed}</span>`}
+            <span class="faint" style="font-size:12px">מתעדכן כל 15 שניות. נספר מי שהאפליקציה פתוחה אצלו ב-2 הדקות האחרונות.</span></div>`}
+          <div class="card admin-counts"><span>פעילים: היום <b class="num">${s.active.day}</b> · השבוע <b class="num">${s.active.week}</b> · החודש <b class="num">${s.active.month}</b></span>${today && html`<span>נרשמו היום <b class="num">${(f && f.byDay && f.byDay[today.day]) || 0}</b></span>`}</div>
+          <${DailyChart} daily=${s.daily} />
+          <${TimeChart} usage=${s.usage} />`}
+        ${tab === 'people' && s.users && html`<${PeopleCard} users=${s.users} aiCost=${s.aiCost30d} costNote=${costParts(s)} sharing=${s.sharing} />`}
+        ${tab === 'grow' && html`
+          ${f && html`<div class="card stack admin-funnel"><b>מהרשמה לשימוש (30 יום)</b>
+            ${[['נרשמו', f.signups], ['הקימו משק בית', f.household], ['הכניסו תנועות', f.tx], ['העלו פירוט', f.import], ['חזרו אחרי שבוע', f.cameBack]].map(([label, n]) => html`<div class="admin-funnel-row">
+              <span>${label}</span><span class="admin-funnel-bar"><i style=${'width:' + (f.signups ? Math.round((n / f.signups) * 100) : 0) + '%'}></i></span>
+              <b class="num">${n} <span class="faint" style="font-weight:400">${pct(n)}</span></b></div>`)}
+            ${f.oldEnough === 0 && html`<span class="faint" style="font-size:12px">"חזרו אחרי שבוע" נספר רק למי שנרשם לפני יותר משבוע.</span>`}
+          </div>`}
+          <${CohortCard} rows=${s.cohorts} />
+          <div class="card stack"><b>חזרו אחרי שבוע</b>
+            <span class="muted" style="font-size:14px">${s.retention.pct === null ? 'עוד אין מספיק נתונים.' : html`<b class="num">${s.retention.pct}%</b> (${s.retention.cameBack} מתוך ${s.retention.started} שהתחילו לפני 8–60 יום)`}</span>
+            <span class="faint" style="font-size:12px">נרשמו: <span class="num">${s.signedUp ?? s.members}</span> · עם משק בית: <span class="num">${s.members}</span></span></div>`}
+        ${tab === 'use' && html`
+          <${UseDonut} use=${s.use} />
+          <div class="card stack admin-use"><b>מה משתמשים (30 יום)</b>
+            ${s.use.length === 0 ? html`<span class="muted">עוד אין.</span>` : s.use.map((u) => html`<div class="admin-use-row"><span>${eventName(u.name)}</span><b class="num">${u.count}</b></div>`)}</div>
+          <${UploadCard} u=${s.upload} />`}`}<//>` },
+    { key: 'mail', icon: 'mail', title: 'מיילים', sub: 'מיילי עזרה וסיכום חודשי', words: 'מייל דיוור סיכום חודשי',
+      hero: () => html`<${PageHero} icon="mail" title="מיילים" big=${back && back.campaigns ? back.campaigns.reduce((n, c) => n + (c.count || 0), 0) : null} unit="אנשים מחכים למייל עזרה"
+        line=${back && back.mail && back.mail.ready === false ? 'שליחת מיילים עוד לא מוכנה בשרת.' : 'מיילי עזרה למי שנתקע, וסיכום חודשי למי שביקש.'} />`,
+      body: () => html`${back && back.campaigns && html`<${MailBoard} back=${back} setBack=${setBack} />`}${back && html`<${MonthlyMailCard} />`}` },
+    { key: 'prices', icon: 'cart', title: 'מחירי סופר', sub: 'טעינת הלילה, הקטלוג, וכלים לבדיקה', words: 'רשתות טעינה לילה קטלוג קישור',
+      hero: () => html`<${PageHero} icon="cart" title="מחירי סופר" big=${nt ? nt.ok + '/' + nt.total : '…'} unit="רשתות נטענו" tone=${nt && nt.status === 'failed' ? 'bad' : nt && nt.status === 'partial' ? 'warn' : ''}
+        line=${!nt ? '' : nt.status === 'running' ? 'הטעינה רצה עכשיו.' : nt.status === 'none' ? 'עוד לא הייתה טעינה.' : nt.status === 'ok' ? 'כל הרשתות נטענו' + (nt.hours != null ? ', לפני ' + nt.hours + ' שעות.' : '.') : 'לא נטענו: ' + nt.failed.join(', ') + '.'}
+        minis=${nt && nt.status !== 'none' && nt.status !== 'running' ? [{ label: 'מחירים בטעינה', value: (nt.added || 0).toLocaleString('he-IL') }, { label: 'רשתות שלא נטענו', value: nt.failed.length, tone: nt.failed.length ? 'bad' : 'ok' }, nt.hours != null ? { label: 'שעות מאז', value: nt.hours } : null] : []} />`,
+      body: () => html`<${Tabs} id="prices" all=${wide} tabs=${[['load', 'טעינה'], ['tools', 'כלים לבדיקה']]}>${(tab) => html`
+        ${tab === 'load' && html`${back && html`<${SeedCard} />`}${back && html`<${PriceReachCard} />`}`}
+        ${tab === 'tools' && html`<${ShopAsUserCard} onLeave=${onClose} /><${GuestLinksCard} hid=${hid} />`}`}<//>` },
+    { key: 'kashrut', icon: 'shield', title: 'כשרות', sub: 'תור מוצרים, מקורות ואישור הכשר', words: 'הכשר מוצרים תור',
+      hero: () => html`<${PageHero} icon="shield" title="כשרות" big=${kosher ? (kosher.pending || 0) + (kosher.conflict || 0) : '…'} unit="מחכים לבדיקה"
+        minis=${kosher ? [{ label: 'אושרו', value: kosher.verified || 0, tone: 'ok' }, { label: 'ידני', value: kosher.manual || 0 }, { label: 'סתירה', value: kosher.conflict || 0, tone: kosher.conflict ? 'bad' : '' }] : []} />`,
+      body: () => html`${back && html`<${KashrutTab} />`}${back && html`<details class="kr-old card"><summary>הכלים הקודמים: סימון מהיר, המאגר הפתוח וקובץ</summary><${KosherCard} /></details>`}` },
+    { key: 'demo', icon: 'together', title: 'חשבון הדמו', sub: 'לפתוח בלי סיסמה, ולרענן את הנתונים', words: 'דמו הדגמה',
+      hero: () => html`<${PageHero} icon="together" title="חשבון הדמו" line="משפחה לדוגמה, כדי להראות את האפליקציה בלי נתונים אמיתיים." />`,
+      body: () => html`<${DemoCard} />` },
+    { key: 'system', icon: 'wrench', title: 'מצב המערכת', sub: s ? 'תקלות השבוע: ' + s.errors.week : 'תקלות ומה שבור', words: 'תקלות שגיאות שרת גרסה',
+      hero: () => html`<${PageHero} icon="wrench" title="מצב המערכת" big=${s ? s.errors.week : '…'} unit="תקלות השבוע" tone=${s && s.errors.week ? 'bad' : ''}
+        line=${ver ? 'גרסת השרת ' + (ver.version || 'לא ידועה') + (verAt ? ', עלתה ' + verAt : '') : ''}
+        minis=${ver && ver.db ? [{ label: 'מסד הנתונים (מ"ש)', value: ver.db.ms }, { label: 'הכי מהיר', value: ver.db.min }, { label: 'הכי איטי', value: ver.db.max }] : []} />`,
+      body: () => s && html`<div class="card stack admin-errors"><b>מה נשבר השבוע</b>
+        ${s.errors.top.length === 0 ? html`<span class="bt-calm"><${Icon} name="check" size=${16} /> לא היו תקלות השבוע</span>` : s.errors.top.map((e) => html`<div class="admin-err"><span class="bt-chip down num">${e.count}×</span><span><span class="admin-err-m">${e.message}</span><small class="faint">${e.path || ''}</small></span></div>`)}
+        <span class="admin-ver faint">גרסת השרת: <b class="num">${(ver && ver.version) || 'לא ידוע'}</b></span></div>` }
   ];
   const open = sections.find((x) => x.key === section);
   const hi = greeting();
@@ -569,14 +619,20 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
       ${open ? html`<button type="button" class="btn-text" onClick=${close}>→ לוח הבעלים</button>`
         : html`<button type="button" class="btn-text" onClick=${onBack}>→ חזרה</button>`}
       ${!open && html`<span class="admin-hello"><b>${hi.hello}</b><small class="muted">${hi.date}</small></span>`}
-      ${live && html`<span class="admin-pill" role="status"><span class="admin-dot" aria-hidden="true"></span><b class="num">${live.users}</b> עכשיו</span>`}
+      ${open ? live && html`<span class="admin-pill" role="status"><span class="admin-dot" aria-hidden="true"></span><b class="num">${live.users}</b> עכשיו</span>`
+        : html`<${LiveIsland} live=${live} onOpen=${openPart} rows=${[
+          { key: 'activity', icon: 'chart', title: 'מחוברים עכשיו: ' + (live ? live.users : 0), text: live && live.users ? Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(' · ') : 'אף אחד כרגע' },
+          nt && { key: 'prices', icon: 'cart', title: 'טעינת הלילה: ' + nt.ok + '/' + nt.total, text: nt.status === 'ok' ? 'כל הרשתות נטענו' : nt.status === 'running' ? 'רצה עכשיו' : nt.failed.length ? 'לא נטענו: ' + nt.failed.join(', ') : 'עוד לא נטען', alert: nt.status === 'partial' || nt.status === 'failed', short: 'הלילה ' + nt.ok + '/' + nt.total },
+          inbox && { key: 'inbox', icon: 'chat', title: w.length ? w.length + ' פניות מחכות לך' : 'אין פניות שמחכות', text: w[0] ? w[0].who + ', ' + ago(w[0].last_at) : 'הכול נענה', alert: w.length > 0, short: w.length + ' פניות' }
+        ].filter(Boolean)} />`}
     </div>
     ${s === undefined && html`<span class="muted">טוען…</span>`}
     ${s === null && html`<span class="muted">הנתונים לא זמינים כרגע.</span>`}
+    ${!open && s && html`<${CommandBar} parts=${sections} s=${s} onOpen=${openPart} />`}
     ${!open && s && html`<${Record} daily=${s.daily} />`}
     ${!open && s !== undefined && html`<${Bento} s=${s} live=${live} inbox=${inbox} load=${load} kosher=${kosher} summary=${summary} skip=${wide ? ['ask'] : []} onOpen=${openPart} onRefresh=${refresh} />`}
     ${!open && wide && s && html`<div class="admin-row"><${AskCard} s=${s} /><${FeedCard} items=${s.feed} limit=${6} /></div>`}
     ${!open && !wide && s && html`<${FeedCard} items=${s.feed} limit=${4} />`}
-    ${open && html`<section ref=${secRef} key=${open.key} class=${'admin-sec admin-sec-' + open.key} aria-labelledby="adm-open"><h3 class="admin-sec-title" id="adm-open">${open.title}</h3><div class="stack">${open.body()}</div></section>`}
+    ${open && html`<section ref=${secRef} key=${open.key} class=${'admin-sec admin-sec-' + open.key} aria-labelledby="adm-open">${open.hero()}<div class="stack">${open.body()}</div></section>`}
   </div>`;
 }
