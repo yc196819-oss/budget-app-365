@@ -8,6 +8,8 @@ name: nightly backup
 # string) and BACKUP_PASSPHRASE (a long passphrase kept somewhere safe).
 # Restore: download the artifact, then
 #   gpg --decrypt backup.tar.gz.gpg | tar xz && psql "$NEW_DB_URL" -f roles.sql -f schema.sql -c 'SET session_replication_role = replica' -f data.sql
+# Errors from roles.sql about Supabase's own roles (such as supabase_admin)
+# are expected and harmless; restore-test.yml checks this once a month.
 on:
   schedule:
     - cron: '17 1 * * *'   # 03:17 / 04:17 in Israel

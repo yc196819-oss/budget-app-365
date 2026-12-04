@@ -1,0 +1,103 @@
+name: backup restore test
+
+# Once a month: the newest nightly backup is restored into an empty local
+# Supabase database on the runner, and every table must come back with the
+# same number of rows the backup holds. Proves the backup can really be used.
+# Nothing is uploaded and no data is printed: only table names that differ.
+on:
+  schedule:
+    - cron: '40 2 1 * *'   # the 1st of each month, after the nightly backup
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/restore-test.yml']
+
+permissions:
+  contents: read
+  actions: read   # to download the backup from the nightly backup run
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Find the newest backup
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/${{ github.repository }}/actions/workflows/backup.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          test -n "$run" && test "$run" != null
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.find.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: backup-*
+          path: dl
+          merge-multiple: true
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0   # fixed, see backup.yml
+      - name: Start an empty local Supabase database
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sb" && cd "$RUNNER_TEMP/sb"
+          supabase init > /dev/null
+          supabase db start
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client > /dev/null
+      - name: Decrypt and restore
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          LOCAL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r" && cd "$RUNNER_TEMP/r"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --decrypt "$GITHUB_WORKSPACE/dl/backup.tar.gz.gpg" | tar xz
+          # roles.sql also touches Supabase's own roles (such as supabase_admin),
+          # which already exist in any new project and only a superuser may
+          # change. Those lines fail there too and are harmless, so roles go
+          # first without stopping; the errors (role names only) are shown.
+          psql "$LOCAL" --quiet --file roles.sql > /dev/null 2> roles.err || true
+          echo "roles.sql: $(grep -c ERROR roles.err || true) lines skipped"
+          grep ERROR roles.err | sed 's/^psql:roles.sql:[0-9]*: //' | sort | uniq -c || true
+          # Our tables (schema public) are split from Supabase's own (auth,
+          # storage...). The local Supabase here can be a few versions behind
+          # the live one and already has rows of its own, so its own tables may
+          # not load exactly; a new project would be current. Our schema and
+          # our data must restore with no error at all.
+          awk -v own=data-public.sql -v sb=data-supabase.sql '
+            /^COPY /{ inn=1; out=($2 ~ /^"?public"?\./) ? own : sb }
+            !inn && /setval\(/{ if ($0 ~ /setval\(.("?)public"?\./) print > own; else print > sb; next }
+            !inn{ print > own; print > sb; next }
+            { print > out }
+            inn && /^\\\.$/{ inn=0 }' data.sql
+          psql "$LOCAL" --quiet --variable ON_ERROR_STOP=1 --single-transaction \
+            --file schema.sql \
+            --command 'SET session_replication_role = replica' \
+            --file data-public.sql > /dev/null
+          echo "our schema and data restored"
+          psql "$LOCAL" --quiet --command 'SET session_replication_role = replica' \
+            --file data-supabase.sql > /dev/null 2> sb.err || true
+          echo "Supabase's own tables: $(grep -c ERROR sb.err || true) did not load (see the counts below)"
+      - name: Every table has the rows the backup holds
+        env:
+          LOCAL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r"
+          awk '/^COPY /{t=$2; n=0; inn=1; next} inn && /^\\\.$/{print t, n; inn=0; next} inn{n++}' data.sql > expected.txt
+          tables=0; bad=0
+          while read -r t n; do
+            got=$(psql "$LOCAL" -At -c "select count(*) from $t")
+            tables=$((tables + 1))
+            if [ "$got" = "$n" ]; then continue; fi
+            case "$t" in
+              public.*|'"public".'*) echo "::error::$t does not match the backup"; bad=$((bad + 1)) ;;
+              *) echo "::warning::$t (Supabase's own table) does not match the backup" ;;
+            esac
+          done < expected.txt
+          test "$tables" -gt 20 || { echo "::error::only $tables tables in the backup"; exit 1; }
+          echo "$tables tables checked, $bad of ours differ"
+          test "$bad" -eq 0
+          rm -rf "$RUNNER_TEMP/r" "$GITHUB_WORKSPACE/dl"
