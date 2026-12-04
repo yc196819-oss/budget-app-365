@@ -217,10 +217,36 @@ export function previousList(items) {
   });
 }
 
-// Already on the open list (so it is not added twice).
+// One thing and many of it are the same item: "ביצה" and "ביצים",
+// "עגבנייה" and "עגבניות", "תפוח" and "תפוחים". Only a singular beside its
+// plural, so "חלב" is not "חלבה" and "לבן" is not "לבנה".
+const PLURAL = /(יים|יות|ים|ות)$/;
+function stemOf(w) {
+  if (PLURAL.test(w)) return { plural: true, stem: plainLetters(w.replace(PLURAL, '')) };
+  return { plural: false, stem: plainLetters(w.replace(/(ייה|יה|ה)$/, '')) };
+}
+export function sameThing(a, b) {
+  const x = key(a).split(' ');
+  const y = key(b).split(' ');
+  if (x.length !== y.length) return false;
+  return x.every((w, n) => {
+    if (w === y[n]) return true;
+    const s = stemOf(w);
+    const t = stemOf(y[n]);
+    return s.plural !== t.plural && s.stem.length >= 2 && s.stem === t.stem;
+  });
+}
+
+// Already on the open list (so it is not added twice), also as one or many.
 export function onList(items, name) {
   const k = key(name);
-  return items.some((i) => !i.cleared_at && key(i.name) === k);
+  return items.some((i) => !i.cleared_at && (key(i.name) === k || sameThing(i.name, name)));
+}
+// The name it is on the open list by ("ביצים" for "ביצה"), or null.
+export function onListAs(items, name) {
+  const k = key(name);
+  const hit = items.find((i) => !i.cleared_at && (key(i.name) === k || sameThing(i.name, name)));
+  return hit ? norm(hit.name) : null;
 }
 
 // The list as plain text, for an email or for printing.

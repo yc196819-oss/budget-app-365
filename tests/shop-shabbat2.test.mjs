@@ -51,3 +51,14 @@ test('round 2 (second Shabbat): the comparison counts "2-3" as three and "3 פח
   assert.equal(count('2-3'), 3);
   assert.equal(count('3 פחיות'), 3);
 });
+
+test('round 5 (second Shabbat): one and many of a thing are the same item on the list', async () => {
+  const { sameThing, onList, onListAs } = await import('../public/app/src/domain/shopping.js');
+  for (const [a, b] of [['ביצה', 'ביצים'], ['עגבנייה', 'עגבניות'], ['עגבניה', 'עגבניות'], ['מלפפון', 'מלפפונים'], ['תפוח', 'תפוחים'], ['בננה', 'בננות'], ['פיתה', 'פיתות'], ['גבינה לבנה', 'גבינות לבנות']]) assert.equal(sameThing(a, b), true, a + ' / ' + b);
+  for (const [a, b] of [['חלב', 'חלבה'], ['לבן', 'לבנה'], ['תה', 'תות'], ['חלב', 'חלב 3%'], ['עגבניות', 'עגבניות שרי']]) assert.equal(sameThing(a, b), false, a + ' / ' + b);
+  const items = [{ name: 'ביצים' }, { name: 'עגבניות שרי' }, { name: 'לחם', cleared_at: '2026-11-01' }];
+  assert.equal(onList(items, 'ביצה'), true);
+  assert.equal(onListAs(items, 'ביצה'), 'ביצים');
+  assert.equal(onList(items, 'עגבנייה'), false, 'cherry tomatoes are not tomatoes');
+  assert.equal(onList(items, 'לחם'), false, 'bought last time is not on the list');
+});

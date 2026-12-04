@@ -2,7 +2,7 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Loading } from '../../components/Loading.js';
-import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty } from '../../domain/shopping.js';
+import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
@@ -287,7 +287,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
 
   const add = async (list, from = 'typed') => {
     const fresh = list.filter((i) => !onList(items, i.name));
-    if (!fresh.length) { showToast(list.length === 1 ? list[0].name + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
+    if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
     setBusy(true);
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);

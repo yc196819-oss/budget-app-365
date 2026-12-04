@@ -74,3 +74,21 @@ test('round 4 (second Shabbat): a list gets a name of its own from the ⋯ menu 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 5 (second Shabbat): "ביצה" typed while "ביצים" is on the list is not added twice; the toast names what is there', async () => {
+  const לוי = HOUSEHOLDS.find((h) => h.name === 'לוי');
+  const { page, db, errors } = await openHousehold(לוי);
+  await page.fill('.shop-add input', 'ביצים, 2 ק"ג עגבניות');
+  await page.press('.shop-add input', 'Enter');
+  await page.waitForSelector('.shop-check >> nth=1');
+  await page.fill('.shop-add input', 'ביצה');
+  await page.press('.shop-add input', 'Enter');
+  await page.waitForSelector('.toast, [role=status]:has-text("כבר ברשימה")');
+  assert.match(await page.locator('body').innerText(), /ביצים כבר ברשימה/);
+  await page.fill('.shop-add input', 'עגבנייה, מלפפון');
+  await page.press('.shop-add input', 'Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.shop-check').length === 3);
+  assert.deepEqual(db.tables.shopping_items.map((i) => i.name).sort(), ['ביצים', 'מלפפון', 'עגבניות'].sort());
+  assert.deepEqual(errors, []);
+  await page.close();
+});
