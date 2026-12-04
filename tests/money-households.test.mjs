@@ -93,3 +93,21 @@ test('round 6: "כמה נכנס בחודש?" is filled in from what came in late
   // Refunds are not income; one month of income is not enough to say.
   assert.equal(incomeHint([{ type: 'income', amount: 500, nature: 'refund', tx_date: '2026-10-03' }, { type: 'income', amount: 9000, tx_date: '2026-11-01' }], new Date(2026, 11, 4)), null);
 });
+
+test('round 7: the suggested budget keeps the rent whole and cuts only what changes', async () => {
+  const { averages, suggestBudget } = await import('../public/app/src/domain/goals.js');
+  const h = HOUSEHOLDS.shapira;
+  const avg = averages({ txs: buildTxs(h), categories: CATEGORIES, today: todayOf(h), startDay: h.startDay });
+  // The household's own months (from the 10th), the 3 before this one.
+  assert.deepEqual(avg.months.map((m) => [m.m, m.s]), [[9, 10], [8, 10], [7, 10]]);
+  assert.equal(avg.byCat.get('c-home'), 6500);
+  assert.equal(avg.byFixed.get('c-home'), 6500);
+  // Before: 6,500 less 5% = 6,200, under the rent: "חריגה בדיור" every month.
+  assert.equal(suggestBudget(avg.byCat.get('c-home'), 0.05, avg.byFixed.get('c-home')), 6500);
+  assert.equal(suggestBudget(avg.byCat.get('c-food'), 0.05, avg.byFixed.get('c-food')), 3050);
+  // A rent of 4,830 with 1,000 of repairs: the rent stays, the repairs get the cut.
+  assert.equal(suggestBudget(5830, 0.05, 4830), 5800);
+  assert.equal(suggestBudget(5830, 0.1, 4830), 5750);
+  // Rounding never takes it under the rent.
+  assert.equal(suggestBudget(4830, 0.05, 4830), 4850);
+});
