@@ -305,7 +305,7 @@ export function allowed(product, pref) {
 const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים/i;
 // A flavour or an addition ("חמוץ חריף", "עם לימון", "נוגט"): still the
 // product, but the plain one comes first when the list says just "במבה".
-const FLAVOUR = /נענע|קמומיל|לואיזה|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
+const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
 const FLAVOUR_ALL = new RegExp(FLAVOUR.source, 'g');
 export function flavoured(name, query) {
   const found = String(name || '').match(FLAVOUR_ALL);
@@ -348,13 +348,13 @@ export function processed(name, query) {
 // What a person who writes just "מלח", "שמן זית" or "קמח" never means: a
 // different thing that shares the name (dishwasher salt, olive oil for
 // lamps). Never priced for the item unless asked.
-const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור/;
+const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער/;
 // A fancier kind of the same thing (a jar or a shaker, refined olive oil,
 // challah flour, basmati rice, Himalayan or sea salt): still it, but each
 // chain's plain one comes first, and only the plain ones stand in for each
 // other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
 // "שמן זית" each chain's cheapest olive oil).
-const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה/;
+const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה|עזים|כבשים|איפור|לפנים|אנטי קאלק|לניקוי|לחיטוי|לרצפ|לאסלה|לרהיטים|לשירותים|לקידוש|שניצל דג|שניצלוני|גן חיות/;
 // Any of the words found that the list did not ask for (every one counts:
 // "אורז פרסי" for "אורז" is Persian rice, though "אורז" was asked).
 const NOT_IT_ALL = new RegExp(NOT_IT.source, 'g');
