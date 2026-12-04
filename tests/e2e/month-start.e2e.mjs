@@ -80,3 +80,26 @@ test('money and the coming months: the household\'s months, from the 10th', asyn
   assert.deepEqual(plans.errors, []);
   await plans.page.close();
 });
+
+test('owner home on 4.12: an account whose lines stopped on 10.11 is named, with a button to upload its statement', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const DEC4 = new Date(2026, 11, 4, 10);
+  await page.clock.setFixedTime(DEC4);
+  const db = makeFakeDb(DEC4);
+  db.tables.goals = [];
+  db.tables.installments = [];
+  db.tables.households = [{ id: 'h1', name: 'בית', people: 3, income_expectations: [], month_start_day: 10 }];
+  // The current account's statement was last uploaded with lines up to 10.11.
+  db.tables.transactions = db.tables.transactions.filter((t) => t.card_id || t.tx_date <= '2026-11-10').map((t) => (t.card_id ? t : { ...t, account_id: 'a1' }));
+  const errors = collectErrors(page);
+  await mockSupabase(page, db);
+  await signIn(page, server.base);
+  await page.evaluate(() => { const k = 'sb-bwwupwbakefjhwropdin-auth-token'; const x = JSON.parse(localStorage.getItem(k)); x.user.email = 'budgetapp2852@gmail.com'; localStorage.setItem(k, JSON.stringify(x)); });
+  await page.goto(server.base + '/app/#/home');
+  await page.reload();
+  await page.waitForSelector('.hero-partial');
+  assert.match(await page.locator('.hero-partial').textContent(), /בחשבון "עו״ש" אין שורות מאז 10\.11/);
+  assert.ok(await page.locator('.hero-partial button:has-text("להעלות דף חשבון")').count());
+  assert.deepEqual(errors.filter((x) => !/status of 503/.test(x)), []);
+  await page.close();
+});
