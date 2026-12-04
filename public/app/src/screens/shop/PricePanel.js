@@ -206,6 +206,9 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   // list the person tapped from.
   const toStart = () => {
     const el = document.querySelector('.price-panel');
+    // In its own layer: that layer goes to its top (the list behind keeps its place).
+    const layer = el && el.closest('.price-layer');
+    if (layer) { layer.scrollTop = 0; return; }
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (el && el.scrollIntoView) el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   };

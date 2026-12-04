@@ -2638,3 +2638,20 @@ body.store-on { overflow: hidden; }
 .story-ask .btn { background: var(--hero-track); color: var(--hero-text); }
 .admin-story .btn-text { color: var(--hero-text); align-self: center; }
 .admin-story-btn { display: inline-flex; align-items: center; justify-self: center; gap: 6px; font-size: 13px; font-weight: 800; }
+
+/* The full price comparison in a place of its own: the whole screen on a
+   phone, a panel at the side on a computer, never above the list. */
+.price-layer {
+  position: fixed; inset: 0; z-index: 30; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  animation: rise .3s var(--out, ease) both; outline: none;
+}
+.price-layer .price-panel { display: flex; flex-direction: column; max-width: 720px; margin-inline: auto; }
+.price-layer .price-panel > .pp-hero { position: static; }
+.price-layer .price-head { position: sticky; top: calc(-12px - env(safe-area-inset-top, 0px)); z-index: 2; background: var(--surface); margin: -4px -4px 0; padding: 4px; }
+@media (min-width: 1024px) {
+  .price-layer { inset: 0 auto 0 0; width: min(560px, 46vw); padding: 16px; border-right: 1px solid var(--line); background: var(--surface-2); }
+  /* The list moves aside, so all of it stays in view beside the panel. */
+  body.pp-on .shell-main { margin-left: min(560px, 46vw); }
+}
+@media (prefers-reduced-motion: reduce) { .price-layer { animation: none; } }
