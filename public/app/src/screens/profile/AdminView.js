@@ -9,11 +9,13 @@ import { MailBoard } from './MailBoard.js';
 import { InboxView } from './InboxView.js';
 import { KashrutTab } from './KashrutView.js';
 import { TodayCard, PeopleCard } from './PeopleView.js';
-import { Bento, useSwipeBack } from './AdminBento.js';
+import { Bento, useSwipeBack, buzz } from './AdminBento.js';
 import { PageHero, Tabs, LiveIsland, CommandBar } from './AdminPage.js';
+import { MorningStory } from './AdminStory.js';
 import { adminFeedback } from '../../data/feedback.js';
 import { showToast } from '../../lib/toast.js';
-import { greeting, ago, areas, record, duration, waiting, night, timeIn, eventName } from '../../domain/admin.js';
+import { greeting, ago, areas, record, duration, waiting, night, timeIn, eventName, storySlides, storyDue } from '../../domain/admin.js';
+import { dayIL } from '../../domain/inbox.js';
 import { loadStart, loadState, kashrutList, kosherList, kosherConfirm, kosherOpenState, kosherOpenStart, kosherTodo } from '../../data/prices.js';
 import { toCsv as kashrutCsv, sentBarcodes, readFilled, preselected, batches as kashrutBatches } from '../../domain/kashrutFile.js';
 import { CERTS, NOT_KOSHER, certFromText, size, sizeOfProduct, sizeText } from '../../domain/prices.js';
@@ -290,7 +292,8 @@ function Record({ daily }) {
 
 // A question about the numbers, answered by the AI from totals only.
 const ASK_EXAMPLES = ['כמה נרשמו השבוע לעומת שבוע שעבר?', 'איפה אנשים נתקעים בהעלאה?', 'מה הכי השתנה בחודש האחרון?'];
-function AskCard({ s }) {
+// first: a question to ask at once (the insight tile's "why?").
+function AskCard({ s, first = '' }) {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(null);
@@ -301,6 +304,7 @@ function AskCard({ s }) {
     try { setAnswer({ q: t, text: (await adminAsk(t, s)).answer }); } catch (err) { setAnswer({ q: t, error: err.message || 'לא התקבלה תשובה. נסו שוב.' }); }
     setBusy(false);
   };
+  useEffect(() => { if (first) ask(first); }, [first]);
   return html`<div class="card stack admin-ask">
     <b class="admin-ask-title"><span class="admin-spark" aria-hidden="true"><${Icon} name="spark" size=${16} /></span>שאלו את הנתונים</b>
     <form class="admin-ask-row" onSubmit=${(e) => { e.preventDefault(); ask(); }}>
@@ -480,6 +484,7 @@ function GuestLinksCard({ hid = null }) {
   </div>`;
 }
 
+const STORY_KEY = 'adminStoryDay';
 export function AdminView({ onBack, onClose = null, hid = null }) {
   const [s, setS] = useState(undefined);
   const [live, setLive] = useState(null);
@@ -495,7 +500,17 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     loadState().then(setLoad, () => setLoad(null)),
     kashrutList().then((r) => setKosher(r && r.counts ? r.counts : null), () => setKosher(null))
   ]);
-  useEffect(() => { refresh(); }, []);
+  // The morning story opens by itself once a day, when everything has loaded.
+  const [story, setStory] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { refresh().catch(() => {}).finally(() => setReady(true)); }, []);
+  useEffect(() => {
+    if (!ready) return;
+    let seen = null;
+    try { seen = localStorage.getItem(STORY_KEY); } catch (_e) { seen = dayIL(); }
+    if (storyDue(seen) && storySlides({ s, inbox, load, kosher }).length) setStory(true);
+  }, [ready]);
+  const endStory = () => { try { localStorage.setItem(STORY_KEY, dayIL()); } catch (_e) { /* not kept */ } setStory(false); };
   // The live count refreshes every 15 seconds while the dashboard is open.
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') adminLive().then((l) => l && setLive(l)); }, 15000);
@@ -517,6 +532,8 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     return () => m.removeEventListener('change', on);
   }, []);
   const [section, setSection] = useState(null);
+  // A question the insight tile asks the AI as the ask part opens.
+  const [askFirst, setAskFirst] = useState('');
   // Which version the server runs, and since when: did the update go up?
   const [ver, setVer] = useState(null);
   useEffect(() => { api('/api/admin/health').then(setVer).catch(() => setVer(null)); }, []);
@@ -529,7 +546,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   const sections = [
     { key: 'ask', icon: 'spark', title: 'שאלו את הנתונים', sub: 'שאלה במילים, תשובה מה-AI', words: 'AI שאלה תשובה',
       hero: () => html`<${PageHero} icon="spark" title="שאלו את הנתונים" line=${summary || 'שאלה במילים, והתשובה מה-AI לפי המספרים.'} />`,
-      body: () => html`${s && html`<${AskCard} s=${s} />`}` },
+      body: () => html`${s && html`<${AskCard} s=${s} first=${askFirst} />`}` },
     { key: 'inbox', icon: 'chat', title: 'פניות', sub: 'פניות ותשובות, ומה קרה היום', words: 'הודעות תשובה בעיה רעיון',
       hero: () => html`<${PageHero} icon="chat" title="פניות" big=${inbox ? w.length : '…'} unit="מחכות לך" tone=${w.length ? 'warn' : ''}
         line=${w[0] ? 'האחרונה: ' + w[0].who + ', ' + ago(w[0].last_at) : 'אין פניות שמחכות לך'}
@@ -598,8 +615,9 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
   // swipe (or the button at the top) goes back to the main screen.
   const from = useRef(null);
   const secRef = useRef(null);
-  const openPart = (key, rect = null) => {
+  const openPart = (key, rect = null, q = null) => {
     from.current = rect;
+    setAskFirst(key === 'ask' && q ? q : '');
     setSection(key);
     const el = document.querySelector('.sheet-body, .sheet');
     if (el) el.scrollTop = 0;
@@ -618,7 +636,8 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     <div class="admin-top">
       ${open ? html`<button type="button" class="btn-text" onClick=${close}>→ לוח הבעלים</button>`
         : html`<button type="button" class="btn-text" onClick=${onBack}>→ חזרה</button>`}
-      ${!open && html`<span class="admin-hello"><b>${hi.hello}</b><small class="muted">${hi.date}</small></span>`}
+      ${!open && html`<span class="admin-hello"><b>${hi.hello}</b><small class="muted">${hi.date}</small>
+        ${ready && html`<button type="button" class="btn-text admin-story-btn" onClick=${() => { setStory(true); buzz(8); }}><${Icon} name="spark" size=${14} />סיפור הבוקר</button>`}</span>`}
       ${open ? live && html`<span class="admin-pill" role="status"><span class="admin-dot" aria-hidden="true"></span><b class="num">${live.users}</b> עכשיו</span>`
         : html`<${LiveIsland} live=${live} onOpen=${openPart} rows=${[
           { key: 'activity', icon: 'chart', title: 'מחוברים עכשיו: ' + (live ? live.users : 0), text: live && live.users ? Object.entries(live.screens).map(([k, n]) => (SCREEN_NAMES[k] || k) + ' ' + n).join(' · ') : 'אף אחד כרגע' },
@@ -633,6 +652,7 @@ export function AdminView({ onBack, onClose = null, hid = null }) {
     ${!open && s !== undefined && html`<${Bento} s=${s} live=${live} inbox=${inbox} load=${load} kosher=${kosher} summary=${summary} skip=${wide ? ['ask'] : []} onOpen=${openPart} onRefresh=${refresh} />`}
     ${!open && wide && s && html`<div class="admin-row"><${AskCard} s=${s} /><${FeedCard} items=${s.feed} limit=${6} /></div>`}
     ${!open && !wide && s && html`<${FeedCard} items=${s.feed} limit=${4} />`}
+    ${story && html`<${MorningStory} slides=${storySlides({ s, inbox, load, kosher })} s=${s} onClose=${endStory} onOpen=${(k) => { endStory(); if (k !== 'week') openPart(k); }} />`}
     ${open && html`<section ref=${secRef} key=${open.key} class=${'admin-sec admin-sec-' + open.key} aria-labelledby="adm-open">${open.hero()}<div class="stack">${open.body()}</div></section>`}
   </div>`;
 }

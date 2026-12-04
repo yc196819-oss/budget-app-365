@@ -195,4 +195,7 @@ export const kashrutAddSource = (barcode, source) => api(KR + '/' + encodeURICom
 export const kashrutVerify = (barcode, sourceId, note) => api(KR + '/' + encodeURIComponent(barcode) + '/verify', { method: 'POST', body: { source_id: sourceId, note } });
 export const kashrutMissing = (barcode, note) => api(KR + '/' + encodeURIComponent(barcode) + '/missing', { method: 'POST', body: { note } });
 // Every food product still waiting, to fill in outside the app.
-export const kashrutRemaining = () => api('/api/admin/kashrut-remaining');
+// The file of everything still waiting: built on the server in the background.
+export const kashrutFileStatus = () => api('/api/admin/kashrut-file');
+export const kashrutFileStart = () => api('/api/admin/kashrut-file', { method: 'POST' });
+export const kashrutFileGet = (name) => api('/api/admin/kashrut-file/' + encodeURIComponent(name));

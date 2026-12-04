@@ -52,10 +52,11 @@ test('a shopping link opens the shopping page alone, without an account: a list,
   await page.reload();
   await page.locator('.shop-item').first().waitFor();
   assert.equal(await page.locator('.shop-item').count(), n);
-  // The price comparison: the kashrut question once, then the chains.
+  // The price comparison: the chains at once, the kashrut asked above them.
   await page.click('.shop-prices-cta button');
-  await page.click('button:has-text("בלי העדפה: הכי זול")');
   await page.locator('.pp-hero').waitFor();
+  await page.locator('.pp-ask-any').click();
+  await page.waitForFunction(() => !document.querySelector('.pp-ask'));
   assert.ok(calls.search.length >= 1 && calls.search.every((q) => q.length <= 15));
   assert.match(await page.locator('.price-panel').textContent(), /מחירים כלליים של הרשתות/);
   assert.deepEqual(errors, []);

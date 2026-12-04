@@ -1,6 +1,6 @@
 // The owner dashboard's small calculations: the greeting, how long ago,
 // where in the app people spend their actions, and the best day. Pure.
-import { isSnoozed } from './inbox.js';
+import { isSnoozed, dayIL } from './inbox.js';
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const MONTHS = ['בינואר', 'בפברואר', 'במרץ', 'באפריל', 'במאי', 'ביוני', 'ביולי', 'באוגוסט', 'בספטמבר', 'באוקטובר', 'בנובמבר', 'בדצמבר'];
@@ -99,11 +99,18 @@ export function span(s, range = 'day') {
   };
 }
 
-// The order of the tiles: what the owner saved, then any new tile at the end;
+// The order of the tiles: what the owner saved, with any new tile next to
+// the one it follows by default;
 // tiles that no longer exist are dropped.
 export function tileOrder(saved, keys) {
   const list = Array.isArray(saved) ? saved.filter((k, i) => keys.includes(k) && saved.indexOf(k) === i) : [];
-  return [...list, ...keys.filter((k) => !list.includes(k))];
+  // A new tile goes in after the one it follows by default (first if none).
+  keys.forEach((k, i) => {
+    if (list.includes(k)) return;
+    const prev = keys.slice(0, i).reverse().find((x) => list.includes(x));
+    list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, k);
+  });
+  return list;
 }
 export function swap(order, a, b) {
   const next = [...order];
@@ -147,7 +154,7 @@ const EVENT_NAMES = {
   move_bit_refund: 'ביט: החזר', move_bit_income: 'ביט: הכנסה', move_bit_own: 'ביט: בין חשבונות שלנו', move_invest_move: 'השקעה: העברה', move_invest_income: 'השקעה: הכנסה',
   fixed_open: 'פתחו הוצאות קבועות', fixed_ok: 'אישרו הוצאה קבועה', fixed_link: 'קישרו הוצאה קבועה',
   price_open: 'פתחו השוואת מחירים', price_pick: 'בחרו מוצר בהשוואה', price_notify: 'ביקשו התראה על מחיר',
-  shop_list_open: 'פתחו רשימת קניות', shop_list_new: 'רשימת קניות חדשה', shop_list_delete: 'מחקו רשימת קניות', shop_edit: 'תיקנו מוצר ברשימה', shop_store: 'מצב בחנות', shop_trip_done: 'שמרו קנייה', shop_trips_open: 'פתחו "הקניות שלי"', shop_invite_open: 'פתחו "להזמין לרשימה"', shop_invite: 'יצרו קישור לרשימה', shop_invite_wa: 'שלחו הזמנה בוואטסאפ', shop_advisor_open: 'פתחו "היועץ מכין עגלה"', shop_advisor_add: 'הוסיפו עגלה של היועץ', shop_cart_build: 'היועץ הכין עגלה', shop_cart_recipe: 'עגלה ממתכון', receipt_scan: 'צילמו קבלה', receipt_save: 'שמרו קבלה', trip_receipt_scan: 'צילמו קבלה לקנייה', trip_receipt_save: 'שמרו קבלה לקנייה', price_open_first: 'השוואה מ"הרשימות שלי"', price_area: 'בחרו אזור למחירים', price_clubs: 'סימנו מועדונים', price_order_open: 'עברו להזמין באתר הרשת', price_paste_copy: 'העתיקו רשימה לאתר הרשת', price_list_copy: 'העתיקו רשימה לפי רשת', price_list_wa: 'שלחו רשימה לפי רשת בוואטסאפ', price_search_site: 'חיפשו מוצר באתר הרשת', price_open_line: 'השוואה מהשורה "הכי משתלם" ברשימה'
+  shop_list_open: 'פתחו רשימת קניות', shop_list_new: 'רשימת קניות חדשה', shop_list_delete: 'מחקו רשימת קניות', shop_edit: 'תיקנו מוצר ברשימה', shop_store: 'מצב בחנות', shop_trip_done: 'שמרו קנייה', shop_trips_open: 'פתחו "הקניות שלי"', shop_invite_open: 'פתחו "להזמין לרשימה"', shop_invite: 'יצרו קישור לרשימה', shop_invite_wa: 'שלחו הזמנה בוואטסאפ', shop_advisor_open: 'פתחו "היועץ מכין עגלה"', shop_advisor_add: 'הוסיפו עגלה של היועץ', shop_cart_build: 'היועץ הכין עגלה', shop_cart_recipe: 'עגלה ממתכון', receipt_scan: 'צילמו קבלה', receipt_save: 'שמרו קבלה', trip_receipt_scan: 'צילמו קבלה לקנייה', trip_receipt_save: 'שמרו קבלה לקנייה', price_open_first: 'השוואה מ"הרשימות שלי"', price_area: 'בחרו אזור למחירים', price_clubs: 'סימנו מועדונים', price_order_open: 'עברו להזמין באתר הרשת', price_paste_copy: 'העתיקו רשימה לאתר הרשת', price_list_copy: 'העתיקו רשימה לפי רשת', price_list_wa: 'שלחו רשימה לפי רשת בוואטסאפ', price_search_site: 'חיפשו מוצר באתר הרשת', price_open_line: 'השוואה מהשורה "הכי משתלם" ברשימה', shop_starter: 'הוסיפו מוצר מ"להתחיל עם" ברשימה ריקה', shop_ask: 'פתחו את היועץ מתפריט הרשימה', price_simple_pref: 'בחרו כשרות בשאלה הפשוטה (רבנות, מהדרין, בד"ץ)'
 };
 const FILE_WORDS = { xlsx: 'אקסל', xls: 'אקסל ישן', csv: 'CSV', pdf: 'PDF', image: 'צילום', other: 'אחר' };
 const STEP_WORDS = { pick: 'לפני שבחרו קובץ', work: 'בזמן הקריאה', review: 'במסך הבדיקה', error: 'אחרי שגיאה' };
@@ -159,4 +166,124 @@ export function eventName(n = '') {
   if ((m = /^import_fail_(\w+)$/.exec(n))) return 'ייבוא נכשל (' + m[1] + ')';
   if ((m = /^import_abandon_(\w+)$/.exec(n))) return 'יצאו מהעלאה ' + (STEP_WORDS[m[1]] || m[1]);
   return n;
+}
+
+// ── the streak: days in a row that ended with every request answered ──
+const addDays = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+// Waiting at the end of that day (Israel): someone wrote by then and had no
+// answer by then. Archived and closed requests never wait.
+function waitingOn(items, day) {
+  return items.some((f) => {
+    if (f.archived || f.closed) return false;
+    const msgs = (f.messages || []).filter((m) => m.author !== 'note' && m.created_at && dayIL(new Date(m.created_at)) <= day);
+    const last = msgs[msgs.length - 1];
+    return !!last && last.author === 'user';
+  });
+}
+// days: the streak (today counts once nothing waits; until then it is still
+// open and yesterday's streak stands). week: Sunday to Saturday, each day
+// 'ok' | 'miss' | 'open' (today, still waiting) | 'next' | 'none' (before the first request).
+export function streak(items = [], now = new Date()) {
+  const list = items || [];
+  const today = dayIL(now);
+  const first = list.flatMap((f) => (f.messages || []).map((m) => m.created_at)).filter(Boolean).sort()[0];
+  const start = first ? dayIL(new Date(first)) : today;
+  const status = (d) => (d > today ? 'next' : d < start ? 'none' : waitingOn(list, d) ? (d === today ? 'open' : 'miss') : 'ok');
+  let days = 0;
+  for (let d = status(today) === 'ok' ? today : addDays(today, -1); d >= start && days < 365; d = addDays(d, -1)) {
+    if (waitingOn(list, d)) break;
+    days++;
+  }
+  const dow = new Date(Date.parse(today + 'T12:00:00Z')).getUTCDay();
+  const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i - dow); return { day: d, status: status(d) }; });
+  return { days, today: status(today), week };
+}
+
+// ── one thing worth knowing about yesterday ──
+// Yesterday against the two weeks before it (the middle value, so one odd day
+// does not move it): people in, time in the app, sign-ups. The biggest real
+// change is told; otherwise that it was an ordinary day.
+const middle = (xs) => { const a = [...xs].sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : 0; };
+export function insight(s, now = new Date()) {
+  if (!s || !Array.isArray(s.daily) || s.daily.length < 8) return null;
+  const y = addDays(dayIL(now), -1);
+  const before = (d) => d < y && d >= addDays(y, -14);
+  const daily = s.daily.filter((d) => d.day <= y);
+  const yd = daily.find((d) => d.day === y);
+  const byDay = (s.funnel && s.funnel.byDay) || {};
+  const use = ((s.usage && s.usage.byDay) || []);
+  const yu = use.find((d) => d.day === y);
+  const signupDays = daily.filter((d) => before(d.day)).map((d) => Number(byDay[d.day]) || 0);
+  const cands = [];
+  if (yd) cands.push({ key: 'active', v: Number(yd.active) || 0, m: middle(daily.filter((d) => before(d.day)).map((d) => Number(d.active) || 0)), min: 3 });
+  if (yu && !yu.estimate) cands.push({ key: 'minutes', v: Number(yu.minutes) || 0, m: middle(use.filter((d) => before(d.day)).map((d) => Number(d.minutes) || 0)), min: 30 });
+  if (yd) cands.push({ key: 'signups', v: Number(byDay[y]) || 0, m: middle(signupDays), min: 2 });
+  const scored = cands.filter((c) => Math.abs(c.v - c.m) >= c.min)
+    .map((c) => ({ ...c, pct: c.m > 0 ? Math.round(((c.v - c.m) / c.m) * 100) : null }))
+    .filter((c) => c.pct === null ? c.v > 0 : Math.abs(c.pct) >= 30)
+    .sort((a, b) => (Math.abs(b.pct ?? 999) - Math.abs(a.pct ?? 999)));
+  const c = scored[0];
+  const fmt = (k, v) => (k === 'minutes' ? duration(v) : String(Math.round(v * 10) / 10));
+  const what = { active: ['היו', 'פעילים'], minutes: ['היו באפליקציה', 'בסך הכול'], signups: ['נרשמו', 'חדשים'] };
+  if (!c) {
+    if (!yd) return null;
+    return { tone: 'calm', text: 'אתמול היה יום רגיל: ' + yd.active + ' פעילים, כמו בדרך כלל.', ask: 'מה היה מעניין אתמול לעומת השבועיים שלפניו?' };
+  }
+  const [verb, noun] = what[c.key];
+  const up = c.v > c.m;
+  const head = 'אתמול ' + verb + ' ' + fmt(c.key, c.v) + ' ' + noun;
+  const text = c.pct === null
+    ? head + ', ובדרך כלל אין בכלל.'
+    : head + ', ' + Math.abs(c.pct) + '% ' + (up ? 'יותר' : 'פחות') + ' מהרגיל (בדרך כלל ' + fmt(c.key, c.m) + ').';
+  const ask = 'למה אתמול ' + verb + ' ' + (up ? 'יותר' : 'פחות') + ' ' + noun + ' מהרגיל? מה היה שונה?';
+  return { tone: up ? 'up' : 'down', key: c.key, text, ask };
+}
+
+// ── the morning story: what happened since yesterday, one card at a time ──
+// Only cards that have something to say; each opens its part. On Sunday the
+// last card is the week in numbers.
+export function storySlides({ s = null, inbox = null, load = null, kosher = null, now = new Date() } = {}) {
+  const out = [];
+  if (inbox) {
+    const w = waiting(inbox, {}, now);
+    const ready = w.filter((f) => f.draft && f.draft.trim()).length;
+    const oldest = w[w.length - 1];
+    if (w.length) out.push({ key: 'inbox', icon: 'chat', title: 'פניות', tone: 'warn', big: String(w.length), line: w.length === 1 ? 'פנייה מחכה לך' : 'פניות מחכות לך',
+      sub: (ready ? (ready === w.length ? (w.length === 1 ? 'יש לה כבר תשובה מוכנה. ' : 'לכולן יש כבר תשובה מוכנה. ') : ready + ' עם תשובה מוכנה. ') : '') + 'הכי ישנה: ' + oldest.who + ', ' + ago(oldest.last_at, now) + '.', btn: 'לעבור על הפניות' });
+    else {
+      const st = streak(inbox, now);
+      out.push({ key: 'inbox', icon: 'chat', title: 'פניות', tone: 'ok', big: String(st.days), line: st.days === 1 ? 'יום שענית לכל הפניות' : 'ימים ברצף שענית לכל הפניות', sub: 'אין פניות שמחכות לך.', btn: 'לפניות' });
+    }
+  }
+  const nt = night(load, now);
+  if (nt && nt.status !== 'none') out.push({ key: 'prices', icon: 'cart', title: 'מחירי סופר', tone: nt.status === 'ok' ? 'ok' : nt.status === 'running' ? '' : 'warn', big: nt.ok + '/' + nt.total,
+    line: nt.status === 'running' ? 'רשתות נטענו עד עכשיו, והטעינה עוד רצה' : nt.status === 'ok' ? 'רשתות נטענו הלילה, בלי תקלות' : nt.status === 'failed' ? 'הטעינה של הלילה נכשלה' : 'רשתות נטענו הלילה',
+    sub: nt.failed.length ? 'לא נטענו: ' + nt.failed.join(', ') + '.' : nt.added ? 'נוספו ' + nt.added.toLocaleString('he-IL') + ' מחירים.' : '', btn: 'לטעינת המחירים' });
+  if (s && Array.isArray(s.daily) && s.daily.length) {
+    const y = addDays(dayIL(now), -1);
+    const yd = s.daily.find((d) => d.day === y);
+    const yu = ((s.usage && s.usage.byDay) || []).find((d) => d.day === y);
+    const signups = (s.funnel && s.funnel.byDay && Number(s.funnel.byDay[y])) || 0;
+    const ins = insight(s, now);
+    if (yd) out.push({ key: 'activity', icon: 'chart', title: 'אתמול באפליקציה', tone: '', big: String(yd.active), line: yd.active === 1 ? 'משתמש נכנס אתמול' : 'משתמשים נכנסו אתמול',
+      sub: [yu && yu.minutes ? 'זמן באתר ' + duration(yu.minutes) + (yu.estimate ? ' (הערכה)' : '') : '', signups ? (signups === 1 ? 'נרשם אחד חדש' : 'נרשמו ' + signups + ' חדשים') : '', ins && ins.tone !== 'calm' ? ins.text : ''].filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ') + '.',
+      btn: 'לפעילות ולמשתמשים' });
+  }
+  const pending = kosher ? (kosher.pending || 0) + (kosher.conflict || 0) : 0;
+  if (pending) out.push({ key: 'kashrut', icon: 'shield', title: 'כשרות', tone: '', big: String(pending), line: pending === 1 ? 'מוצר מחכה לבדיקת כשרות' : 'מוצרים מחכים לבדיקת כשרות', sub: 'הראשונים בתור הם מה שהכי הרבה משפחות קונות.', btn: 'לתור הכשרות' });
+  // Sunday: the week that ended, in numbers.
+  if (new Date(now).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }) === 'Sun' && s) {
+    const from = addDays(dayIL(now), -7);
+    const inWeek = (d) => d >= from && d < dayIL(now);
+    const answers = (inbox || []).reduce((n, f) => n + (f.messages || []).filter((m) => m.author === 'owner' && m.created_at && inWeek(dayIL(new Date(m.created_at)))).length, 0);
+    const minutes = ((s.usage && s.usage.byDay) || []).filter((d) => inWeek(d.day)).reduce((n, d) => n + (Number(d.minutes) || 0), 0);
+    const joined = Object.entries((s.funnel && s.funnel.byDay) || {}).filter(([d]) => inWeek(d)).reduce((n, [, v]) => n + (Number(v) || 0), 0);
+    out.push({ key: 'week', icon: 'spark', title: 'השבוע שעבר במספרים', tone: '', week: [[String(answers), 'תשובות שלך לפניות'], [duration(minutes), 'זמן באתר, כל המשתמשים יחד'], [String(joined), 'נרשמו']], btn: '' });
+  }
+  return out;
+}
+// The story opens by itself once a day, in the morning or later.
+export function storyDue(lastSeen, now = new Date()) {
+  const hour = Number(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Jerusalem', hour: 'numeric', hour12: false })) % 24;
+  return hour >= 6 && lastSeen !== dayIL(now);
 }
