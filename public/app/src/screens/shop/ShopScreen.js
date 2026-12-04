@@ -63,6 +63,26 @@ function Intro({ onClose }) {
   </section>`;
 }
 
+// The full price comparison in a place of its own, not above the list: the
+// whole screen on a phone (the list waits behind it, where it was), a panel at
+// the side on a computer (the list stays in view beside it). Escape closes it;
+// focus goes in, and back to where it was.
+function PriceLayer({ onClose, children }) {
+  const box = useRef(null);
+  const closer = useRef(onClose);
+  closer.current = onClose;
+  useEffect(() => {
+    const prev = document.activeElement;
+    if (box.current) box.current.focus({ preventScroll: true });
+    const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.sheet')) closer.current(); };
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
+  }, []);
+  // (The page behind is not locked: the layer covers it and keeps its own
+  // scrolling, and the list keeps its place for when the layer closes.)
+  return html`<div class="price-layer" role="dialog" aria-modal="true" aria-label="כמה הרשימה תעלה" tabIndex="-1" ref=${box}>${children}</div>`;
+}
+
 // A new home's empty list: what most homes buy, one tap each.
 const STARTERS = ['חלב', 'לחם', 'ביצים', 'עגבניות', 'מלפפונים', 'גבינה לבנה', 'אורז', 'נייר טואלט'];
 
@@ -368,7 +388,8 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         <button type="button" class="btn btn-ghost" onClick=${() => setDeleting(false)}>ביטול</button>
       </div>
     <//>`}
-    ${owner && prices && html`<${PricePanel} hid=${data.hid} items=${items} receipts=${receipts} onClose=${() => { setPrices(false); resetLp(); }} onPicked=${(id, barcode) => shop.patch((all) => all.map((x) => (x.id === id ? { ...x, barcode } : x)))} />`}
+    ${owner && prices && html`<${PriceLayer} onClose=${() => { setPrices(false); resetLp(); }}>
+      <${PricePanel} hid=${data.hid} items=${items} receipts=${receipts} onClose=${() => { setPrices(false); resetLp(); }} onPicked=${(id, barcode) => shop.patch((all) => all.map((x) => (x.id === id ? { ...x, barcode } : x)))} /><//>`}
     <section class="shop-main stack">
       ${!withLists && html`<p class="shop-trial" role="note"><b>בהרצה:</b> הטאב חדש ועוד משתפר, וייתכנו תקלות. ראיתם משהו לא תקין? <button type="button" class="btn-text shop-trial-talk" onClick=${() => go('profile/feedback')}>כתבו לנו</button>.</p>`}
       ${intro && html`<${Intro} onClose=${closeIntro} />`}
@@ -380,9 +401,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       </div>`}
       ${owner && left > 0 && html`<div class="shop-do">
         <button type="button" class="btn store-go" onClick=${() => { setStore(true); track('shop_store'); }}><${Icon} name="cart" size=${17} />מצב בחנות</button>
-        ${!prices && html`<button type="button" class="btn btn-ghost shop-cost" onClick=${() => { setPrices(true); track('price_open'); }}><${Icon} name="tag" size=${17} />כמה זה יעלה?</button>`}
+        ${html`<button type="button" class="btn btn-ghost shop-cost" onClick=${() => { setPrices(true); track('price_open'); }}><${Icon} name="tag" size=${17} />כמה זה יעלה?</button>`}
       </div>`}
-      ${owner && !prices && left > 0 && lp && lp.best && html`<button type="button" class="shop-cost-line" onClick=${() => { setPrices(true); track('price_open_line'); }}>
+      ${owner && left > 0 && lp && lp.best && html`<button type="button" class="shop-cost-line" onClick=${() => { setPrices(true); track('price_open_line'); }}>
         <${Icon} name="tag" size=${16} /><span>הכי משתלם ב<b>${lp.best.name}</b>: <b class="num">${lp.sure ? '' : 'בערך '}${money2(lp.sure ? lp.best.total : lp.best.fair)}</b>${lp.priced < lp.total ? html`<small> · מחיר ל-${lp.priced} מתוך ${lp.total}</small>` : ''}</span><span class="shop-cost-go" aria-hidden="true">‹</span>
       </button>`}
       <form class="shop-add" onSubmit=${submit}>
