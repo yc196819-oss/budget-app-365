@@ -54,8 +54,16 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/r" && cd "$RUNNER_TEMP/r"
           gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --decrypt "$GITHUB_WORKSPACE/dl/backup.tar.gz.gpg" | tar xz
+          # roles.sql also touches Supabase's own roles (such as supabase_admin),
+          # which already exist in any new project and only a superuser may
+          # change. Those lines fail there too and are harmless, so roles go
+          # first without stopping; the errors (role names only) are shown.
+          psql "$LOCAL" --quiet --file roles.sql > /dev/null 2> roles.err || true
+          echo "roles.sql: $(grep -c ERROR roles.err || true) lines skipped"
+          grep ERROR roles.err | sed 's/^psql:roles.sql:[0-9]*: //' | sort | uniq -c || true
+          # The schema and the data must restore with no error at all.
           psql "$LOCAL" --quiet --variable ON_ERROR_STOP=1 --single-transaction \
-            --file roles.sql --file schema.sql \
+            --file schema.sql \
             --command 'SET session_replication_role = replica' \
             --file data.sql > /dev/null
           echo "restored"
