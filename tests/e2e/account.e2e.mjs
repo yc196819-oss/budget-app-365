@@ -873,7 +873,9 @@ test('owner on a phone: the main screen has the numbers and a button for each pa
   await s.locator('.admin-tile:has-text("פעילות ומשתמשים")').click();
   // Inside, the same look: a big card with the number that matters, small tiles, then tabs.
   await s.locator('.admin-page-hero').waitFor();
-  assert.match(await s.locator('.admin-page-hero').textContent(), /פעילות ומשתמשים7פעילים היום/);
+  // The big number counts up; screen readers get the final value at once.
+  assert.match(await s.locator('.admin-page-hero').textContent(), /פעילות ומשתמשים7\d*פעילים היום/);
+  assert.equal(await s.locator('.admin-page-hero .bt-big .sr-only').textContent(), '7');
   assert.deepEqual(await s.locator('.admin-mini span').allTextContents(), ['השבוע', 'החודש', 'זמן באתר היום']);
   assert.equal(await s.locator('.admin-bento').count(), 0);
   // The first tab: minutes each day, the estimate drawn lighter.

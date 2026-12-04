@@ -1125,7 +1125,27 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .admin-record { animation: admin-rise .5s var(--out, ease) both; }
 .admin-sec { animation: admin-open .4s var(--out, ease) backwards; touch-action: pan-y; }
 @keyframes admin-open { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
-.admin-sec-title + .stack > * { animation: admin-rise .45s var(--out, ease) both; }
+/* Inside a part: the big card rises, the small tiles pop one after another,
+   then the part's own cards and rows come in one by one. Buttons give a little
+   when pressed. */
+.admin-sec .admin-page-hero { animation: admin-rise .55s var(--out) both .08s; }
+.admin-sec .admin-mini:nth-child(1) { animation-delay: .3s; }
+.admin-sec .admin-mini:nth-child(2) { animation-delay: .38s; }
+.admin-sec .admin-mini:nth-child(3) { animation-delay: .46s; }
+.admin-sec .admin-mini:nth-child(4) { animation-delay: .54s; }
+.admin-sec > .stack > *, .admin-tab > *, .admin-sec .kr-list li { animation: admin-rise .5s var(--out) both; }
+.admin-sec > .stack > :nth-child(1), .admin-tab > :nth-child(1) { animation-delay: .5s; }
+.admin-sec > .stack > :nth-child(2), .admin-tab > :nth-child(2) { animation-delay: .58s; }
+.admin-sec > .stack > :nth-child(3), .admin-tab > :nth-child(3) { animation-delay: .66s; }
+.admin-sec > .stack > :nth-child(4), .admin-tab > :nth-child(4) { animation-delay: .74s; }
+.admin-sec > .stack > :nth-child(n+5), .admin-tab > :nth-child(n+5) { animation-delay: .82s; }
+.admin-sec .kr-list li:nth-child(1) { animation-delay: .1s; }
+.admin-sec .kr-list li:nth-child(2) { animation-delay: .16s; }
+.admin-sec .kr-list li:nth-child(3) { animation-delay: .22s; }
+.admin-sec .kr-list li:nth-child(4) { animation-delay: .28s; }
+.admin-sec .kr-list li:nth-child(n+5) { animation-delay: .34s; }
+.admin-sec .chip, .admin-sec .btn, .admin-tabs .seg-btn, .kr-row { transition: transform .15s var(--out), background .25s var(--out), color .25s var(--out); }
+.admin-sec .chip:active, .admin-sec .btn:active, .admin-tabs .seg-btn:active, .kr-row:active { transform: scale(.96); }
 .admin-time .admin-bar { background: var(--accent); }
 .admin-time .admin-bar.is-guess { background: var(--accent-tint); }
 .admin-bar { transform-origin: bottom center; animation: admin-grow .7s var(--spring, ease) both; }
