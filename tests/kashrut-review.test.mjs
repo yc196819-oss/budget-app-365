@@ -242,3 +242,48 @@ test('the file in parts: 10,000 a file or all in one, numbered on, with the colu
   assert.deepEqual(csvRows(all.text)[12].slice(0, 2), ['12', '7290000000111']);
   assert.equal(toCsvAll([]), null);
 });
+
+test('the file is built in the background: progress while it runs, then the files to download', async () => {
+  const { makeFileJob, filesOf } = require('../server/kashrutFile.js');
+  const { toCsvParts, toCsvAll, csvRows } = await import('../public/app/src/domain/kashrutFile.js');
+  const list = Array.from({ length: 25 }, (_, i) => ({ barcode: '729' + String(i).padStart(10, '0'), name: 'מוצר ' + i, maker: '', chains: 3 }));
+  let release;
+  const gate = new Promise((ok) => { release = ok; });
+  const steps = [];
+  const kashrut = {
+    async remaining({ after }) {
+      steps.push(after);
+      if (!after) return { products: list.slice(0, 10), after: '3|' + list[9].barcode, scanned: 12, done: false };
+      await gate;
+      return { products: list.slice(10), after: '3|' + list[24].barcode, scanned: 15, done: true };
+    }
+  };
+  const job = makeFileJob({ now: () => NOW });
+  assert.equal(job.status().status, 'idle');
+  const toFiles = (p) => filesOf(p, { toCsvParts, toCsvAll, sizeText: () => '', size: 10 });
+  assert.equal(job.start({ kashrut, total: 27, toFiles }).status, 'running');
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual([job.status().read, job.status().found, job.status().total], [12, 10, 27]);
+  assert.equal(job.start({ kashrut, total: 27, toFiles }).status, 'running', 'a second press does not start a second build');
+  assert.equal(job.file('kashrut-all.csv'), null, 'nothing to download yet');
+  release();
+  await new Promise((ok) => setTimeout(ok, 5));
+  const st = job.status();
+  assert.equal(st.status, 'ready');
+  assert.deepEqual(steps, [null, '3|' + list[9].barcode]);
+  assert.deepEqual(st.files.map((f) => [f.name, f.rows]), [['kashrut-all.csv', 25], ['kashrut-part-01.csv', 10], ['kashrut-part-02.csv', 10], ['kashrut-part-03.csv', 5]]);
+  assert.equal(csvRows(job.file('kashrut-all.csv').text).length, 26);
+  assert.deepEqual(csvRows(job.file('kashrut-part-03.csv').text)[1].slice(0, 2), ['21', list[20].barcode], 'a part keeps its place in the whole list');
+  assert.equal(job.file('nope.csv'), null);
+});
+
+test('a build that fails says so and can be started again', async () => {
+  const { makeFileJob } = require('../server/kashrutFile.js');
+  const job = makeFileJob({ now: () => NOW });
+  job.start({ kashrut: { remaining: async () => { throw new Error('timeout'); } }, toFiles: () => [] });
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.deepEqual([job.status().status, job.status().error], ['failed', 'timeout']);
+  job.start({ kashrut: { remaining: async () => ({ products: [], after: null, scanned: 0, done: true }) }, toFiles: () => [] });
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(job.status().status, 'ready');
+});

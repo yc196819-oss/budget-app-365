@@ -3312,9 +3312,26 @@ const kashrutRoute = (fn) => async (req, res) => {
 app.get('/api/admin/kashrut', requireAuth, kashrutRoute((k, req) => k.list({ view: String(req.query.view || 'todo'), q: String(req.query.q || ''), offset: Number(req.query.offset) || 0 })));
 // Every food product still waiting, for a file to fill in outside the app,
 // without the lists already handed out (server/data/kashrut-sent.json).
-// It comes in steps of up to 10,000 rows (?after= the cursor of the last
-// step), so the owner's screen can show how far it got.
-app.get('/api/admin/kashrut-remaining', requireAuth, kashrutRoute((k, req) => k.remaining({ skip: require('./server/data/kashrut-sent.json'), after: req.query.after })));
+// It is built here in the background (server/kashrutFile.js): the owner
+// starts it, can leave the app, and downloads when it is ready.
+const kashrutFileJob = require('./server/kashrutFile').makeFileJob();
+let kashrutCsv = null;
+import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/kashrutFile.js')).href)
+  .then((m) => { kashrutCsv = m; })
+  .catch((err) => console.error('Kashrut file rules not loaded:', err.message));
+app.get('/api/admin/kashrut-file', requireAuth, kashrutRoute(() => kashrutFileJob.status()));
+app.post('/api/admin/kashrut-file', requireAuth, kashrutRoute(async (k) => {
+  if (!kashrutCsv) return { error: 'לא זמין כרגע.' };
+  const c = await k.counts();
+  const sizeText = (p) => priceDomain.sizeText(priceDomain.sizeOfProduct(p));
+  return kashrutFileJob.start({
+    kashrut: k,
+    skip: require('./server/data/kashrut-sent.json'),
+    total: (c.pending || 0) + (c.manual || 0) + (c.conflict || 0),
+    toFiles: (list) => require('./server/kashrutFile').filesOf(list, { toCsvParts: kashrutCsv.toCsvParts, toCsvAll: kashrutCsv.toCsvAll, sizeText })
+  });
+}));
+app.get('/api/admin/kashrut-file/:name', requireAuth, kashrutRoute((k, req) => kashrutFileJob.file(String(req.params.name))));
 app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.detail(String(req.params.barcode))));
 app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
 app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
