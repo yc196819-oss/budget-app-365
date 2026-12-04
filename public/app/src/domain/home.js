@@ -285,11 +285,31 @@ export function cashNow(accounts, cards, txs, today, said = []) {
 
 // ── upcoming and attention ─────────────────────────────────────────────
 
+// Fixed lines due in the next `days` days. Each fixed line comes again a
+// month after the last time it came, also when that is next month (on
+// 25.11 the rent of 1.12 is due in a week). A line whose day passed without
+// it is late: shown today, for up to a month, then taken as stopped.
+export function fixedDue(txs, today, days = 14) {
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const until = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + days);
+  const lastOf = [];
+  const fixed = txs.filter((t) => t.nature === 'fixed' && t.spread !== 'year' && t.tx_date <= isoDate(t0)).sort((a, b) => (a.tx_date < b.tx_date ? 1 : -1));
+  for (const t of fixed) if (!lastOf.some((o) => sameLine(o, t))) lastOf.push(t);
+  const out = [];
+  for (const t of lastOf) {
+    const d = parseDate(t.tx_date);
+    const on = new Date(d.y, d.m + 1, Math.min(d.d, daysInMonth(d.y + Math.floor((d.m + 1) / 12), (d.m + 1) % 12)));
+    if (on > until || (t0 - on) / 86400000 > 31) continue;
+    const late = on < t0;
+    out.push({ date: isoDate(late ? t0 : on), day: on.getDate(), description: t.description, category_id: t.category_id, amount: Number(t.amount) || 0, type: t.type, late });
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 export function upcoming({ txs, cards, today, days = 14 }) {
-  const until = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + days));
   const from = isoDate(today);
-  const items = expectedFixed(txs, today)
-    .filter((t) => t.date <= until)
+  const until = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + days));
+  const items = fixedDue(txs, today, days)
     .map((t) => ({ date: t.date, label: dm(t.date), title: t.description, detail: t.type === 'income' ? 'הכנסה קבועה' : 'הוצאה קבועה', amount: t.type === 'income' ? t.amount : -t.amount }));
   for (const c of cards) {
     const cyc = cardCycle(c, txs, today);
