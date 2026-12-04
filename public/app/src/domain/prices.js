@@ -947,7 +947,7 @@ export function saving(rows) {
 // How many packages a list line asks for: "×2" → 2, "3 יח'" or "2 חבילות"
 // → that many; "2 ליטר" of a liter carton → 2, "1.5 ק"ג" of a 500 gram
 // pack → 3 (with the product picked, so its size is known); else 1.
-const PIECES = /^(יח'?|יחידות|יחידה|קרטונים|קרטון|חבילות|חבילה|בקבוקים|בקבוק|שקיות|שקית|קופסאות|קופסה|מגשים|מגש|תבניות|תבנית)$/;
+const PIECES = /^(יח'?|יחידות|יחידה|קרטונים|קרטון|חבילות|חבילה|בקבוקים|בקבוק|שקיות|שקית|קופסאות|קופסה|פחיות|פחית|אריזות|אריזה|מגשים|מגש|תבניות|תבנית)$/;
 // A pack written as a word: a six-pack of single bottles is six of them (a
 // product that is itself a six-pack is one).
 const PACKS = { 'שישייה': 6, 'שישיה': 6, 'שישיות': 6, 'זוג': 2, 'זוגות': 2, 'רביעייה': 4, 'רביעיה': 4, 'רביעיות': 4 };
@@ -999,6 +999,8 @@ export function count(qtyText, product = null, name = null) {
     const isPack = product && new RegExp('(שישי|רביעי|' + each + '\\s*(יח|\\*|×|x|ב-?)|\\b' + each + 'X)', 'i').test(product.name || '');
     return Math.max(1, Math.min(99, times * (isPack ? 1 : each)));
   }
+  // "2-3" (as many as written, the most of them).
+  t = t.replace(/^(\d{1,2})\s*[-–]\s*(\d{1,2})$/, '$2');
   // "חצי קילו" is half a kilo.
   t = t.replace(/^חצי\s+/, '0.5 ').replace(/^(קילו|ק"ג)$/, '1 ק"ג');
   let m = /^×\s*(\d+)$/.exec(t);

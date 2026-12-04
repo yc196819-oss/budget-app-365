@@ -30,3 +30,24 @@ test('round 1 (second Shabbat): a word that starts with "ו" keeps it unless the
   assert.equal(parseItems('ולחם')[0].name, 'לחם');
   assert.equal(parseItems('גם חלב')[0].name, 'חלב');
 });
+
+test('round 2 (second Shabbat): amounts as phones and people write them', () => {
+  const cases = [
+    ['2 ק״ג תפוחים', 'תפוחים', '2 ק"ג'], ["2 ק''ג אורז", 'אורז', '2 ק"ג'], ['500 גר בשר', 'בשר', '500 גרם'], ["500 ג' גבינה", 'גבינה', '500 גרם'],
+    ['1/2 קילו גבינה', 'גבינה', '0.5 ק"ג'], ['2-3 עגבניות', 'עגבניות', '2-3'], ['כ-2 קילו עגבניות', 'עגבניות', '2 ק"ג'],
+    ['מגבונים 3 חבילות', 'מגבונים', '3 חבילות'], ['2 בקבוקי יין', 'יין', '2 בקבוקים'], ['3 פחיות טונה', 'טונה', '3 פחיות'],
+    ['שישיית מים', 'מים', 'שישייה'], ['2 שישיות מים', 'מים', '2 שישיות'], ['250 מ"ל שמנת', 'שמנת', '250 מ"ל']
+  ];
+  const wrong = cases.map(([t, n, q]) => [t, parseItems(t)[0]]).filter(([t, it], k) => it.name !== cases[k][1] || it.qty !== cases[k][2]).map(([t, it]) => t + ' → ' + it.name + ' / ' + it.qty);
+  assert.deepEqual(wrong, []);
+  // Still a size, not how many: diapers by size, eggs by the tray, "שקיות זבל".
+  assert.equal(parseItems('חיתולים מידה 4')[0].qty, null);
+  assert.equal(parseItems('שקיות זבל')[0].name, 'שקיות זבל');
+  assert.equal(parseItems('בקבוק לתינוק')[0].name, 'בקבוק לתינוק');
+});
+
+test('round 2 (second Shabbat): the comparison counts "2-3" as three and "3 פחיות" as three', async () => {
+  const { count } = await import('../public/app/src/domain/prices.js');
+  assert.equal(count('2-3'), 3);
+  assert.equal(count('3 פחיות'), 3);
+});
