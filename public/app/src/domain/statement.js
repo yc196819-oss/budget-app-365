@@ -290,6 +290,14 @@ export function categorizeFromHistory(items, history) {
   });
 }
 
+// A business the household marked as a fixed payment (rent, a loan): its
+// new lines come in fixed too.
+export function fixedFromHistory(items, history) {
+  const fixed = (history || []).filter((t) => t.nature === 'fixed');
+  if (!fixed.length) return items;
+  return items.map((t) => (t.nature !== 'fixed' && fixed.some((h) => (h.type === 'income') === (t.type === 'income') && sameMerchant(h.description, t.description)) ? { ...t, nature: 'fixed' } : t));
+}
+
 // Choosing a category for one line also fills the other lines of the same
 // merchant that are still waiting.
 export function setItemCategory(items, key, category_id, subcategory_id) {
@@ -495,7 +503,7 @@ export function toRows(items, { cardId = null, cards = [], fromCard = false } = 
       tx_date: t.date,
       category_id: t.category_id || null,
       subcategory_id: t.subcategory_id || null,
-      nature: 'variable',
+      nature: t.nature === 'fixed' ? 'fixed' : 'variable',
       spread: 'month',
       source: 'pdf',
       // A card's purchases are marked as such even when no card was chosen,

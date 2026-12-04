@@ -178,3 +178,21 @@ test('round 11: the year report counts only full months with lines, and marks th
   assert.equal(strip.full, 5);
   assert.equal(strip.red, 0);
 });
+
+test('round 12: a business marked as a fixed payment: its new imported lines come in fixed', async () => {
+  const { fixedFromHistory, toRows } = await import('../public/app/src/domain/statement.js');
+  const h = HOUSEHOLDS.biton;
+  // Before: no payment is marked fixed, so "the next two weeks" on 24.11 has only the salary.
+  const raw = buildTxs(h);
+  assert.deepEqual(upcoming({ txs: raw, cards: [], today: todayOf(h) }).map((u) => u.title), ['משכורת']);
+  // The household marks the rent (every line of it) as fixed in the line's sheet.
+  const marked = raw.map((t) => (t.description === 'שכר דירה אבי מימון' ? { ...t, nature: 'fixed' } : t));
+  assert.deepEqual(upcoming({ txs: marked, cards: [], today: todayOf(h) }).map((u) => [u.label, u.title]), [['1.12', 'שכר דירה אבי מימון'], ['1.12', 'משכורת']]);
+  // December's bank file: the rent comes in fixed, the supermarket does not.
+  const items = [
+    { key: 'i0', date: '2026-12-01', description: 'שכר דירה אבי מימון', amount: 3600, type: 'expense', include: true },
+    { key: 'i1', date: '2026-12-06', description: 'שופרסל', amount: 580, type: 'expense', include: true }
+  ];
+  const rows = toRows(fixedFromHistory(items, marked));
+  assert.deepEqual(rows.map((r) => [r.description, r.nature]), [['שכר דירה אבי מימון', 'fixed'], ['שופרסל', 'variable']]);
+});

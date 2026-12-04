@@ -390,6 +390,29 @@ export async function markTransfer(ids, on = true) {
   track(on ? 'transfer_mark' : 'transfer_undo');
 }
 
+// Lines marked as a fixed payment that comes every month (rent, a loan, a
+// subscription), or back to variable. Returns what they were, for undo.
+export async function setNature(ids, nature) {
+  const set = new Set(ids);
+  const before = state.txs.filter((t) => set.has(t.id)).map((t) => ({ id: t.id, nature: t.nature || 'variable' }));
+  state.txs = state.txs.map((t) => (set.has(t.id) ? { ...t, nature } : t));
+  emit();
+  const { error } = await sb.from('transactions').update({ nature }).in('id', [...set]).eq('household_id', state.hid);
+  if (error) {
+    const was = new Map(before.map((b) => [b.id, b.nature]));
+    state.txs = state.txs.map((t) => (was.has(t.id) ? { ...t, nature: was.get(t.id) } : t));
+    emit();
+    throw error;
+  }
+  track(nature === 'fixed' ? 'fixed_mark' : 'fixed_unmark');
+  return before;
+}
+
+// Puts lines back to what they were (the undo of setNature).
+export async function restoreNature(before) {
+  for (const n of new Set(before.map((b) => b.nature))) await setNature(before.filter((b) => b.nature === n).map((b) => b.id), n);
+}
+
 // Changes one transaction (a Bit refund, or back); undone on failure.
 export async function updateTx(id, patch) {
   const before = state.txs.find((t) => t.id === id);
