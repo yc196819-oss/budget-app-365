@@ -45,5 +45,14 @@ export const HOUSEHOLDS = {
     income: [{ description: 'משכורת', amount: 14000, day: 1 }],
     fixed: [{ description: 'שכר דירה', amount: 5200, day: 1, category_id: 'c-home' }, { description: 'גן ילדים', amount: 2300, day: 3, category_id: 'c-kids' }],
     variable: [{ description: 'רמי לוי', amount: 450, days: [6, 13, 20], category_id: 'c-food' }]
+  },
+  // 2. Two salaries in Modiin, the month from the 10th, a mortgage on the 15th.
+  mizrahi: {
+    key: 'mizrahi', today: '2026-11-16', startDay: 10,
+    income: [{ description: 'משכורת אלביט', amount: 16000, day: 10 }, { description: 'משכורת משרד החינוך', amount: 9000, day: 1 }],
+    fixed: [{ description: 'משכנתא', amount: 6100, day: 15, category_id: 'c-home' }, { description: 'ארנונה', amount: 700, day: 2, category_id: 'c-bills' }],
+    variable: [{ description: 'שופרסל', amount: 900, days: [12, 19, 26, 3], category_id: 'c-food', card_id: 'v1' }, { description: 'פז', amount: 350, days: [14, 28], category_id: 'c-car', card_id: 'v1' }],
+    budgets: [{ category_id: 'c-food', monthly_amount: 3500 }, { category_id: 'c-car', monthly_amount: 800 }, { category_id: 'c-home', monthly_amount: 6100 }, { category_id: 'c-bills', monthly_amount: 800 }],
+    cards: [{ id: 'v1', name: 'ויזה', billing_day: 10 }]
   }
 };
