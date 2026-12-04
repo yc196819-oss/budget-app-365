@@ -24,12 +24,17 @@ jobs:
       - run: npm run design:check
       - run: npm test
 
-  e2e:
+  e2e-part:
     # The new app in a real browser, against a fake in-memory Supabase.
+    # In one go the suite took about 24 minutes (2026-12-02), so it runs in
+    # 3 parts side by side, split by number of tests (scripts/e2e-shard.mjs).
+    name: e2e (part ${{ matrix.part }} of 3)
     runs-on: ubuntu-24.04
-    # The whole suite takes about 24 minutes now (one run on 2026-12-02 was
-    # cut off after 360 of 367 passing tests); room to grow.
-    timeout-minutes: 35
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +43,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: node scripts/e2e-shard.mjs ${{ matrix.part }} 3
+
+  e2e:
+    # One check named "e2e", as before: green only when every part passed.
+    needs: e2e-part
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.e2e-part.result }}" = success
 
   schema:
     # The baseline and every migration, in order, into an empty Postgres 17
