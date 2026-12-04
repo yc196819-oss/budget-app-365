@@ -148,21 +148,31 @@ function makeKashrut({ db, rules, prices, ownerVote, now = () => new Date() }) {
   // Every food product still waiting (not confirmed, not "not found"), most
   // important first, without the barcodes in `skip` (lists already handed
   // out): for a file to fill in once, outside the app.
-  async function remaining({ skip = [] } = {}) {
+  // One step of "everything still waiting": up to `max` rows read in queue
+  // order after the cursor `after` ("priority|barcode"). Reading by cursor
+  // stays fast at the end of the list (an offset got slower each page).
+  async function remaining({ skip = [], after = null, max = 10000 } = {}) {
     const left = new Set((skip || []).map(String));
     const out = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from('kashrut_reviews').select('barcode,chains,families,priority,price_products!inner(' + PRODUCT + ')').in('status', ['pending', 'manual', 'conflict'])
-        .order('priority', { ascending: false }).order('barcode').range(from, from + 999);
+    let cur = readCursor(after);
+    let scanned = 0;
+    let done = false;
+    while (scanned < max) {
+      let req = db.from('kashrut_reviews').select('barcode,chains,families,priority,price_products!inner(' + PRODUCT + ')').in('status', ['pending', 'manual', 'conflict']);
+      if (cur) req = req.or('priority.lt.' + cur.priority + ',and(priority.eq.' + cur.priority + ',barcode.gt.' + cur.barcode + ')');
+      const { data, error } = await req.order('priority', { ascending: false }).order('barcode').limit(1000);
       if (error) throw error;
-      for (const r of data || []) {
+      const rows = data || [];
+      scanned += rows.length;
+      for (const r of rows) {
         const p = r.price_products || {};
         if (left.has(r.barcode) || prices.kashrutFree(p)) continue;
         out.push({ barcode: r.barcode, name: p.name, maker: p.maker || '', qty: p.qty, unit: p.unit, chains: r.chains, families: r.families });
       }
-      if (!data || data.length < 1000) break;
+      if (rows.length) { const last = rows[rows.length - 1]; cur = { priority: Number(last.priority) || 0, barcode: last.barcode }; }
+      if (rows.length < 1000) { done = true; break; }
     }
-    return out;
+    return { products: out, after: cur ? cur.priority + '|' + cur.barcode : null, scanned, done };
   }
 
   // After the nightly load: new products join the queue.
@@ -175,4 +185,10 @@ function makeKashrut({ db, rules, prices, ownerVote, now = () => new Date() }) {
   return { list, detail, addSource, verify, missing, fill, counts, remaining };
 }
 
-module.exports = { makeKashrut, PAGE };
+// "priority|barcode" from the last step; anything else starts from the top.
+function readCursor(text) {
+  const m = /^(-?\d{1,9})\|(\d{4,20})$/.exec(String(text || ''));
+  return m ? { priority: Number(m[1]), barcode: m[2] } : null;
+}
+
+module.exports = { makeKashrut, PAGE, readCursor };
