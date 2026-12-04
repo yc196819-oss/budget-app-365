@@ -2990,7 +2990,7 @@ app.post('/api/cron/cleanup', async (req, res) => {
   try {
     if (!supabaseAdmin) return res.status(503).json({ error: 'not configured' });
     if (!(await checkCronSecret(req))) return res.status(401).json({ error: 'unauthorized' });
-    const { data: marks, error: markErr } = await supabaseAdmin.from('account_cleanup').select('user_id,warned_at,deleted_at');
+    const { data: marks, error: markErr } = await supabaseAdmin.from('account_cleanup').select('user_id,warned_at,deleted_at,nudged_at');
     if (markErr) return res.status(503).json({ error: 'no account_cleanup table' });
     const users = [];
     for (let page = 1; page < 50; page++) {
@@ -3018,9 +3018,50 @@ app.post('/api/cron/cleanup', async (req, res) => {
     }
     const warned = new Map((marks || []).filter((m) => m.warned_at && !m.deleted_at).map((m) => [m.user_id, new Date(m.warned_at).getTime()]));
     const plan = cleanup.cleanupPlan(rows, warned);
+    // Households with data (or two people): counted by the household, see server/cleanup.js.
+    const rowOf = new Map(rows.map((r) => [r.id, r]));
+    const homes = [];
+    for (const [hid, ids] of byHome) {
+      const members = ids.map((id) => rowOf.get(id)).filter(Boolean);
+      if (!members.length || (members.length < 2 && !(await homeTxs(hid)))) continue;
+      homes.push({ id: hid, lastSeen: Math.max(...members.map((m) => m.lastSeen)), members });
+    }
+    const dataMarks = new Map((marks || []).filter((m) => !m.deleted_at).map((m) => [m.user_id, { nudged: m.nudged_at ? new Date(m.nudged_at).getTime() : 0, warned: m.warned_at ? new Date(m.warned_at).getTime() : 0 }]));
+    const data = cleanup.dataPlan(homes, dataMarks);
     const dry = !!(req.body && req.body.dry);
-    const out = { warn: plan.warn.length, remove: plan.remove.length, warned: 0, removed: 0, errors: [], dry };
+    const out = { warn: plan.warn.length, remove: plan.remove.length, warned: 0, removed: 0, dataNudge: data.nudge.length, dataWarn: data.warn.length, dataRemove: data.remove.length, errors: [], dry };
     if (dry) return res.json(out);
+    const stamp = async (members, field) => {
+      for (const m of members) await supabaseAdmin.from('account_cleanup').upsert({ user_id: m.id, [field]: new Date().toISOString(), deleted_at: null }, { onConflict: 'user_id' });
+    };
+    for (const h of data.nudge) {
+      try {
+        for (const m of h.members) {
+          if (m.quiet || !m.email || !mailStatus().ready) continue;
+          const unsub = unsubLinkFor(m.id, publicOrigin(req), 'news');
+          await sendMailWithFallback({ to: m.email, ...cleanup.nudgeMail({ name: m.name, link: appLinkOf(req), unsub }), headers: unsubHeaders(unsub) });
+        }
+        await stamp(h.members, 'nudged_at');
+      } catch (e) { out.errors.push('nudge: ' + String(e.message || e).slice(0, 60)); }
+    }
+    for (const h of data.warn) {
+      try {
+        // About deleting their data: sent even to those who asked for no news.
+        if (!mailStatus().ready) throw new Error('mail not ready, not warned');
+        for (const m of h.members) if (m.email) await sendMailWithFallback({ to: m.email, ...cleanup.dataWarningMail({ name: m.name, date: cleanup.deleteDateIn(cleanup.DATA_NOTICE), link: appLinkOf(req) }) });
+        await stamp(h.members, 'warned_at');
+        out.dataWarned = (out.dataWarned || 0) + 1;
+      } catch (e) { out.errors.push('data warn: ' + String(e.message || e).slice(0, 60)); }
+    }
+    for (const h of data.remove) {
+      try {
+        for (const m of h.members) {
+          await account.deleteAccount(supabaseAdmin, m.id);
+          await supabaseAdmin.from('account_cleanup').upsert({ user_id: m.id, deleted_at: new Date().toISOString() }, { onConflict: 'user_id' });
+        }
+        out.dataRemoved = (out.dataRemoved || 0) + 1;
+      } catch (e) { out.errors.push('data delete: ' + String(e.message || e).slice(0, 60)); }
+    }
     for (const u of plan.warn) {
       try {
         if (!u.quiet && u.email && mailStatus().ready) {
