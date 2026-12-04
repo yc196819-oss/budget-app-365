@@ -205,6 +205,10 @@ export function monthPlan({ txs, budgets, today, smart = false, startDay = 1, ac
     remaining,
     daysLeft,
     perDayLeft: budget > 0 ? Math.max(0, remaining - (smart ? 0 : fixedExpenseLeft)) / daysLeft : 0,
+    // What fits in the next 7 days (today included) to end the month within
+    // the budget: the daily amount times 7. Null when a week or less is left
+    // (then it is just "left to spend") or nothing is left.
+    weekLeft: budget > 0 && daysLeft > 7 && remaining > 0 ? Math.round((Math.max(0, remaining - (smart ? 0 : fixedExpenseLeft)) / daysLeft) * 7) : null,
     spentPct: budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0,
     dayPct: Math.round((day / dim) * 100),
     avgVariable: avg,
