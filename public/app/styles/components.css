@@ -2450,6 +2450,11 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .tx-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .tx-edit-acts { display: flex; gap: 8px; }
 .tx-edit-acts .btn { flex: 1; }
+.tx-note { display: flex; flex-direction: column; gap: 6px; }
+.tx-note-who { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 700; }
+.tx-note-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.tx-note-acts { display: flex; gap: 16px; }
+.tx-note-edit textarea { resize: vertical; min-height: 64px; font: inherit; }
 
 /* a recurring payment that got dearer */
 .att-rise { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; }

@@ -369,3 +369,57 @@ test('deleting a category: its transactions, budget and rules move to the chosen
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('a note on a transaction: ask "what is this?", the other member sees it and answers', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const db = makeFakeDb();
+  // After the migration every line carries the note columns (empty or not).
+  db.tables.transactions.forEach((t) => Object.assign(t, { note: null, note_by: null, note_at: null }));
+  db.tables.memberships.push({ household_id: db.hid, user_id: 'u2', display_name: 'דנה', role: 'member', created_at: '2026-01-02' });
+  const errors = collectErrors(page);
+  await mockSupabase(page, db);
+  await signIn(page, server.base);
+  await page.goto(server.base + '/app/#/money');
+  await page.waitForSelector('.month-nav');
+  await page.click('text=12 החודשים האחרונים');
+  // Ask about one line.
+  await page.locator('.list .row', { hasText: 'סונול' }).first().click();
+  await page.locator('.tx-note-go').click();
+  await page.fill('textarea[aria-label="הערה"]', '  מה זה? ');
+  await page.click('.tx-note-edit button[type="submit"]');
+  await page.waitForSelector('.tx-note');
+  const asked = db.tables.transactions.find((t) => t.note);
+  assert.equal(asked.note, 'מה זה?');
+  assert.equal(asked.note_by, 'u1');
+  assert.ok(asked.note_at);
+  assert.match(await page.locator('.tx-note').textContent(), /מה זה\?/);
+  assert.match(await page.locator('.tx-note-acts').textContent(), /לשנות/);
+  await page.locator('.sheet button[aria-label="סגירה"]').click();
+  assert.match(await page.locator('.list .row', { hasText: 'סונול' }).first().textContent(), /יש הערה/);
+  // The other member's note: "answer" keeps the question above the reply.
+  Object.assign(asked, { note: 'מה זה?', note_by: 'u2', note_at: '2026-11-01T10:00:00Z' });
+  await page.reload();
+  await page.waitForSelector('.month-nav');
+  await page.click('text=12 החודשים האחרונים');
+  await page.locator('.list .row', { hasText: 'יש הערה' }).first().click();
+  assert.match(await page.locator('.tx-note-who').textContent(), /דנה/);
+  await page.click('.tx-note-acts >> text=לענות');
+  assert.equal(await page.inputValue('textarea[aria-label="הערה"]'), 'מה זה?\n');
+  await page.locator('textarea[aria-label="הערה"]').press('End');
+  await page.keyboard.type('דלק לרכב');
+  await page.click('.tx-note-edit button[type="submit"]');
+  await page.waitForSelector('.tx-note');
+  assert.equal(asked.note, 'מה זה?\nדלק לרכב');
+  assert.equal(asked.note_by, 'u1');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('before the database has the note column: no note button', async () => {
+  const { page } = await openMoney();
+  await page.click('text=12 החודשים האחרונים');
+  await page.locator('.list .row', { hasText: 'סונול' }).first().click();
+  await page.waitForSelector('.tx-edit-go');
+  assert.equal(await page.locator('.tx-note-go').count(), 0);
+  await page.close();
+});

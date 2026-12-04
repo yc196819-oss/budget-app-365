@@ -12,7 +12,7 @@ export function TxRow({ tx, categoriesById, showDate, onOpen }) {
   const back = Number(tx.amount) < 0;
   const income = tx.type === 'income' || back;
   const d = String(tx.tx_date).split('-');
-  const sub = [showDate ? Number(d[2]) + '.' + Number(d[1]) : null, cat ? cat.name : 'בלי קטגוריה', back ? 'החזר' : null, tx.spread === 'year' ? 'מחולק על 12 חודשים' : null, tx.count_date ? 'הגיע מוקדם, נספר ב' + MONTH_NAMES[Number(tx.count_date.slice(5, 7)) - 1] : null].filter(Boolean).join(' · ');
+  const sub = [showDate ? Number(d[2]) + '.' + Number(d[1]) : null, cat ? cat.name : 'בלי קטגוריה', back ? 'החזר' : null, tx.spread === 'year' ? 'מחולק על 12 חודשים' : null, tx.count_date ? 'הגיע מוקדם, נספר ב' + MONTH_NAMES[Number(tx.count_date.slice(5, 7)) - 1] : null, tx.note ? 'יש הערה' : null].filter(Boolean).join(' · ');
   return html`<button type="button" class="row" onClick=${() => onOpen(tx)}>
     <${CatIcon} category=${top || cat} />
     <span class="row-main"><b>${tx.description}</b><span>${sub}</span></span>

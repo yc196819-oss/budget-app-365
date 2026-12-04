@@ -13,6 +13,7 @@ import { listRules, saveRule } from '../../data/rules.js';
 import { shouldAskRule } from '../../domain/rules.js';
 import { Icon } from '../../components/Icon.js';
 import { showToast } from '../../lib/toast.js';
+import { noteText, replyStart, NOTE_MAX } from '../../domain/txNote.js';
 
 // Details of one transaction: change its category (optionally for all
 // transactions of the same merchant) or delete it. Both can be undone.
@@ -26,7 +27,11 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
   // Fixing a mistake: the amount, the day or the name.
   const [edit, setEdit] = useState(null);
   const [editErr, setEditErr] = useState('');
-  const hid = snapshot().hid;
+  const { hid, userId } = snapshot();
+  // A note for the other member ("what is this?"): only once the database
+  // has the column (then every line carries a note key, empty or not).
+  const canNote = Object.prototype.hasOwnProperty.call(tx, 'note');
+  const [note, setNote] = useState(null);
   useEffect(() => { if (hid) listRules(hid).then(setRules).catch(() => setRules([])); }, [hid]);
   const byId = new Map(categories.map((c) => [c.id, c]));
   const kind = tx.type === 'income' ? 'income' : 'expense';
@@ -76,6 +81,19 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
       setEdit(null);
       showToast('התנועה עודכנה', { undo: () => updateTx(tx.id, back).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
     } catch (_e) { setEditErr('לא נשמר. נסו שוב.'); }
+    setBusy(false);
+  };
+
+  const saveNote = async (e, raw = note) => {
+    if (e) e.preventDefault();
+    const text = noteText(raw);
+    const before = { note: tx.note || null, note_by: tx.note_by || null, note_at: tx.note_at || null };
+    setBusy(true);
+    try {
+      await updateTx(tx.id, text ? { note: text, note_by: userId, note_at: new Date().toISOString() } : { note: null, note_by: null, note_at: null });
+      setNote(null);
+      showToast(text ? 'ההערה נשמרה. גם השני בבית יראה אותה.' : 'ההערה נמחקה', { undo: () => updateTx(tx.id, before).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
+    } catch (_e) { showToast('ההערה לא נשמרה. נסו שוב.'); }
     setBusy(false);
   };
 
@@ -141,6 +159,20 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
     </div>
     ${!refund && html`<label class="check tx-fixed"><input type="checkbox" checked=${fixed} disabled=${busy} onChange=${toggleFixed} />
       <span style="display:flex;flex-direction:column"><b>${income ? 'הכנסה קבועה, כל חודש' : 'תשלום קבוע, כל חודש'}</b><span class="faint" style="font-size:12.5px">${others.length ? 'גם לשאר התנועות של ' + tx.description + '. ' : ''}${income ? 'כמו משכורת. כך נדע מתי היא צפויה.' : 'כמו שכר דירה, הלוואה או מנוי. כך נראה אותו מראש ב"בשבועיים הקרובים" ובתחזית.'}</span></span></label>`}
+    ${canNote && (note !== null
+      ? html`<form class="card stack tx-edit tx-note-edit" onSubmit=${saveNote} aria-label="הערה על התנועה">
+        <label>הערה<textarea class="input" rows="2" maxLength=${NOTE_MAX} value=${note} placeholder="למשל: מה זה? או: זה המתנה ליום הולדת" onInput=${(e) => setNote(e.currentTarget.value)} aria-label="הערה"></textarea></label>
+        <div class="tx-edit-acts"><button type="submit" class="btn" disabled=${busy}>לשמור</button><button type="button" class="btn btn-ghost" onClick=${() => setNote(null)}>ביטול</button></div>
+      </form>`
+      : tx.note
+        ? html`<div class="card tx-note" role="note">
+          <span class="tx-note-who"><${Icon} name="chat" size=${16} />${(members[tx.note_by] || 'הערה') + (tx.note_at ? ' · ' + dayLabel(String(tx.note_at).slice(0, 10), new Date()) : '')}</span>
+          <span class="tx-note-text">${tx.note}</span>
+          <span class="tx-note-acts">${tx.note_by === userId
+            ? html`<button type="button" class="btn-text" onClick=${() => setNote(tx.note)}>לשנות</button><button type="button" class="btn-text" onClick=${() => saveNote(null, '')}>למחוק</button>`
+            : html`<button type="button" class="btn-text" onClick=${() => setNote(replyStart(tx.note))}>לענות</button>`}</span>
+        </div>`
+        : html`<button type="button" class="btn btn-ghost tx-note-go" onClick=${() => setNote('')}><${Icon} name="chat" size=${16} />להוסיף הערה (למשל "מה זה?")</button>`)}
     <div style="display:flex;flex-direction:column;gap:8px">
       <b style="font-size:13px;color:var(--muted)">קטגוריה</b>
       <div class="chips">
