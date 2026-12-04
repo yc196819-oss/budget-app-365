@@ -29,6 +29,7 @@ export function Hero({ plan, onOpen, catName = () => '', onImport = null }) {
       <span>${plan.hasBudget ? 'הוצאתם ' + money(plan.spent) + ' מתוך ' + money(plan.budget) : plan.avgVariable > 0 ? 'בחודש רגיל: כ-' + money(plan.avgVariable) + ' בהוצאות משתנות' : 'עוד אין תקציב חודשי'}</span>
       <span>${plan.daysLeft === 1 ? 'היום האחרון בחודש' : 'עוד ' + plan.daysLeft + ' ימים'}${plan.startDay > 1 ? ', עד ' + dm(plan.until) : ''}</span>
     </span>
+    ${plan.weekLeft > 0 && !willBe && html`<span class="hero-week">בשבוע הקרוב: עד כ-<b class="num">${money(plan.weekLeft)}</b>, כדי לסיים בתקציב</span>`}
     ${forecast && html`<span class=${'hero-forecast' + (plan.projectedEnd < 0 ? ' bad' : '')}>${forecast}</span>`}
     ${plan.smart && plan.hasBudget && plan.recurring.length > 0 && html`<span class="hero-coming">כבר הורדנו מה שעוד צפוי לרדת החודש: ${comingText(plan, catName)}</span>`}
   </button>

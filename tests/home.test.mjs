@@ -65,6 +65,19 @@ test('monthPlan: budget left, pace and the end-of-month forecast', () => {
   assert.equal(p.dayPct, 48);
 });
 
+test('monthPlan: what fits in the next 7 days, and none in the last week', () => {
+  const budgets = [{ category_id: 'food', monthly_amount: 3100 }];
+  const p = monthPlan({ txs: [tx({ amount: 400, tx_date: '2026-10-03' })], budgets, today: TODAY });
+  // 2700 left over 17 days: about 159 a day, 1112 for the week
+  assert.equal(p.weekLeft, Math.round((2700 / 17) * 7));
+  const late = monthPlan({ txs: [tx({ amount: 400, tx_date: '2026-10-03' })], budgets, today: new Date(2026, 9, 26) });
+  assert.equal(late.daysLeft, 6);
+  assert.equal(late.weekLeft, null);
+  const over = monthPlan({ txs: [tx({ amount: 3500, tx_date: '2026-10-03' })], budgets, today: TODAY });
+  assert.equal(over.weekLeft, null);
+  assert.equal(monthPlan({ txs: [], budgets: [], today: TODAY }).weekLeft, null);
+});
+
 test('monthPlan without budgets or income says so instead of inventing numbers', () => {
   const p = monthPlan({ txs: [tx({ tx_date: '2026-10-02' })], budgets: [], today: TODAY });
   assert.equal(p.hasBudget, false);
