@@ -1153,7 +1153,9 @@ test('comparison first: a card at the top of the tab opens the list compared; ea
   await page.waitForFunction(() => document.querySelectorAll('.pp-logo img').length === 1);
   assert.deepEqual([...new Set(logos)].sort(), ['super-sapir'], 'Rami Levy keeps its letter (its site refuses a download)');
   assert.equal((await page.locator('.pp-bar', { hasText: 'רשת א' }).locator('.pp-logo-l').textContent()).trim(), 'ר');
-  // Back to the lists: the comparison closes.
+  // Its X goes back to the list, and the list's back to the lists.
+  await page.click('[aria-label="לסגור את השוואת המחירים"]');
+  await page.locator('.price-layer').waitFor({ state: 'detached' });
   await page.click('.shop-listhead .back-btn');
   await page.locator('.sl-compare').waitFor();
   await page.locator('.sl-chat').first().click();
@@ -1335,15 +1337,15 @@ test('on a computer the tab uses the width: lists beside the comparing, two colu
   assert.ok(new Set(groups.map((g) => g.x)).size === 2, 'the departments in two columns');
   // The list and the side cards beside it.
   assert.ok((await box(page, '.shop-side')).x + (await box(page, '.shop-side')).width <= (await box(page, '.shop-main')).x + 1, 'the side cards to the left of the list');
-  // Prices: across the whole width, the sum beside the products.
+  // Prices: a panel at the side, the list beside it (not under it).
   await page.click('.shop-cost');
   await page.locator('.pp-ask-any').click();
   await page.waitForSelector('.pp-hero');
-  const hero = await box(page, '.pp-hero');
-  const list = await box(page, '.pp-list');
-  assert.ok(hero.x + hero.width <= list.x + 1, 'the sum to the left of the products');
-  assert.ok(Math.abs(hero.y - (await box(page, '.pp-set')).y) < 4, 'on the same row as the settings');
-  assert.ok((await box(page, '.price-panel')).width > (await box(page, '.shop-add')).width + 200, 'wider than the list column');
+  const panel = await box(page, '.price-layer');
+  assert.ok(panel.x < 1 && panel.width <= 560, 'a panel at the side');
+  assert.ok((await box(page, '.shop-main')).x >= panel.x + panel.width - 1, 'the list beside it');
+  await page.keyboard.press('Escape');
+  await page.locator('.price-layer').waitFor({ state: 'detached' });
   // "הרשימות שלי": the lists fill their column, the comparing beside them.
   await page.click('.shop-listhead .back-btn');
   await page.waitForSelector('.sl-chat');
@@ -1439,7 +1441,7 @@ test('prices on the list itself: each thing its price at the cheapest chain, one
   await line.click();
   await page.locator('.pp-eye').waitFor();
   assert.match(await page.locator('.pp-eye').textContent(), /מחיר ל-1 מתוך 2 מוצרים/);
-  assert.equal(await page.locator('.shop-cost-line').count(), 0, 'not twice while the comparison is open');
+  assert.equal(await page.locator('.price-layer').count(), 1, 'the comparison in its own place, over the list');
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -1508,6 +1510,51 @@ test('prices, the first visit: "לא צריך, ככה טוב" saves no preferenc
   for (let i = 0; i < 50 && !db.tables.price_prefs.length; i++) await page.waitForTimeout(100);
   assert.equal(db.tables.price_prefs[0].kosher, 'any');
   assert.equal(await page.locator('.pp-ask').count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('the comparison has a place of its own: the whole screen on a phone (the list waits where it was), a panel at the side on a computer (the list stays in view); X and Escape close it', async () => {
+  const items = (d) => {
+    d.tables.shopping_items = ['חלב 3%', 'ביצים', 'לחם', 'אורז', 'פסטה', 'קפה', 'עגבניות', 'מלפפונים'].map((n, i) => ({ id: 's' + i, household_id: d.hid, name: n, qty: null, aisle: null, done: false, created_at: '2026-11-08T08:0' + i + ':00Z', cleared_at: null }));
+    d.tables.price_prefs = [{ household_id: d.hid, kosher: 'any' }];
+  };
+  // Phone.
+  let { page, db, errors } = await open(375, items, OWNER);
+  await priceRoutes(page, { db });
+  await page.locator('.shop-cost-line').waitFor();
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await page.waitForTimeout(200);
+  // Where a row is on the screen, to find it at the same place after.
+  const rowAt = () => page.locator('.shop-item', { hasText: 'אורז' }).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  const before = await rowAt();
+  // (A tap where it is: the test tool's click would first scroll the button into view.)
+  await page.locator('.shop-cost').evaluate((b) => b.click());
+  const layer = page.locator('.price-layer[role="dialog"]');
+  await layer.locator('.pp-hero').waitFor();
+  await page.waitForFunction(() => document.querySelector('.price-layer').getAnimations().every((a) => a.playState === 'finished'));
+  const box = await layer.boundingBox();
+  assert.deepEqual([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)], [0, 0, 375, 900], 'the whole screen');
+  assert.equal(await page.locator('.bottom-nav').evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.price-layer') !== null; }), true, 'above the bottom bar');
+  await layer.locator('[aria-label="לסגור את השוואת המחירים"]').click();
+  await layer.waitFor({ state: 'detached' });
+  await page.waitForTimeout(200);
+  assert.equal(await rowAt(), before, 'back where the list was');
+  assert.deepEqual(errors, []);
+  await page.close();
+  // Computer.
+  ({ page, db, errors } = await open(1280, items, OWNER));
+  await priceRoutes(page, { db });
+  await page.click('.shop-cost');
+  await page.locator('.price-layer .pp-hero').waitFor();
+  const side = await page.locator('.price-layer').boundingBox();
+  const list = await page.locator('.shop-main').boundingBox();
+  assert.ok(side.x === 0 && side.width <= 560, 'a panel at the left');
+  assert.ok(list.x >= side.x + side.width - 1, 'the list beside it, not under it');
+  assert.ok(await page.locator('.shop-add .input').isVisible(), 'the add box still in view');
+  await page.keyboard.press('Escape');
+  await page.locator('.price-layer').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.body.classList.contains('pp-on')), false);
   assert.deepEqual(errors, []);
   await page.close();
 });
