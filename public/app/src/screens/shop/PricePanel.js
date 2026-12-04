@@ -1,7 +1,7 @@
 import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
-import { CERTS, NOT_KOSHER, chooseAll, basket, saving, chainNote, bestAlways, bestPrice, certOf, certFromText, nonFood, freshProduce, kashrutFree, nearby, size, sizeOfProduct, sizeText, count, twoChains, chainListText, baseChain, isOnlineChain, SHABBAT_CHAINS, hiddenChains, withoutChains, haredi, areaReach, storeWhy, reachKm, wazeLink, reachText, roundHome } from '../../domain/prices.js';
+import { CERTS, SIMPLE_KASHRUT, NOT_KOSHER, chooseAll, basket, saving, chainNote, bestAlways, bestPrice, certOf, certFromText, nonFood, freshProduce, kashrutFree, nearby, size, sizeOfProduct, sizeText, count, twoChains, chainListText, baseChain, isOnlineChain, SHABBAT_CHAINS, hiddenChains, withoutChains, haredi, areaReach, storeWhy, reachKm, wazeLink, reachText, roundHome } from '../../domain/prices.js';
 import { lastPaid } from '../../domain/receipts.js';
 import { logoSrc, logoDark, orderLink, searchLink, pasteLink, pasteText } from '../../domain/chainShops.js';
 import { PROMO_POLICY, promoText, offText } from '../../domain/promos.js';
@@ -76,6 +76,19 @@ function CertPicker({ initial, onSave, onAny, onCancel, step }) {
     <div class="price-cert-actions"><button type="button" class="btn btn-primary" style="width:auto" disabled=${!sel.size} onClick=${() => onSave(CERTS.map((c) => c.name).filter((c) => sel.has(c)))}>לשמור${sel.size ? ' (' + sel.size + ')' : ''}</button>
       <button type="button" class="btn-text" onClick=${onAny}>בלי העדפה: הכי זול</button>
       ${onCancel && html`<button type="button" class="btn-text" onClick=${onCancel}>ביטול</button>`}</div>
+  </div>`;
+}
+
+// A family that has not said its kashrut yet: the prices are shown at once
+// (the cheapest, with no preference), and above them one tap makes them its
+// own. "עוד" opens the full list.
+function QuickPref({ onPick, onAny, onMore }) {
+  return html`<div class="pp-ask" role="group" aria-label="כשרות">
+    <b>אלה המחירים הכי זולים, בלי העדפת כשרות.</b>
+    <span class="muted">על איזו כשרות אתם סומכים? נגיעה אחת, והמחירים יתעדכנו.</span>
+    <span class="pp-ask-chips">${SIMPLE_KASHRUT.map((k) => html`<button type="button" class="chip" key=${k.name} onClick=${() => onPick(k)}>${k.name}</button>`)}
+      <button type="button" class="chip" onClick=${onMore}>עוד…</button></span>
+    <button type="button" class="btn-text pp-ask-any" onClick=${onAny}>לא צריך, ככה טוב</button>
   </div>`;
 }
 
@@ -198,6 +211,10 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   };
   useEffect(toStart, []);
   const [pref, setPref] = useState(undefined);
+  // No kashrut chosen yet: the prices show with no preference (not saved), and
+  // the question waits above them instead of before them.
+  const [unset, setUnset] = useState(false);
+  const [askMore, setAskMore] = useState(false);
   const [catalog, setCatalog] = useState(null);
   // And again when the prices arrive: before them the page may have been too
   // short to scroll (a wide screen).
@@ -231,7 +248,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   useEffect(() => { getArea(hid).then((a) => setAreaState(a)).catch(() => setAreaState(null)); }, [hid]);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
-  useEffect(() => { getKosherPref(hid).then((k) => setPref(k)).catch(() => setPref(null)); }, [hid]);
+  useEffect(() => { const got = (k) => { setUnset(!k); setPref(k || 'any'); }; getKosherPref(hid).then(got).catch(() => got(null)); }, [hid]);
   useEffect(() => { getClubs(hid).then((c) => setClubsState(new Set(c))).catch(() => {}); }, [hid]);
   useEffect(() => { getChainsShown(hid).then(setShownChains).catch(() => {}); }, [hid]);
   const flipChain = async (key) => {
@@ -285,6 +302,8 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   const choosePref = async (k) => {
     setPref(k);
     setEditPref(false);
+    setUnset(false);
+    setAskMore(false);
     try { await setKosherPref(hid, k); } catch (_e) { showToast('ההעדפה לא נשמרה. נסו שוב.'); }
   };
   const pick = async (item, p) => {
@@ -325,11 +344,12 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
       : html`<div class="price-pref price-area"><span class="muted">מחירים כלליים, לא לפי האזור שלכם.</span><button type="button" class="btn-text pp-area-edit" onClick=${() => setEditArea(true)}>לבחור אזור</button></div>`;
 
   if (pref === undefined || area === undefined) return html`<section class="card stack price-panel">${head}<span class="muted">רגע…</span></section>`;
-  // A first visit: two short questions, said as such, then the result.
-  if (!pref) return html`<section class="card stack price-panel">${head}<${CertPicker} step=${!area ? 'שאלה 1 מתוך 2' : null} onSave=${choosePref} onAny=${() => choosePref('any')} /></section>`;
-  if (!area && !skipArea) return html`<section class="card stack price-panel">${head}<${AreaPicker} step="שאלה אחרונה" hid=${hid} onDone=${areaDone} onSkip=${() => setSkipArea(true)} /></section>`;
+  // A first visit: the result at once, and the kashrut asked above it.
+  const ask = unset && (askMore ? html`<${CertPicker} onSave=${choosePref} onAny=${() => choosePref('any')} onCancel=${() => setAskMore(false)} />`
+    : html`<${QuickPref} onPick=${(k) => { track('price_simple_pref'); choosePref(k.certs); }} onAny=${() => choosePref('any')} onMore=${() => setAskMore(true)} />`);
+  if (!area && !skipArea && !unset) return html`<section class="card stack price-panel">${head}<${AreaPicker} step="שאלה אחרונה" hid=${hid} onDone=${areaDone} onSkip=${() => setSkipArea(true)} /></section>`;
   if (!open.length) return html`<section class="card stack price-panel">${head}${prefRow}${areaRow}<span class="muted">אין מה להשוות: הרשימה ריקה או שהכול כבר נקנה.</span></section>`;
-  if (!catalog) return html`<section class="card stack price-panel" aria-busy="true">${head}${prefRow}${areaRow}${err ? html`<span role="alert">${err} <button type="button" class="btn-text" onClick=${search}>לנסות שוב</button></span>` : html`<span class="muted">מחפשים מחירים ל-${open.length} מוצרים…</span>`}</section>`;
+  if (!catalog) return html`<section class="card stack price-panel" aria-busy="true">${head}${ask}${prefRow}${areaRow}${err ? html`<span role="alert">${err} <button type="button" class="btn-text" onClick=${search}>לנסות שוב</button></span>` : html`<span class="muted">מחפשים מחירים ל-${open.length} מוצרים…</span>`}</section>`;
 
   const qtyOf = (c) => count((open.find((i) => i.id === c.id) || {}).qty, c.pick, c.query);
   const memoKey = [catalog, area, pref, strict, shownChains, clubs, open.map((i) => i.id + '|' + i.name + '|' + (i.barcode || '') + '|' + (i.qty || '')).join('§')];
@@ -367,6 +387,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   const STATE = { auto: 'נבחר לבד', chosen: 'בחרתם', unverified: 'כשרות לא אומתה', unsure: 'בחרו מוצר', fresh: 'במשקל: לא בהשוואה' };
   return html`<section class="card stack price-panel">
     ${head}
+    ${ask}
     ${best ? html`<div class="pp-hero">
       <span class="pp-eye">הסל שלכם · ${priced < open.length ? 'מחיר ל-' + priced + ' מתוך ' + open.length + ' מוצרים' : priced + ' מוצרים'}</span>
       <span class="pp-big num">${fmt(shown.total)}</span>

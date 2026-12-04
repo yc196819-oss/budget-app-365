@@ -51,6 +51,14 @@ export const CERTS = [
   { name: 'רבנות', level: 'regular', re: /רבנות|rabbanut|rabbinate/i }
 ];
 const CERT_NAMES = new Set(CERTS.map((c) => c.name));
+// The first question, in three simple words (the full list stays under "עוד"):
+// "רבנות" is the Rabbinate, regular or mehadrin; "מהדרין" every mehadrin
+// certifier; "בד\"ץ" the private (Haredi) certifiers only.
+export const SIMPLE_KASHRUT = [
+  { name: 'רבנות', certs: ['רבנות מהדרין', 'רבנות'] },
+  { name: 'מהדרין', certs: CERTS.filter((c) => c.level === 'mehadrin').map((c) => c.name) },
+  { name: 'בד"ץ', certs: CERTS.filter((c) => c.level === 'mehadrin' && c.name !== 'רבנות מהדרין').map((c) => c.name) }
+];
 export const isCert = (name) => CERT_NAMES.has(name) || name === NOT_KOSHER;
 export const certLevel = (name) => (name === NOT_KOSHER ? 'none' : (CERTS.find((c) => c.name === name) || { level: 'mehadrin' }).level);
 // The certifier a text speaks of (a package label, a product name), if any.
