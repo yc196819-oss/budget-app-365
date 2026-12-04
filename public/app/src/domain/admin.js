@@ -238,3 +238,52 @@ export function insight(s, now = new Date()) {
   const ask = 'למה אתמול ' + verb + ' ' + (up ? 'יותר' : 'פחות') + ' ' + noun + ' מהרגיל? מה היה שונה?';
   return { tone: up ? 'up' : 'down', key: c.key, text, ask };
 }
+
+// ── the morning story: what happened since yesterday, one card at a time ──
+// Only cards that have something to say; each opens its part. On Sunday the
+// last card is the week in numbers.
+export function storySlides({ s = null, inbox = null, load = null, kosher = null, now = new Date() } = {}) {
+  const out = [];
+  if (inbox) {
+    const w = waiting(inbox, {}, now);
+    const ready = w.filter((f) => f.draft && f.draft.trim()).length;
+    const oldest = w[w.length - 1];
+    if (w.length) out.push({ key: 'inbox', icon: 'chat', title: 'פניות', tone: 'warn', big: String(w.length), line: w.length === 1 ? 'פנייה מחכה לך' : 'פניות מחכות לך',
+      sub: (ready ? (ready === w.length ? (w.length === 1 ? 'יש לה כבר תשובה מוכנה. ' : 'לכולן יש כבר תשובה מוכנה. ') : ready + ' עם תשובה מוכנה. ') : '') + 'הכי ישנה: ' + oldest.who + ', ' + ago(oldest.last_at, now) + '.', btn: 'לעבור על הפניות' });
+    else {
+      const st = streak(inbox, now);
+      out.push({ key: 'inbox', icon: 'chat', title: 'פניות', tone: 'ok', big: String(st.days), line: st.days === 1 ? 'יום שענית לכל הפניות' : 'ימים ברצף שענית לכל הפניות', sub: 'אין פניות שמחכות לך.', btn: 'לפניות' });
+    }
+  }
+  const nt = night(load, now);
+  if (nt && nt.status !== 'none') out.push({ key: 'prices', icon: 'cart', title: 'מחירי סופר', tone: nt.status === 'ok' ? 'ok' : nt.status === 'running' ? '' : 'warn', big: nt.ok + '/' + nt.total,
+    line: nt.status === 'running' ? 'רשתות נטענו עד עכשיו, והטעינה עוד רצה' : nt.status === 'ok' ? 'רשתות נטענו הלילה, בלי תקלות' : nt.status === 'failed' ? 'הטעינה של הלילה נכשלה' : 'רשתות נטענו הלילה',
+    sub: nt.failed.length ? 'לא נטענו: ' + nt.failed.join(', ') + '.' : nt.added ? 'נוספו ' + nt.added.toLocaleString('he-IL') + ' מחירים.' : '', btn: 'לטעינת המחירים' });
+  if (s && Array.isArray(s.daily) && s.daily.length) {
+    const y = addDays(dayIL(now), -1);
+    const yd = s.daily.find((d) => d.day === y);
+    const yu = ((s.usage && s.usage.byDay) || []).find((d) => d.day === y);
+    const signups = (s.funnel && s.funnel.byDay && Number(s.funnel.byDay[y])) || 0;
+    const ins = insight(s, now);
+    if (yd) out.push({ key: 'activity', icon: 'chart', title: 'אתמול באפליקציה', tone: '', big: String(yd.active), line: yd.active === 1 ? 'משתמש נכנס אתמול' : 'משתמשים נכנסו אתמול',
+      sub: [yu && yu.minutes ? 'זמן באתר ' + duration(yu.minutes) + (yu.estimate ? ' (הערכה)' : '') : '', signups ? (signups === 1 ? 'נרשם אחד חדש' : 'נרשמו ' + signups + ' חדשים') : '', ins && ins.tone !== 'calm' ? ins.text : ''].filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ') + '.',
+      btn: 'לפעילות ולמשתמשים' });
+  }
+  const pending = kosher ? (kosher.pending || 0) + (kosher.conflict || 0) : 0;
+  if (pending) out.push({ key: 'kashrut', icon: 'shield', title: 'כשרות', tone: '', big: String(pending), line: pending === 1 ? 'מוצר מחכה לבדיקת כשרות' : 'מוצרים מחכים לבדיקת כשרות', sub: 'הראשונים בתור הם מה שהכי הרבה משפחות קונות.', btn: 'לתור הכשרות' });
+  // Sunday: the week that ended, in numbers.
+  if (new Date(now).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }) === 'Sun' && s) {
+    const from = addDays(dayIL(now), -7);
+    const inWeek = (d) => d >= from && d < dayIL(now);
+    const answers = (inbox || []).reduce((n, f) => n + (f.messages || []).filter((m) => m.author === 'owner' && m.created_at && inWeek(dayIL(new Date(m.created_at)))).length, 0);
+    const minutes = ((s.usage && s.usage.byDay) || []).filter((d) => inWeek(d.day)).reduce((n, d) => n + (Number(d.minutes) || 0), 0);
+    const joined = Object.entries((s.funnel && s.funnel.byDay) || {}).filter(([d]) => inWeek(d)).reduce((n, [, v]) => n + (Number(v) || 0), 0);
+    out.push({ key: 'week', icon: 'spark', title: 'השבוע שעבר במספרים', tone: '', week: [[String(answers), 'תשובות שלך לפניות'], [duration(minutes), 'זמן באתר, כל המשתמשים יחד'], [String(joined), 'נרשמו']], btn: '' });
+  }
+  return out;
+}
+// The story opens by itself once a day, in the morning or later.
+export function storyDue(lastSeen, now = new Date()) {
+  const hour = Number(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Jerusalem', hour: 'numeric', hour12: false })) % 24;
+  return hour >= 6 && lastSeen !== dayIL(now);
+}

@@ -786,6 +786,55 @@ test('owner on a phone: yesterday\'s insight asks the AI why with one tap; the s
   await page.close();
 });
 
+test('owner on a phone: the morning story opens once a day, card by card, each opens its part, and a question about a card goes to the AI', async () => {
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  await page.evaluate(() => localStorage.removeItem('adminStoryDay'));
+  const at = new Date(Date.now() - 3 * 3600000).toISOString();
+  const items = [{ id: 'f1', who: 'רון', kind: 'bug', status: 'new', last_by: 'user', closed: false, archived: false, unread: 1, pinned: false, last_at: at, created_at: at, draft: 'היי רון, תיקנו.', messages: [{ author: 'user', text: 'נתקע', created_at: at }] }];
+  let asked = null;
+  await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 3, week: 9, month: 20 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
+  await page.route('**/api/admin/live', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"users":1,"visitors":0,"screens":{},"devices":{"mobile":1,"desktop":0},"installed":0}' }));
+  await page.route('**/api/admin/feedback', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
+  await page.route('**/api/admin/reengage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"count":0,"preview":null}' }));
+  await page.route('**/api/admin/prices/load', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ running: false, mainChains: 2, lastRun: { ended_at: at, added: 900, chains: [{ key: 'a', name: 'רשת א', count: 5 }, { key: 'b', name: 'רשת ב', count: 0, error: 'timeout' }] } }) }));
+  await page.route('**/api/admin/ask', (r) => { asked = JSON.parse(r.request().postData()); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'רשת ב לא שלחה קובץ הלילה.' }) }); });
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  const story = page.locator('.admin-story');
+  await story.waitFor();
+  assert.match(await story.locator('.story-slide').textContent(), /1פנייה מחכה לך/);
+  assert.match(await story.locator('.story-slide').textContent(), /יש לה כבר תשובה מוכנה/);
+  // A tap on the left goes on (the keyboard's arrows too).
+  const stage = await story.locator('.story-stage').boundingBox();
+  await page.mouse.click(stage.x + 40, stage.y + 60);
+  assert.match(await story.locator('.story-slide').textContent(), /1\/2רשתות נטענו הלילה/);
+  assert.match(await story.locator('.story-slide').textContent(), /לא נטענו: רשת ב/);
+  // A question about this card: asked with what the card says.
+  await story.locator('.story-ask input').fill('למה רשת ב לא נטענה?');
+  await story.locator('.story-ask button').click();
+  await story.locator('.story-answer').waitFor();
+  assert.match(asked.q, /מחירי סופר/);
+  assert.match(asked.q, /למה רשת ב לא נטענה\?$/);
+  // To the end, then back to the dashboard; it does not open again today.
+  await page.keyboard.press('ArrowLeft');
+  await story.locator('.story-end').waitFor();
+  await story.locator('button:has-text("ללוח הבעלים")').click();
+  assert.equal(await story.count(), 0);
+  await page.reload();
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  await page.click('text=לוח בעלים');
+  await page.locator('.admin-tile').first().waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await story.count(), 0, 'once a day');
+  // The button at the top opens it again; a card's button opens its part.
+  await page.click('.admin-story-btn');
+  await story.locator('button:has-text("לעבור על הפניות")').click();
+  await page.locator('.admin-inbox').waitFor();
+  assert.equal(await story.count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('owner on a phone: the main screen has the numbers and a button for each part; each opens its own page', async () => {
   const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
   await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 7, week: 20, month: 40 }, retention: { started: 10, cameBack: 3, pct: 30 }, members: 1, use: [], errors: { week: 2, top: [] }, aiCost30d: 4.2,
