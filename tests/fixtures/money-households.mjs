@@ -84,5 +84,14 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'שופרסל', amount: 1100, days: [5, 12, 19, 26], category_id: 'c-food' }, { description: 'דלק', amount: 400, days: [8, 22], category_id: 'c-car' }],
     // The hospital's salary of November, paid on Friday 30.10.
     moved: [{ description: 'משכורת בית חולים מאיר', from: '2026-11-01', to: '2026-10-30' }]
+  },
+  // 9. A couple in Rishon LeZion, each with a bank of their own.
+  golan: {
+    key: 'golan', today: '2026-11-22', startDay: 1,
+    income: [{ description: 'משכורת אינטל', amount: 21000, day: 9, account_id: 'a1' }, { description: 'משכורת קופת חולים', amount: 8800, day: 10, account_id: 'a2' }],
+    fixed: [{ description: 'משכנתא', amount: 7200, day: 15, category_id: 'c-home', account_id: 'a1' }],
+    variable: [{ description: 'רמי לוי', amount: 950, days: [4, 11, 18], category_id: 'c-food', card_id: 'c1' }],
+    accounts: [{ id: 'a1', name: 'לאומי של אורי', balance: 14200, balance_updated_at: '2026-11-21T08:00:00Z' }, { id: 'a2', name: 'הפועלים של נועה', balance: 6100, balance_updated_at: '2026-11-21T08:00:00Z' }],
+    cards: [{ id: 'c1', name: 'מקס', billing_day: 2, bank_account_id: 'a1' }]
   }
 };
