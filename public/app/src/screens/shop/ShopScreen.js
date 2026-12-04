@@ -8,7 +8,7 @@ import { categoryRows } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
 import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
-import { listOf, cleanName } from '../../domain/shopLists.js';
+import { listOf, cleanName, listRows } from '../../domain/shopLists.js';
 import { canListen, listen } from '../../lib/speech.js';
 import { showToast } from '../../lib/toast.js';
 import { pasteList } from '../../lib/pasteList.js';
@@ -239,6 +239,34 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     if (!owner || !data.hid || !Array.isArray(lists) || lists.length) return;
     createList(data.hid, 'הרשימה שלי').then((l) => gotLists(Array.isArray(lists) && lists.length ? lists : [l])).catch(() => setLists(null));
   }, [lists, data.hid, owner]);
+  // The "+" of the bottom bar on this tab: the add box, ready to type in
+  // (on "הרשימות שלי", the list touched last opens first).
+  const wantAdd = useRef(false);
+  const listsNow = useRef(null);
+  listsNow.current = { lists, openList, items: shop.items };
+  useEffect(() => {
+    const onAdd = (e) => {
+      const { lists: ls, openList: at, items: its } = listsNow.current;
+      if (Array.isArray(ls) && !at) {
+        const first = listRows(ls, its || [])[0];
+        if (!first) return;
+        setOpenList(first.id);
+      } else if (!input.current) return;
+      e.preventDefault();
+      wantAdd.current = true;
+      focusAdd();
+    };
+    window.addEventListener('shop-add', onAdd);
+    return () => window.removeEventListener('shop-add', onAdd);
+  }, []);
+  const focusAdd = () => requestAnimationFrame(() => {
+    const box = input.current;
+    if (!box || !wantAdd.current) return;
+    wantAdd.current = false;
+    box.scrollIntoView({ block: 'center' });
+    box.focus({ preventScroll: true });
+  });
+  useEffect(() => { if (wantAdd.current) focusAdd(); }, [openList]);
   const closeIntro = () => { writeLocal(INTRO_KEY, '1'); setIntro(false); };
   useEffect(() => { if (owner && data.hid) loadReceipts(data.hid).then(setReceipts).catch(() => setReceipts([])); }, [data.hid, owner]);
   useEffect(() => { if (data.hid) getArea(data.hid).then((a) => setAreaText(a)).catch(() => setAreaText('')); }, [data.hid]);

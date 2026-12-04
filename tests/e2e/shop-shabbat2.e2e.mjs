@@ -92,3 +92,28 @@ test('round 5 (second Shabbat): "ביצה" typed while "ביצים" is on the li
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 6 (second Shabbat): on a phone, the "+" in the middle of the bottom bar adds to the shopping list there (not an expense), also from "הרשימות שלי"', async () => {
+  const מזרחי = HOUSEHOLDS.find((h) => h.name === 'מזרחי');
+  const { page, errors } = await openHousehold(מזרחי, (d) => {
+    d.tables.shopping_lists = [
+      { id: 'L1', household_id: d.hid, name: 'קנייה שבועית', kind: null, created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-26T10:00:00Z', archived_at: null },
+      { id: 'L2', household_id: d.hid, name: 'לשבת', kind: 'shabbat', created_at: '2026-11-21T10:00:00Z', updated_at: '2026-11-27T09:00:00Z', archived_at: null }
+    ];
+  });
+  assert.equal(await page.locator('.nav-add').getAttribute('aria-label'), 'להוסיף לרשימת הקניות');
+  await page.click('.shop-listhead .back-btn');
+  await page.waitForSelector('.sl-chat');
+  await page.click('.nav-add');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.closest('.shop-add'));
+  assert.equal(await page.locator('.shop-listhead h2').textContent(), 'לשבת', 'the list touched last');
+  assert.equal(await page.locator('.add-sheet, .sheet:has-text("הוצאה")').count(), 0, 'no expense sheet');
+  await page.keyboard.type('פיתות');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.shop-check:has-text("פיתות")');
+  // On another tab the "+" is an expense again.
+  await page.click('.nav-item[href$="home"]');
+  await page.waitForFunction(() => document.querySelector('.nav-add').getAttribute('aria-label') === 'הוספת הוצאה');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
