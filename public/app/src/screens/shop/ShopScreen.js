@@ -188,6 +188,14 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const [editing, setEditing] = useState(null);
   const [cartOpen, setCartOpen] = useState(true);
   const [inviting, setInviting] = useState(false);
+  // Just marked bought: it stays in its place, crossed out, for a moment, so
+  // the next thing does not slide under the finger (a quick second tap would
+  // mark it instead). Ids, each leaving to "בעגלה" after a second and a half.
+  const [settling, setSettling] = useState([]);
+  const settle = (id) => {
+    setSettling((s) => [...s.filter((x) => x !== id), id]);
+    setTimeout(() => setSettling((s) => s.filter((x) => x !== id)), 1500);
+  };
   // Once, until the first correction: where to tap to change a name or an amount.
   const [editTip, setEditTip] = useState(() => !readLocal('shop:edit-tip', ''));
   const seenEdit = () => { if (editTip) { writeLocal('shop:edit-tip', '1'); setEditTip(false); } };
@@ -283,6 +291,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     if (input.current) input.current.focus();
   };
   const toggle = async (i) => {
+    if (!i.done) settle(i.id); else setSettling((s) => s.filter((x) => x !== i.id));
     shop.patch((all) => all.map((x) => (x.id === i.id ? { ...x, done: !i.done } : x)));
     try { await setDone(i.id, !i.done); } catch (_e) { shop.reload(); showToast('לא נשמר. נסו שוב.'); }
   };
@@ -327,7 +336,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     await add([{ name, qty: null, aisle: aisleOf(name) }], 'suggest');
     if (input.current) input.current.focus();
   };
-  const inCart = open.filter((i) => i.done);
+  // The order things were added in (a thing just bought keeps its place).
+  const inPlace = (x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')) || String(x.id).localeCompare(String(y.id));
+  const inCart = open.filter((i) => i.done && !settling.includes(i.id));
   const mailHref = 'mailto:?subject=' + encodeURIComponent('רשימת קניות') + '&body=' + encodeURIComponent(listText(items) + '\n\nמ"התקציב שלנו"');
   const waHref = 'https://wa.me/?text=' + encodeURIComponent('רשימת קניות\n\n' + listText(items));
   // "למחוק את הרשימה": gone with what is still on it, back to "הרשימות שלי",
@@ -433,7 +444,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
           <small class="muted">או להתחיל עם מה שרוב הבתים קונים:</small>
           <span>${STARTERS.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} disabled=${busy} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'starter')}>+ ${n}</button>`)}</span></div>`}</div>`}
       ${editTip && open.some((i) => !i.done) && html`<p class="shop-tip" role="note"><${Icon} name="edit" size=${15} /><span>לשנות שם או כמות? נוגעים בעיפרון שליד המוצר.</span><button type="button" class="icon-btn shop-tip-x" aria-label="הבנתי, לסגור" onClick=${seenEdit}><${Icon} name="x" size=${14} /></button></p>`}
-      <div class="shop-groups">${groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done) })).filter((g) => g.items.length).map((g) => html`<div class="shop-group" key=${g.aisle}>
+      <div class="shop-groups">${groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done || settling.includes(i.id)).sort(inPlace) })).filter((g) => g.items.length).map((g) => html`<div class="shop-group" key=${g.aisle}>
         <h2 class="shop-aisle"><${Icon} name=${AISLE_ICON[g.aisle] || 'cart'} size=${15} stroke=${1.8} />${g.label}<span class="shop-aisle-n">${g.items.length}</span></h2>
         <div class="card shop-items">${g.items.map(row)}</div>
       </div>`)}</div>

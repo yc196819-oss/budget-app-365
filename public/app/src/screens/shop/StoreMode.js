@@ -47,24 +47,36 @@ export function StoreMode({ items, onToggle, onFinish, onClose }) {
       if (prev && prev.focus && document.contains(prev)) prev.focus();
     };
   }, []);
-  const groups = grouped(items);
+  // A tile stays where it is when tapped (bought things are not moved to the
+  // end of their department), so the tile beside it does not slide under the
+  // finger; with "להסתיר מה שנקנה" it leaves after a moment.
+  const [settling, setSettling] = useState([]);
+  const tap = (i) => {
+    if (!i.done) {
+      setSettling((s) => [...s, i.id]);
+      setTimeout(() => setSettling((s) => s.filter((x) => x !== i.id)), 1500);
+    }
+    onToggle(i);
+  };
+  const at = (i) => String(i.created_at || '');
+  const groups = grouped(items).map((g) => ({ ...g, items: [...g.items].sort((x, y) => at(x).localeCompare(at(y)) || String(x.id).localeCompare(String(y.id))) }));
   const open = items.filter((i) => !i.cleared_at);
   const done = open.filter((i) => i.done).length;
   const pct = open.length ? Math.round((done / open.length) * 100) : 0;
   return html`<div class="store" role="dialog" aria-modal="true" aria-label="מצב בחנות" tabIndex="-1" ref=${box}>
     <header class="store-top">
       <div class="store-title"><b>בחנות</b><span class="num">נקנו ${done} מתוך ${open.length}</span></div>
-      <button type="button" class=${'store-hide' + (hide ? ' on' : '')} aria-pressed=${String(hide)} onClick=${() => setHide((h) => !h)}>${hide ? 'להראות הכל' : 'להסתיר מה שנקנה'}</button>
+      <button type="button" class=${'store-hide' + (hide ? ' on' : '')} aria-pressed=${String(hide)} onClick=${() => { setSettling([]); setHide((h) => !h); }}>${hide ? 'להראות הכל' : 'להסתיר מה שנקנה'}</button>
       <button type="button" class="store-x" aria-label="לצאת ממצב בחנות" onClick=${onClose}><${Icon} name="x" size=${20} /></button>
       <span class="store-bar" aria-hidden="true"><i style=${'width:' + pct + '%'}></i></span>
     </header>
     <div class="store-body">
       ${groups.map((g) => {
-        const rows = hide ? g.items.filter((i) => !i.done) : g.items;
+        const rows = hide ? g.items.filter((i) => !i.done || settling.includes(i.id)) : g.items;
         if (!rows.length) return null;
         return html`<section class="store-aisle" key=${g.aisle}>
           <h2>${g.label} <small class="num">${g.items.filter((i) => !i.done).length || '✓'}</small></h2>
-          <div class="store-grid">${rows.map((i) => html`<button type="button" key=${i.id} class=${'store-tile' + (i.done ? ' done' : '')} aria-pressed=${String(!!i.done)} onClick=${() => onToggle(i)}>
+          <div class="store-grid">${rows.map((i) => html`<button type="button" key=${i.id} class=${'store-tile' + (i.done ? ' done' : '')} aria-pressed=${String(!!i.done)} onClick=${() => tap(i)}>
             <span class="store-n">${i.name}</span>${i.qty && html`<span class="store-q">${i.qty}</span>`}
             <span class="store-tick" aria-hidden="true">${i.done && html`<${Icon} name="check" size=${16} stroke=${2.6} />`}</span>
           </button>`)}</div>
