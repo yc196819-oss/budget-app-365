@@ -76,3 +76,17 @@ test('round 10: the free cash counts what moved since the balance was typed', as
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 11: the 12-month report: empty months are empty, this month is marked', async () => {
+  const { page, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.katz, '#/money');
+  await page.waitForSelector('.month-nav');
+  await page.getByRole('button', { name: '12 החודשים האחרונים' }).click();
+  await page.getByRole('button', { name: 'דוח' }).click();
+  await page.waitForSelector('.yr-col');
+  assert.equal(await page.locator('.yr-col.empty').count(), 6);
+  assert.equal(await page.locator('.yr-col.now').count(), 1);
+  assert.match(await page.locator('.card', { hasText: 'כמה נשאר בסוף כל חודש' }).innerText(), /0 מתוך 5 חודשים מלאים במינוס/);
+  assert.equal(await page.locator('.yr-col.empty small.num').first().innerText(), '');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
