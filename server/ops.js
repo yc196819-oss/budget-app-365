@@ -1041,8 +1041,10 @@ function heavyAiLine(heavyAi = []) {
   const top = Math.max(...heavyAi);
   return (heavyAi.length === 1 ? 'בית אחד עבר' : heavyAi.length + ' בתים עברו') + ' 300 פעולות AI החודש (הכי הרבה: ' + top + ' מתוך ' + AI_MONTHLY_DEFAULT + '). אם צריך, אפשר להגדיל לו את המכסה.';
 }
-function ownerDigestMail({ day, summary, items = [], waiting = 0, link, heavyAi = [] }) {
+function ownerDigestMail({ day, summary, items = [], waiting = 0, link, heavyAi = [], serverErrors = null }) {
   const heavy = heavyAiLine(heavyAi);
+  const se = serverErrors && serverErrors.n ? serverErrors : null;
+  const seLine = se ? (se.n === 1 ? 'שגיאה אחת בשרת היום' : se.n + ' שגיאות בשרת היום') + (se.top.length ? '. הנפוצות: ' + se.top.map((t) => '"' + t.msg + '"' + (t.n > 1 ? ' (' + t.n + ' פעמים)' : '')).join(', ') : '') : '';
   const origin = String(link).replace(/\/app\/?.*$/, '');
   const dmy = String(day || '').split('-').reverse().join('.');
   const k = (x, one, many) => (!x ? '' : x === 1 ? one : x + ' ' + many);
@@ -1055,11 +1057,12 @@ function ownerDigestMail({ day, summary, items = [], waiting = 0, link, heavyAi 
     + '<p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#2B2118">' + escHtml(summary) + '</p>'
     + (waiting ? '<p style="margin:0 0 16px;padding:10px 14px;background:#FBF4EA;border-radius:12px;font-size:15px;color:#5B4B3D">' + (waiting === 1 ? 'פנייה אחת מחכה לתשובה.' : waiting + ' פניות מחכות לתשובה.') + '</p>' : '')
     + (heavy ? '<p style="margin:0 0 16px;padding:10px 14px;background:#FBF4EA;border-radius:12px;font-size:15px;color:#5B4B3D">' + escHtml(heavy) + '</p>' : '')
+    + (se ? '<p style="margin:0 0 16px;padding:10px 14px;background:#FBECEA;border-radius:12px;font-size:15px;color:#8E2A20">' + escHtml(seLine) + '</p>' : '')
     + (rows ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px">' + rows + '</table>' : '')
     + mailButton(link + '?go=profile/admin#/home', 'ללוח הבעלים');
   const subject = (items.length ? 'היום: ' + (items.length === 1 ? 'משתמש אחד נכנס' : items.length + ' משתמשים נכנסו') : 'היום: אף אחד לא נכנס')
     + (needs.length ? ', ' + (needs.length === 1 ? 'אחד צריך עזרה' : needs.length + ' צריכים עזרה') : '') + (waiting ? ', ' + (waiting === 1 ? 'פנייה אחת מחכה' : waiting + ' פניות מחכות') : '');
-  const text = 'היום באפליקציה · ' + dmy + '\n\n' + summary + (waiting ? '\n' + waiting + ' פניות מחכות לתשובה.' : '') + (heavy ? '\n' + heavy : '') + '\n\n'
+  const text = 'היום באפליקציה · ' + dmy + '\n\n' + summary + (waiting ? '\n' + waiting + ' פניות מחכות לתשובה.' : '') + (heavy ? '\n' + heavy : '') + (se ? '\n' + seLine : '') + '\n\n'
     + items.slice(0, 30).map((p) => '• ' + nameOf(p) + (p.newToday ? ' (חדש היום)' : '') + ': ' + did(p) + (p.health ? ' · ' + p.health.label : '')).join('\n') + '\n\nללוח הבעלים: ' + link + '?go=profile/admin#/home';
   return { subject, text, html: mailShell({ origin, inner, footer: 'סיכום יומי לבעל האפליקציה. החשבונות שלך לא נספרים.' }) };
 }

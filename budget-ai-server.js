@@ -26,6 +26,7 @@ const decisionsPush = require('./server/decisions');
 const fx = require('./server/fx');
 const account = require('./server/account');
 const cleanup = require('./server/cleanup');
+const weekly = require('./server/weekly');
 const receipts = require('./server/receipts');
 const demo = require('./server/demo');
 // The chains' price sites: some answer slowly at first (a busy server, or an
@@ -81,6 +82,18 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseAdmin = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
   : null;
+// Server errors also go to app_errors (source 'server', scrubbed, at most 60
+// a minute), so the owner's daily summary can tell about them.
+const serverErrors = require('./server/serverErrors');
+const serverErrorLog = serverErrors.errorLog();
+if (supabaseAdmin && process.env.NODE_ENV === 'production') {
+  const logError = console.error.bind(console);
+  console.error = (...args) => { logError(...args); try { serverErrorLog.push(args); } catch (_e) { /* never break logging */ } };
+  setInterval(() => {
+    const rows = serverErrorLog.drain();
+    if (rows.length) supabaseAdmin.from('app_errors').insert(rows).then(({ error }) => { if (error) logError('server errors not saved:', error.message); }, () => {});
+  }, 60000).unref();
+}
 
 // Frontend and API are served from the same Render service (see the
 // express.static registration near the bottom), so real browser traffic is
@@ -2978,7 +2991,7 @@ app.post('/api/cron/cleanup', async (req, res) => {
   try {
     if (!supabaseAdmin) return res.status(503).json({ error: 'not configured' });
     if (!(await checkCronSecret(req))) return res.status(401).json({ error: 'unauthorized' });
-    const { data: marks, error: markErr } = await supabaseAdmin.from('account_cleanup').select('user_id,warned_at,deleted_at');
+    const { data: marks, error: markErr } = await supabaseAdmin.from('account_cleanup').select('user_id,warned_at,deleted_at,nudged_at');
     if (markErr) return res.status(503).json({ error: 'no account_cleanup table' });
     const users = [];
     for (let page = 1; page < 50; page++) {
@@ -3006,9 +3019,50 @@ app.post('/api/cron/cleanup', async (req, res) => {
     }
     const warned = new Map((marks || []).filter((m) => m.warned_at && !m.deleted_at).map((m) => [m.user_id, new Date(m.warned_at).getTime()]));
     const plan = cleanup.cleanupPlan(rows, warned);
+    // Households with data (or two people): counted by the household, see server/cleanup.js.
+    const rowOf = new Map(rows.map((r) => [r.id, r]));
+    const homes = [];
+    for (const [hid, ids] of byHome) {
+      const members = ids.map((id) => rowOf.get(id)).filter(Boolean);
+      if (!members.length || (members.length < 2 && !(await homeTxs(hid)))) continue;
+      homes.push({ id: hid, lastSeen: Math.max(...members.map((m) => m.lastSeen)), members });
+    }
+    const dataMarks = new Map((marks || []).filter((m) => !m.deleted_at).map((m) => [m.user_id, { nudged: m.nudged_at ? new Date(m.nudged_at).getTime() : 0, warned: m.warned_at ? new Date(m.warned_at).getTime() : 0 }]));
+    const data = cleanup.dataPlan(homes, dataMarks);
     const dry = !!(req.body && req.body.dry);
-    const out = { warn: plan.warn.length, remove: plan.remove.length, warned: 0, removed: 0, errors: [], dry };
+    const out = { warn: plan.warn.length, remove: plan.remove.length, warned: 0, removed: 0, dataNudge: data.nudge.length, dataWarn: data.warn.length, dataRemove: data.remove.length, errors: [], dry };
     if (dry) return res.json(out);
+    const stamp = async (members, field) => {
+      for (const m of members) await supabaseAdmin.from('account_cleanup').upsert({ user_id: m.id, [field]: new Date().toISOString(), deleted_at: null }, { onConflict: 'user_id' });
+    };
+    for (const h of data.nudge) {
+      try {
+        for (const m of h.members) {
+          if (m.quiet || !m.email || !mailStatus().ready) continue;
+          const unsub = unsubLinkFor(m.id, publicOrigin(req), 'news');
+          await sendMailWithFallback({ to: m.email, ...cleanup.nudgeMail({ name: m.name, link: appLinkOf(req), unsub }), headers: unsubHeaders(unsub) });
+        }
+        await stamp(h.members, 'nudged_at');
+      } catch (e) { out.errors.push('nudge: ' + String(e.message || e).slice(0, 60)); }
+    }
+    for (const h of data.warn) {
+      try {
+        // About deleting their data: sent even to those who asked for no news.
+        if (!mailStatus().ready) throw new Error('mail not ready, not warned');
+        for (const m of h.members) if (m.email) await sendMailWithFallback({ to: m.email, ...cleanup.dataWarningMail({ name: m.name, date: cleanup.deleteDateIn(cleanup.DATA_NOTICE), link: appLinkOf(req) }) });
+        await stamp(h.members, 'warned_at');
+        out.dataWarned = (out.dataWarned || 0) + 1;
+      } catch (e) { out.errors.push('data warn: ' + String(e.message || e).slice(0, 60)); }
+    }
+    for (const h of data.remove) {
+      try {
+        for (const m of h.members) {
+          await account.deleteAccount(supabaseAdmin, m.id);
+          await supabaseAdmin.from('account_cleanup').upsert({ user_id: m.id, deleted_at: new Date().toISOString() }, { onConflict: 'user_id' });
+        }
+        out.dataRemoved = (out.dataRemoved || 0) + 1;
+      } catch (e) { out.errors.push('data delete: ' + String(e.message || e).slice(0, 60)); }
+    }
     for (const u of plan.warn) {
       try {
         if (!u.quiet && u.email && mailStatus().ready) {
@@ -3336,6 +3390,29 @@ app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.d
 app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
 app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
 app.post('/api/admin/kashrut/:barcode/missing', requireAuth, kashrutRoute((k, req) => k.missing(String(req.params.barcode), req.body || {})));
+// The owner's weekly summary (server/weekly.js): this week against the one before.
+async function weeklyRows(since) {
+  const [users, events, minutes, imports, questions, feedback, errors] = await Promise.all([
+    listAllUsers(),
+    allRows(() => supabaseAdmin.from('app_events').select('user_id,household_id,at').gte('at', since).order('at')),
+    allRows(() => supabaseAdmin.from('usage_minutes').select('user_id,day,minutes').gte('day', since.slice(0, 10)).order('day')),
+    allRows(() => supabaseAdmin.from('imports').select('created_by,created_at').gte('created_at', since).order('created_at')),
+    allRows(() => supabaseAdmin.from('advisor_messages').select('author_id,created_at').eq('role', 'user').gte('created_at', since).order('created_at')),
+    allRows(() => supabaseAdmin.from('feedback').select('user_id,created_at,last_at,last_by').or('created_at.gte.' + since + ',last_at.gte.' + since).order('created_at')),
+    allRows(() => supabaseAdmin.from('app_errors').select('user_id,at').gte('at', since).order('at'))
+  ]);
+  for (const r of [events, minutes, imports, questions, feedback, errors]) if (r.error) throw r.error;
+  const all = (users.data && users.data.users) || [];
+  return { owners: await ownerIds(all), rows: { users: all, events: events.data, minutes: minutes.data, imports: imports.data, questions: questions.data, feedback: feedback.data, errors: errors.data } };
+}
+async function sendWeekly(req, { waiting, heavyAi }) {
+  const week = weekly.weekOf();
+  const { rows, owners } = await weeklyRows(week.fetchSince);
+  const { data: health, error } = await supabaseAdmin.rpc('owner_health');
+  if (error) console.error('owner_health failed:', error.message);
+  const mail = weekly.weeklyMail({ stats: weekly.weekStats(rows, week, owners), week, health: error ? null : health, waiting, heavyAi, link: appLinkOf(req) + '?go=profile/admin#/home', origin: publicOrigin(req) });
+  await sendMailWithFallback({ to: FEEDBACK_TO, ...mail });
+}
 // The owner's evening summary email (pg_cron job "owner-daily-digest").
 let todaySummary = null;
 import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/people-health.js')).href)
@@ -3351,9 +3428,16 @@ app.post('/api/admin/daily/run', async (req, res) => {
     const { count } = await supabaseAdmin.from('feedback').select('id', { count: 'exact', head: true }).eq('closed', false).eq('archived', false).eq('last_by', 'user');
     // Homes past half of the monthly AI limit: a heads-up before anyone is stopped.
     const { data: heavy } = await supabaseAdmin.from('ai_usage').select('household_id,count').eq('month', israelToday().slice(0, 7)).gte('count', AI_HEADS_UP);
-    const mail = ops.ownerDigestMail({ day, summary: todaySummary(items), items, waiting: count || 0, link: appLinkOf(req), heavyAi: (heavy || []).map((h) => Number(h.count) || 0) });
+    const { data: srvErr } = await supabaseAdmin.from('app_errors').select('message').eq('source', 'server').gte('at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()).limit(2000);
+    const mail = ops.ownerDigestMail({ day, summary: todaySummary(items), items, waiting: count || 0, link: appLinkOf(req), heavyAi: (heavy || []).map((h) => Number(h.count) || 0), serverErrors: serverErrors.serverErrorSummary(srvErr || []) });
     await sendMailWithFallback({ to: FEEDBACK_TO, ...mail });
-    return res.json({ ok: true, people: items.length });
+    // Saturday night: the weekly summary too (or on demand with { weekly: true }).
+    const saturday = new Date(weekly.israelDate(Date.now()) + 'T12:00:00Z').getUTCDay() === 6;
+    let sentWeekly = false;
+    if (saturday || (req.body && req.body.weekly)) {
+      try { await sendWeekly(req, { waiting: count || 0, heavyAi: (heavy || []).length }); sentWeekly = true; } catch (err) { console.error('weekly summary failed:', err.message); }
+    }
+    return res.json({ ok: true, people: items.length, weekly: sentWeekly });
   } catch (err) {
     console.error('owner digest failed:', err.message);
     return res.status(500).json({ error: 'failed' });
