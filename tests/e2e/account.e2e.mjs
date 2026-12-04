@@ -8,8 +8,10 @@ let browser;
 before(async () => { server = await startServer(); browser = await launchBrowser(); });
 after(async () => { await browser?.close(); server?.stop(); });
 
-async function open({ email, setup, width = 390 } = {}) {
+async function open({ email, setup, width = 390, time = null } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, acceptDownloads: true });
+  // A fixed clock, for what depends on the hour of the day.
+  if (time) await page.clock.setFixedTime(time);
   const errors = collectErrors(page);
   const db = makeFakeDb();
   const sent = [];
@@ -787,9 +789,12 @@ test('owner on a phone: yesterday\'s insight asks the AI why with one tap; the s
 });
 
 test('owner on a phone: the morning story opens once a day, card by card, each opens its part, and a question about a card goes to the AI', async () => {
-  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com' });
+  // The story opens by itself only from 6 in the morning (Israel time), so
+  // the clock is fixed at 9:00; at night the test would fail.
+  const nine = new Date(); nine.setUTCHours(7, 0, 0, 0);
+  const { page, errors } = await open({ email: 'budgetapp2852@gmail.com', time: nine });
   await page.evaluate(() => localStorage.removeItem('adminStoryDay'));
-  const at = new Date(Date.now() - 3 * 3600000).toISOString();
+  const at = new Date(nine.getTime() - 3 * 3600000).toISOString();
   const items = [{ id: 'f1', who: 'רון', kind: 'bug', status: 'new', last_by: 'user', closed: false, archived: false, unread: 1, pinned: false, last_at: at, created_at: at, draft: 'היי רון, תיקנו.', messages: [{ author: 'user', text: 'נתקע', created_at: at }] }];
   let asked = null;
   await page.route('**/api/admin/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: { day: 3, week: 9, month: 20 }, retention: { started: 0, cameBack: 0, pct: null }, members: 1, use: [], errors: { week: 0, top: [] } }) }));
