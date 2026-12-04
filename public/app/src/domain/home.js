@@ -31,7 +31,7 @@ function sameLine(a, b) {
 // month starts (1 = the calendar month; see period.js).
 export function expectedFixed(txs, today, startDay = 1) {
   const cur = periodOf(today, startDay);
-  const inP = (t, p) => periodKey(periodOf(t.tx_date, startDay)) === periodKey(p);
+  const inP = (t, p) => periodKey(periodOf(t.count_date || t.tx_date, startDay)) === periodKey(p);
   const prev = txs.filter((t) => t.nature === 'fixed' && t.spread !== 'year' && inP(t, periodAdd(cur, -1)));
   const now = txs.filter((t) => inP(t, cur));
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -47,7 +47,7 @@ export function expectedFixed(txs, today, startDay = 1) {
 }
 
 // Words that say what kind of payment a line is, not who gets it.
-const KIND_WORDS = new Set(['העברה', 'העברת', 'תשלום', 'תשלומים', 'הוראת', 'קבע', 'מעשרות', 'מעשר', 'תרומה', 'תרומות', 'חיוב', 'זיכוי', 'בעמ', 'חברת', 'חברה', 'בית', 'של', 'עבור', 'משיכת', 'מזומן']);
+const KIND_WORDS = new Set(['העברה', 'העברת', 'תשלום', 'תשלומים', 'הוראת', 'קבע', 'מעשרות', 'מעשר', 'תרומה', 'תרומות', 'חיוב', 'זיכוי', 'בעמ', 'חברת', 'חברה', 'בית', 'של', 'עבור', 'משיכת', 'מזומן', 'משכורת', 'משכורות', 'שכר', 'קצבת', 'קצבה']);
 const sk = (w) => w.replace(/[וי]/g, '');
 function payeeWords(d) {
   return String(d || '').replace(/["'׳״]/g, '').replace(/[^\u05D0-\u05EAa-zA-Z ]/g, ' ').trim().split(/\s+/)

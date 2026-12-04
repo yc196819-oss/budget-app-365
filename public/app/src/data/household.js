@@ -1,5 +1,6 @@
 import { withoutSaved } from '../domain/sources.js';
 import { isTransfer, asTransfer, typeBefore } from '../domain/transfers.js';
+import { withPayday } from '../domain/payday.js';
 import { sb } from '../lib/supabase.js';
 import { track, reportError } from '../lib/telemetry.js';
 import { addMissingCategories } from './onboarding.js';
@@ -60,7 +61,8 @@ export function snapshot() {
     refreshing: state.refreshing,
     // Money moved between the household's own accounts is neither spent nor
     // earned: every screen counts txs, and the transfers are kept apart.
-    txs: state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && !ofApartment(t)),
+    // A salary paid a few days early is counted in the month it pays for.
+    txs: withPayday(state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && !ofApartment(t)), startDayOf(state.monthStartDay)),
     apartmentTxs: state.aptAccounts.size ? state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && ofApartment(t)) : [],
     transfers: state.txs.filter((t) => !state.hidden.has(t.id) && isTransfer(t)),
     categories: state.categories,

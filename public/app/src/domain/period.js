@@ -56,7 +56,7 @@ export function dateInPeriod({ y, m }, d, startDay = 1) {
 // marked spread='year' is split over 12 periods starting with its own.
 export function periodShare(tx, p, startDay = 1) {
   const amount = Number(tx.amount) || 0;
-  const diff = periodKey(p) - periodKey(periodOf(tx.tx_date, startDay));
+  const diff = periodKey(p) - periodKey(periodOf(tx.count_date || tx.tx_date, startDay));
   if (tx.spread === 'year') return diff >= 0 && diff < 12 ? amount / 12 : 0;
   return diff === 0 ? amount : 0;
 }

@@ -35,3 +35,14 @@ test('round 7: the budget suggestion keeps the rent whole', async () => {
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 8: November shows both salaries, the early one with a note; October is not double', async () => {
+  const { page, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.katz, '#/money');
+  await page.waitForSelector('.month-nav');
+  const row = page.locator('.row', { hasText: 'משכורת בית חולים מאיר' }).first();
+  await row.waitFor();
+  assert.match(await row.innerText(), /הגיע מוקדם, נספר בנובמבר/);
+  assert.equal(await page.locator('.row', { hasText: 'משכורת' }).count(), 2);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
