@@ -36,7 +36,7 @@ export function DeleteAccount({ onDeleted }) {
       <input class="input" value=${word} onInput=${(e) => setWord(e.target.value)} autocomplete="off" /></label>
     ${error && html`<p class="error" role="alert">${error}</p>`}
     <div style="display:flex;gap:10px">
-      <button type="button" class="btn" style="background:var(--danger);color:#fff" disabled=${word.trim() !== WORD || busy} onClick=${go}>${busy ? 'מוחק…' : 'למחוק לצמיתות'}</button>
+      <button type="button" class="btn btn-ghost" style="color:var(--danger);border-color:var(--danger)" disabled=${word.trim() !== WORD || busy} onClick=${go}>${busy ? 'מוחק…' : 'למחוק לצמיתות'}</button>
       <button type="button" class="btn btn-ghost" disabled=${busy} onClick=${() => { setOpen(false); setWord(''); setError(''); }}>ביטול</button>
     </div>
   </div>`;
