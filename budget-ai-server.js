@@ -26,6 +26,7 @@ const decisionsPush = require('./server/decisions');
 const fx = require('./server/fx');
 const account = require('./server/account');
 const cleanup = require('./server/cleanup');
+const weekly = require('./server/weekly');
 const receipts = require('./server/receipts');
 const demo = require('./server/demo');
 // The chains' price sites: some answer slowly at first (a busy server, or an
@@ -3389,6 +3390,29 @@ app.get('/api/admin/kashrut/:barcode', requireAuth, kashrutRoute((k, req) => k.d
 app.post('/api/admin/kashrut/:barcode/source', requireAuth, kashrutRoute((k, req) => k.addSource(String(req.params.barcode), req.body || {})));
 app.post('/api/admin/kashrut/:barcode/verify', requireAuth, kashrutRoute((k, req) => k.verify(String(req.params.barcode), req.body || {})));
 app.post('/api/admin/kashrut/:barcode/missing', requireAuth, kashrutRoute((k, req) => k.missing(String(req.params.barcode), req.body || {})));
+// The owner's weekly summary (server/weekly.js): this week against the one before.
+async function weeklyRows(since) {
+  const [users, events, minutes, imports, questions, feedback, errors] = await Promise.all([
+    listAllUsers(),
+    allRows(() => supabaseAdmin.from('app_events').select('user_id,household_id,at').gte('at', since).order('at')),
+    allRows(() => supabaseAdmin.from('usage_minutes').select('user_id,day,minutes').gte('day', since.slice(0, 10)).order('day')),
+    allRows(() => supabaseAdmin.from('imports').select('created_by,created_at').gte('created_at', since).order('created_at')),
+    allRows(() => supabaseAdmin.from('advisor_messages').select('author_id,created_at').eq('role', 'user').gte('created_at', since).order('created_at')),
+    allRows(() => supabaseAdmin.from('feedback').select('user_id,created_at,last_at,last_by').or('created_at.gte.' + since + ',last_at.gte.' + since).order('created_at')),
+    allRows(() => supabaseAdmin.from('app_errors').select('user_id,at').gte('at', since).order('at'))
+  ]);
+  for (const r of [events, minutes, imports, questions, feedback, errors]) if (r.error) throw r.error;
+  const all = (users.data && users.data.users) || [];
+  return { owners: await ownerIds(all), rows: { users: all, events: events.data, minutes: minutes.data, imports: imports.data, questions: questions.data, feedback: feedback.data, errors: errors.data } };
+}
+async function sendWeekly(req, { waiting, heavyAi }) {
+  const week = weekly.weekOf();
+  const { rows, owners } = await weeklyRows(week.fetchSince);
+  const { data: health, error } = await supabaseAdmin.rpc('owner_health');
+  if (error) console.error('owner_health failed:', error.message);
+  const mail = weekly.weeklyMail({ stats: weekly.weekStats(rows, week, owners), week, health: error ? null : health, waiting, heavyAi, link: appLinkOf(req) + '?go=profile/admin#/home', origin: publicOrigin(req) });
+  await sendMailWithFallback({ to: FEEDBACK_TO, ...mail });
+}
 // The owner's evening summary email (pg_cron job "owner-daily-digest").
 let todaySummary = null;
 import(require('url').pathToFileURL(path.join(__dirname, 'public/app/src/domain/people-health.js')).href)
@@ -3407,7 +3431,13 @@ app.post('/api/admin/daily/run', async (req, res) => {
     const { data: srvErr } = await supabaseAdmin.from('app_errors').select('message').eq('source', 'server').gte('at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()).limit(2000);
     const mail = ops.ownerDigestMail({ day, summary: todaySummary(items), items, waiting: count || 0, link: appLinkOf(req), heavyAi: (heavy || []).map((h) => Number(h.count) || 0), serverErrors: serverErrors.serverErrorSummary(srvErr || []) });
     await sendMailWithFallback({ to: FEEDBACK_TO, ...mail });
-    return res.json({ ok: true, people: items.length });
+    // Saturday night: the weekly summary too (or on demand with { weekly: true }).
+    const saturday = new Date(weekly.israelDate(Date.now()) + 'T12:00:00Z').getUTCDay() === 6;
+    let sentWeekly = false;
+    if (saturday || (req.body && req.body.weekly)) {
+      try { await sendWeekly(req, { waiting: count || 0, heavyAi: (heavy || []).length }); sentWeekly = true; } catch (err) { console.error('weekly summary failed:', err.message); }
+    }
+    return res.json({ ok: true, people: items.length, weekly: sentWeekly });
   } catch (err) {
     console.error('owner digest failed:', err.message);
     return res.status(500).json({ error: 'failed' });
