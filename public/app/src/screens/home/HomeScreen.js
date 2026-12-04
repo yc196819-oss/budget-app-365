@@ -75,7 +75,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
 
   const today = new Date();
   // (The owner's board first: payments still to come this month are spoken for.)
-  const plan = monthPlan({ txs: data.txs, budgets: data.budgets, today, smart: owner, startDay: data.monthStartDay });
+  const plan = monthPlan({ txs: data.txs, budgets: data.budgets, today, smart: owner, startDay: data.monthStartDay, accounts: data.accounts });
   const catName = (id) => (data.categories.find((c) => c.id === id) || {}).name || '';
   const cash = cashNow(data.accounts, data.cards, data.txs, today, data.cardPending || []);
   const soon = upcoming({ txs: data.txs, cards: data.cards, today });

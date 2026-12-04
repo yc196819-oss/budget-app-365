@@ -149,3 +149,41 @@ test('forecast with a start day: this month is 10.11–9.12, the same plan as th
   const cal = forecast({ txs, budgets: BUDGETS, today: TODAY });
   assert.equal(cal.months[0].name, 'דצמבר 2026');
 });
+
+// 4.12: payments to different payees are not one monthly payment; an account whose lines stopped is named.
+test('recurringComing: the same payee and about the same day, not just the same category and sum', () => {
+  const t = new Date(2026, 11, 4);
+  const lines = [
+    tx({ description: 'נופש בגליל', amount: 620, category_id: 'fun', tx_date: '2026-08-11' }),
+    tx({ description: 'C24 MIETWAGEN', amount: 674, category_id: 'fun', tx_date: '2026-10-01' }),
+    tx({ description: 'העברה לנועה', amount: 630, category_id: 'misc', tx_date: '2026-09-18' }),
+    tx({ description: 'העברה לדני', amount: 600, category_id: 'misc', tx_date: '2026-08-25' }),
+    tx({ description: 'סופר שכונתי', amount: 600, category_id: 'food', tx_date: '2026-09-14' }),
+    tx({ description: 'סופר שכונתי', amount: 590, category_id: 'food', tx_date: '2026-10-27' }),
+    tx({ description: 'דייויס', amount: 540, category_id: 'care', tx_date: '2026-09-17' }),
+    tx({ description: 'דיוויס לטיפולים', amount: 500, category_id: 'care', tx_date: '2026-08-13' }),
+    tx({ description: '', amount: 4000, category_id: 'home', tx_date: '2026-09-12' }),
+    tx({ description: 'שכר דירה', amount: 4000, category_id: 'home', tx_date: '2026-10-12' })
+  ];
+  const got = recurringComing(lines, t, { startDay: 10 }).map((r) => r.category_id).sort();
+  assert.deepEqual(got, ['care', 'home']);
+});
+
+test('staleAccounts and monthPlan: an account with no lines for 14 days is named, and the month looks partial', async () => {
+  const { staleAccounts } = await import('../public/app/src/domain/home.js');
+  const t = new Date(2026, 11, 4);
+  const accounts = [{ id: 'a1', name: 'עו"ש' }, { id: 'a2', name: 'חשבון שני' }, { id: 'a3', name: 'כרטיסים', cards_only: true }];
+  const lines = [
+    tx({ account_id: 'a1', tx_date: '2026-11-10' }),
+    tx({ account_id: 'a2', tx_date: '2026-11-28' }),
+    tx({ account_id: 'a3', tx_date: '2026-10-20' }),
+    tx({ account_id: 'a1', card_id: 'c1', tx_date: '2026-12-01' })
+  ];
+  assert.deepEqual(staleAccounts(lines, accounts, t).map((s) => [s.name, s.last]), [['עו"ש', '2026-11-10']]);
+  const p = monthPlan({ txs: lines, budgets: BUDGETS, today: t, smart: true, startDay: 10, accounts });
+  assert.equal(p.looksPartial, true);
+  assert.equal(p.stale.length, 1);
+  // Not on the board that is not "smart", and not before day 8 of the month.
+  assert.equal(monthPlan({ txs: lines, budgets: BUDGETS, today: t, startDay: 10, accounts }).stale.length, 0);
+  assert.equal(monthPlan({ txs: lines, budgets: BUDGETS, today: new Date(2026, 10, 14), smart: true, startDay: 10, accounts }).stale.length, 0);
+});
