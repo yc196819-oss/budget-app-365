@@ -423,3 +423,19 @@ test('before the database has the note column: no note button', async () => {
   assert.equal(await page.locator('.tx-note-go').count(), 0);
   await page.close();
 });
+
+test('fixed charges: every monthly payment in one list, with the totals, and a row opens its lines', async () => {
+  const { page, errors } = await openMoney();
+  await page.getByText('קבועים', { exact: true }).click();
+  await page.waitForSelector('.fixed-view');
+  const names = await page.locator('.fixed-view .row-main b').allTextContents();
+  assert.ok(names.includes('משכנתא'), names.join(','));
+  assert.ok(!names.some((n) => /שופרסל|ארומה/.test(n)), 'the supermarket and the café are not monthly payments: ' + names.join(','));
+  assert.equal(await page.locator('.month-nav').count(), 0, 'no month picker: the list is about now');
+  assert.match(await page.locator('.fixed-view .kpis').textContent(), /בחודש.*בשנה.*עוד ירד החודש/);
+  await page.locator('.fixed-view .row', { hasText: 'משכנתא' }).click();
+  await page.locator('.search-summary').waitFor();
+  assert.equal(await page.inputValue('input[type="search"]'), 'משכנתא');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
