@@ -94,7 +94,7 @@ function QuickPref({ onPick, onAny, onMore }) {
 
 // The product's photo (from the open product database), or the line icon of
 // its department when it has none.
-const SIGN = { produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
+const SIGN = { deli: 'jar', produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
 let IMAGES = {};
 function Photo({ p, name }) {
   const url = p && IMAGES[p.barcode];
