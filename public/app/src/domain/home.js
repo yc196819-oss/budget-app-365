@@ -266,13 +266,46 @@ export function unassignedCharges(said = [], today) {
   return (said || []).filter((p) => !p.card_id && String(p.said_at || '').slice(0, 10) >= from);
 }
 
+// What moved in an account after its balance was typed in: the account's
+// own lines dated after that day (income in, expenses out), and a card
+// charged from it since then whose charge line is not uploaded yet (the
+// purchases of the month before the billing day). The balance plus moved
+// is the estimate of the balance today.
+function movedSince(a, linked, txs, today) {
+  const upd = String(a.balance_updated_at || '').slice(0, 10);
+  if (!upd) return { net: 0, charged: 0 };
+  const lines = txs.filter((t) => t.account_id === a.id && !t.card_id && t.tx_date > upd && t.tx_date <= isoDate(today));
+  const net = sum(lines, (t) => (t.type === 'income' ? 1 : -1) * (Number(t.amount) || 0));
+  let charged = 0;
+  for (const c of linked) {
+    const cyc = cardCycle(c, txs, today);
+    if (cyc.last <= upd) continue;
+    const [ly, lm, ld] = cyc.last.split('-').map(Number);
+    const near = (t) => Math.abs((new Date(ly, lm - 1, ld) - parseDateObj(t.tx_date)) / 86400000) <= 4;
+    if (lines.some((t) => t.type !== 'income' && isCardCharge(t) && near(t))) continue;
+    const from = isoDate(new Date(ly, lm - 2, 1)), to = isoDate(new Date(ly, lm - 1, 0));
+    charged += sum(txs.filter((t) => t.card_id === c.id && isExpense(t) && t.tx_date >= from && t.tx_date <= to), (t) => Number(t.amount) || 0);
+  }
+  return { net, charged };
+}
+const parseDateObj = (iso) => { const d = parseDate(iso); return new Date(d.y, d.m, d.d); };
+
 export function cashNow(accounts, cards, txs, today, said = []) {
   const withBalance = accounts.filter((a) => a.balance !== null && a.balance !== undefined && a.balance !== '');
   if (!withBalance.length) return { known: false };
-  const balance = sum(withBalance, (a) => Number(a.balance) || 0);
+  const typed = sum(withBalance, (a) => Number(a.balance) || 0);
   const ids = new Set(withBalance.map((a) => a.id));
   // Cards that are not linked to any account are assumed to be paid from these accounts.
   const linked = cards.filter((c) => !c.bank_account_id || ids.has(c.bank_account_id));
+  // A balance typed in days ago: what moved in the account since then.
+  let since = 0;
+  withBalance.forEach((a, i) => {
+    const mine = linked.filter((c) => c.bank_account_id === a.id || (!c.bank_account_id && i === 0));
+    const m = movedSince(a, mine, txs, today);
+    since += m.net - m.charged;
+  });
+  since = Math.round(since * 100) / 100;
+  const balance = typed + since;
   const cycles = linked.map((c) => cardCycle(c, txs, today, said));
   const loose = sum(unassignedCharges(said, today), (p) => Number(p.amount) || 0);
   const pending = sum(cycles, (c) => c.pending) + loose;
@@ -280,7 +313,7 @@ export function cashNow(accounts, cards, txs, today, said = []) {
   // forecast must not expect this money to be spent again this month.
   const toldExtra = sum(cycles, (c) => (c.told ? c.told.amount - c.fromTxs : 0)) + loose;
   const updated = withBalance.map((a) => a.balance_updated_at).filter(Boolean).sort()[0] || null;
-  return { known: true, balance, pending, toldExtra, free: balance - pending, updatedAt: updated };
+  return { known: true, balance, typed, since, pending, toldExtra, free: balance - pending, updatedAt: updated };
 }
 
 // ── upcoming and attention ─────────────────────────────────────────────

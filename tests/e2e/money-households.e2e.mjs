@@ -64,3 +64,15 @@ test('round 9: two bank accounts: each balance in its own box, the other one is 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 10: the free cash counts what moved since the balance was typed', async () => {
+  const { page, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.ohana, '#/home');
+  const card = page.locator('.cash');
+  await card.waitFor();
+  const text = await card.innerText();
+  assert.match(text, /₪12,500/);
+  assert.match(text, /עו״ש ₪9,000 ועוד ₪5,000 שזזו מאז העדכון פחות ₪1,500 באשראי שעוד לא ירד/);
+  assert.match(text, /עודכן ב-1\.11/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
