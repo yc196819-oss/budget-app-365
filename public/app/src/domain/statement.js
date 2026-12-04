@@ -316,6 +316,19 @@ export function similarText(a, b) {
   const fa = nameWord(wa), fb = nameWord(wb);
   return (!!fa && wb.includes(fa)) || (!!fb && wa.includes(fb));
 }
+
+// The same payee written two ways ("לייבוביץ" / "ליבוביץ"): the first word,
+// without the vowel letters ו and י, is the same, and both are real words
+// (4 letters or more). Then the regular similarity.
+const skeleton = (w) => w.replace(/[וי]/g, '');
+const firstWord = (d) => (String(d || '').replace(/[^\u05D0-\u05EAa-zA-Z ]/g, ' ').trim().split(/\s+/)[0] || '');
+export function samePayee(a, b) {
+  if (similarText(a, b)) return true;
+  const A = firstWord(a), B = firstWord(b);
+  if (A.length < 4 || B.length < 4) return false;
+  const sa = skeleton(A), sb = skeleton(B);
+  return sa.length >= 2 && sa === sb;
+}
 const STOP = new Set(['בע', 'בעמ', 'ltd', 'inc', 'the', 'www', 'com']);
 const nameWord = (words) => words.find((w) => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w)) || null;
 

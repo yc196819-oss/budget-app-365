@@ -5,7 +5,7 @@
 import { transferPairs } from './transfers.js';
 import { linesToAsk } from './moves.js';
 import { isoDate, parseDate, sameMerchant, merchantKey, categoryRows, totalsFor } from './money.js';
-import { bestDuplicate, isCardCharge } from './statement.js';
+import { bestDuplicate, isCardCharge, samePayee } from './statement.js';
 import { money } from './format.js';
 import { priceRises } from './rises.js';
 import { periodOf, periodKey, periodAdd, periodBounds, dayOfPeriod, dateInPeriod, periodShare } from './period.js';
@@ -46,6 +46,24 @@ export function expectedFixed(txs, today, startDay = 1) {
   return out.sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
+// Words that say what kind of payment a line is, not who gets it.
+const KIND_WORDS = new Set(['העברה', 'העברת', 'תשלום', 'תשלומים', 'הוראת', 'קבע', 'מעשרות', 'מעשר', 'תרומה', 'תרומות', 'חיוב', 'זיכוי', 'בעמ', 'חברת', 'חברה', 'בית', 'של', 'עבור', 'משיכת', 'מזומן']);
+const sk = (w) => w.replace(/[וי]/g, '');
+function payeeWords(d) {
+  return String(d || '').replace(/["'׳״]/g, '').replace(/[^\u05D0-\u05EAa-zA-Z ]/g, ' ').trim().split(/\s+/)
+    .map((w) => (w.length > 3 && w[0] === 'ל' ? w.slice(1) : w))
+    .filter((w) => w.length >= 3 && !KIND_WORDS.has(w));
+}
+// Two lines to the same payee: a word that names who gets the money is the
+// same ("דייויס" / "דיוויס לטיפולים"), not only the kind of payment
+// ("העברה לנועה" / "העברה לדני" are two payees). A line with only kind
+// words falls back to samePayee.
+export function samePayeeStrict(a, b) {
+  const A = payeeWords(a), B = payeeWords(b);
+  if (!A.length || !B.length) return samePayee(a, b);
+  return A.some((x) => B.some((y) => sk(x).length >= 2 && sk(x) === sk(y)));
+}
+
 // Big payments that came every month lately (in at least 2 of the last 3
 // full months, about the same sum, in the same category) and not yet this
 // month: rent, a loan, a monthly donation written by hand. Not only lines
@@ -70,7 +88,14 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
     const used = new Set();
     for (const x of past) {
       if (used.has(x)) continue;
-      const group = past.filter((o) => !used.has(o) && near(o.a, x.a));
+      // The same payee too (a vacation in one month and a car rental in the
+      // next are not one monthly payment); a line without a description can
+      // still be the rent written by hand.
+      const payee = (o) => !String(o.t.description || '').trim() || !String(x.t.description || '').trim() || samePayeeStrict(o.t.description, x.t.description);
+      // And about the same day of the month: a payment has its day; a big
+      // shopping trip on the 14th and on the 27th is not one.
+      const sameDay = (o) => { const d = Math.abs(o.day - x.day); return Math.min(d, 31 - d) <= 7; };
+      const group = past.filter((o) => !used.has(o) && near(o.a, x.a) && payee(o) && sameDay(o));
       const inMonths = new Set(group.map((o) => o.k));
       group.forEach((o) => used.add(o));
       // Once a month (many purchases of the same sum, like the supermarket, are not a monthly payment).
@@ -103,12 +128,30 @@ function avgVariable(txs, today, startDay = 1) {
   return used.length ? sum(used) / used.length : 0;
 }
 
+// Bank accounts whose lines stopped: a line in the last 60 days, and none in
+// the last 14 (a current account has lines every week or two). Its month is
+// missing what went out since. Accounts only for card charges are left out
+// (their lines are the card charges, not counted anyway). Each: { account,
+// name, last: 'YYYY-MM-DD' }, the oldest first.
+export function staleAccounts(txs, accounts, today) {
+  const ago = (n) => isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - n));
+  const out = [];
+  for (const a of accounts || []) {
+    if (!a || !a.id || a.cards_only) continue;
+    const last = txs.reduce((d, t) => (t.account_id === a.id && !t.card_id && t.tx_date > d ? t.tx_date : d), '');
+    if (last && last >= ago(60) && last <= ago(14)) out.push({ account: a, name: a.name || a.bank_name || 'חשבון הבנק', last });
+  }
+  return out.sort((p, q) => (p.last < q.last ? -1 : 1));
+}
+
 // smart: also count the big monthly payments that have not come yet this
 // month (recurringComing) as already spoken for, and say when the month's
 // lines look missing (the statement not uploaded yet).
 // startDay: the day the household's month starts (period.js); with 10, "this
 // month" on 1.12 is 10.11 to 9.12.
-export function monthPlan({ txs, budgets, today, smart = false, startDay = 1 }) {
+// accounts (smart): the household's bank accounts, to say which one has no
+// lines lately (its statement not uploaded): see staleAccounts.
+export function monthPlan({ txs, budgets, today, smart = false, startDay = 1, accounts = [] }) {
   const mo = periodOf(today, startDay);
   const { day, days: dim } = dayOfPeriod(today, startDay);
   const share = (t) => periodShare(t, mo, startDay);
@@ -139,7 +182,8 @@ export function monthPlan({ txs, budgets, today, smart = false, startDay = 1 }) 
   // The month looks missing its lines: a week and more in, and less than a
   // third of what usually goes out by this day of the month.
   const usual = avgMonthExpense(txs, today, startDay);
-  const looksPartial = smart && day >= 8 && usual > 0 && spent < usual * (day / dim) * 0.33;
+  const stale = smart && day >= 8 ? staleAccounts(txs, accounts, today) : [];
+  const looksPartial = smart && (stale.length > 0 || (day >= 8 && usual > 0 && spent < usual * (day / dim) * 0.33));
   const lastLine = smart ? exp.reduce((d, t) => (share(t) > 0 && t.spread !== 'year' && t.tx_date > d ? t.tx_date : d), '') : '';
   return {
     smart,
@@ -147,6 +191,7 @@ export function monthPlan({ txs, budgets, today, smart = false, startDay = 1 }) 
     recurringLeft,
     committedLeft: smart ? fixedExpenseLeft + recurringLeft : 0,
     looksPartial,
+    stale,
     lastLine: lastLine || null,
     month: mo,
     startDay,

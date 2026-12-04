@@ -10,7 +10,7 @@ import { MONTH_NAMES, monthShare, parseDate, inMonth, monthName, monthSpan } fro
 import { periodOf, periodAdd, periodBounds } from './period.js';
 import { monthPlan, cashNow } from './home.js';
 import { holidaysBetween, holidayGoalName, lastHolidayExtra } from './calendar.js';
-import { installmentOf, similarText } from './statement.js';
+import { installmentOf, similarText, samePayee } from './statement.js';
 import { loanDueIn, investPattern } from './assets.js';
 
 const sum = (list, f = (x) => x) => list.reduce((s, x) => s + f(x), 0);
@@ -28,18 +28,8 @@ function average(txs, months, pick) {
   return vals.length ? sum(vals) / vals.length : 0;
 }
 
-// The same payee written two ways ("לייבוביץ" / "ליבוביץ"): the first word,
-// without the vowel letters ו and י, is the same, and both are real words
-// (4 letters or more). Then the regular similarity.
-const skeleton = (w) => w.replace(/[וי]/g, '');
-const firstWord = (d) => (String(d || '').replace(/[^\u05D0-\u05EAa-zA-Z ]/g, ' ').trim().split(/\s+/)[0] || '');
-export function samePayee(a, b) {
-  if (similarText(a, b)) return true;
-  const A = firstWord(a), B = firstWord(b);
-  if (A.length < 4 || B.length < 4) return false;
-  const sa = skeleton(A), sb = skeleton(B);
-  return sa.length >= 2 && sa === sb;
-}
+// samePayee lives in statement.js (the home's monthly payments use it too).
+export { samePayee };
 
 const monthOf = (t, months) => months.findIndex((mo) => inMonth(t, mo));
 
