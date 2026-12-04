@@ -81,6 +81,18 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseAdmin = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
   : null;
+// Server errors also go to app_errors (source 'server', scrubbed, at most 60
+// a minute), so the owner's daily summary can tell about them.
+const serverErrors = require('./server/serverErrors');
+const serverErrorLog = serverErrors.errorLog();
+if (supabaseAdmin && process.env.NODE_ENV === 'production') {
+  const logError = console.error.bind(console);
+  console.error = (...args) => { logError(...args); try { serverErrorLog.push(args); } catch (_e) { /* never break logging */ } };
+  setInterval(() => {
+    const rows = serverErrorLog.drain();
+    if (rows.length) supabaseAdmin.from('app_errors').insert(rows).then(({ error }) => { if (error) logError('server errors not saved:', error.message); }, () => {});
+  }, 60000).unref();
+}
 
 // Frontend and API are served from the same Render service (see the
 // express.static registration near the bottom), so real browser traffic is
@@ -3351,7 +3363,8 @@ app.post('/api/admin/daily/run', async (req, res) => {
     const { count } = await supabaseAdmin.from('feedback').select('id', { count: 'exact', head: true }).eq('closed', false).eq('archived', false).eq('last_by', 'user');
     // Homes past half of the monthly AI limit: a heads-up before anyone is stopped.
     const { data: heavy } = await supabaseAdmin.from('ai_usage').select('household_id,count').eq('month', israelToday().slice(0, 7)).gte('count', AI_HEADS_UP);
-    const mail = ops.ownerDigestMail({ day, summary: todaySummary(items), items, waiting: count || 0, link: appLinkOf(req), heavyAi: (heavy || []).map((h) => Number(h.count) || 0) });
+    const { data: srvErr } = await supabaseAdmin.from('app_errors').select('message').eq('source', 'server').gte('at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()).limit(2000);
+    const mail = ops.ownerDigestMail({ day, summary: todaySummary(items), items, waiting: count || 0, link: appLinkOf(req), heavyAi: (heavy || []).map((h) => Number(h.count) || 0), serverErrors: serverErrors.serverErrorSummary(srvErr || []) });
     await sendMailWithFallback({ to: FEEDBACK_TO, ...mail });
     return res.json({ ok: true, people: items.length });
   } catch (err) {
