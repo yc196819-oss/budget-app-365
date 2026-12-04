@@ -117,3 +117,38 @@ test('round 6 (second Shabbat): on a phone, the "+" in the middle of the bottom 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 7 (second Shabbat): on the partner\'s link, a thing marked in the store while the list refreshes stays marked (not back for 8 seconds), and keeps its place', async () => {
+  const { makeFakeDb, mockSupabase, collectErrors } = await import('./helpers.mjs');
+  const TOKEN = 'zyxwvutsrqponmlkjihgfedcba543210';
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = collectErrors(page);
+  await mockSupabase(page, makeFakeDb());
+  let list = ['חלב', 'לחם', 'ביצים', 'קוטג׳'].map((name, n) => ({ id: '1111111' + n + '-1111-1111-1111-111111111111', name, qty: null, aisle: name === 'לחם' ? 'bakery' : 'dairy', done: false, created_at: '2026-12-04T08:0' + n + ':00Z', cleared_at: null, barcode: null }));
+  let slow = false;
+  await page.route('**/api/guest/shop/' + TOKEN, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"label":"הבית","home":true}' }));
+  await page.route('**/api/guest/shop/' + TOKEN + '/items**', async (r) => {
+    const m = r.request().method();
+    if (m === 'GET') {
+      const snap = JSON.stringify({ items: list });
+      if (slow) await new Promise((ok) => setTimeout(ok, 1200));
+      return r.fulfill({ status: 200, contentType: 'application/json', body: snap });
+    }
+    if (m === 'PATCH') { const id = r.request().url().split('/').pop(); list = list.map((x) => (x.id === id ? { ...x, ...JSON.parse(r.request().postData()) } : x)); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
+    return r.continue();
+  });
+  await page.goto(server.base + '/app/#/guest/' + TOKEN);
+  await page.locator('.shop-item', { hasText: 'ביצים' }).waitFor();
+  const names = () => page.locator('.shop-name').allInnerTexts();
+  const before = await names();
+  slow = true;
+  // The next refresh starts; while it is on its way, eggs are marked.
+  await page.waitForRequest((q) => q.url().includes('/items') && q.method() === 'GET', { timeout: 12000 });
+  await page.locator('.shop-item', { hasText: 'ביצים' }).locator('input[type=checkbox]').check();
+  await page.waitForTimeout(1800);
+  assert.equal(await page.locator('.shop-item', { hasText: 'ביצים' }).locator('input[type=checkbox]').isChecked(), true, 'still marked after the old refresh arrived');
+  assert.deepEqual(await names(), before, 'every thing in its place');
+  assert.equal(list.find((x) => x.name === 'ביצים').done, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
