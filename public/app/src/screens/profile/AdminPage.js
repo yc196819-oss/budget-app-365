@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { adminAsk } from '../../data/account.js';
 import { buzz } from './AdminBento.js';
+import { CountUp } from '../../components/CountUp.js';
+
+const whole = (n) => n.toLocaleString('en-US');
 
 // The owner's dashboard, inside each part: the same look as the main screen's
 // tiles. A big card on top with the one number that matters, small tiles with
@@ -12,7 +15,7 @@ import { buzz } from './AdminBento.js';
 export function PageHero({ icon, title, big = null, unit = '', line = '', tone = '', minis = [], children = null }) {
   return html`<div class=${'admin-page-hero' + (tone ? ' is-' + tone : '')}>
     <span class="bt-head"><span class="bt-ic" aria-hidden="true"><${Icon} name=${icon} size=${16} /></span><h3 class="bt-t" id="adm-open">${title}</h3></span>
-    ${big != null && html`<span class="bt-big"><b class="num">${big}</b>${unit && html`<span>${unit}</span>`}</span>`}
+    ${big != null && html`<span class="bt-big"><b class="num">${typeof big === 'number' ? html`<${CountUp} value=${big} format=${whole} duration=${900} />` : big}</b>${unit && html`<span>${unit}</span>`}</span>`}
     ${line && html`<span class="bt-say">${line}</span>`}
     ${children}
   </div>
