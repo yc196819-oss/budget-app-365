@@ -2594,6 +2594,13 @@ body.store-on { overflow: hidden; }
 .kr-old { padding: 0 4px; }
 .kr-files summary { cursor: pointer; font-size: 14px; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 
+/* The first visit's kashrut question, above the prices. */
+.pp-ask { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--radius-m); background: var(--surface-2); border: 1px solid var(--line); }
+.pp-ask .muted { line-height: 1.55; }
+.pp-ask-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-ask-chips .chip { min-height: 44px; }
+.pp-ask-any { align-self: flex-start; min-height: 44px; }
+
 /* ── the owner's morning story: full screen, one card at a time ── */
 .admin-story { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--hero-bg); color: var(--hero-text); padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); animation: fade-in .25s var(--out); }
 .story-bars { display: flex; gap: 4px; }
