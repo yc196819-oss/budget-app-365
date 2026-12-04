@@ -6,7 +6,7 @@ import { lastPaid } from '../../domain/receipts.js';
 import { logoSrc, logoDark, orderLink, searchLink, pasteLink, pasteText } from '../../domain/chainShops.js';
 import { PROMO_POLICY, promoText, offText } from '../../domain/promos.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
-import { searchPrices, fetchPrices, fetchStatus, getKosherPref, setKosherPref, voteKosher, pickProduct, productImages, getArea, setArea, findPlaces, findReach, placeAt, getClubs, setClubs, getChainsShown, setChainsShown } from '../../data/prices.js';
+import { searchPricesRecent, fetchPrices, fetchStatus, getKosherPref, setKosherPref, voteKosher, pickProduct, productImages, getArea, setArea, findPlaces, findReach, placeAt, getClubs, setClubs, getChainsShown, setChainsShown } from '../../data/prices.js';
 import { aisleOf } from '../../domain/shopping.js';
 import { showToast } from '../../lib/toast.js';
 import { track } from '../../lib/telemetry.js';
@@ -247,8 +247,8 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   };
 
   const names = open.map((i) => i.name);
-  const search = async () => {
-    try { const c = await searchPrices(names); if (alive.current) { setCatalog(c); setErr(''); } return c; } catch (_e) { if (alive.current) setErr('לא הצלחנו לטעון מחירים. נסו שוב.'); return null; }
+  const search = async (fresh = false) => {
+    try { const c = await searchPricesRecent(names, { fresh }); if (alive.current) { setCatalog(c); setErr(''); } return c; } catch (_e) { if (alive.current) setErr('לא הצלחנו לטעון מחירים. נסו שוב.'); return null; }
   };
   // Items with nothing in our catalog: asked of the price service once, then
   // checked on every few seconds (up to 4 minutes), then searched again.
@@ -265,7 +265,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
         const st = await fetchStatus(r.runId).catch(() => null);
         if (st && st.done) break;
       }
-      if (alive.current) { setLooking(0); await search(); }
+      if (alive.current) { setLooking(0); await search(true); }
     } catch (e) { if (alive.current) { setLooking(0); showToast(e.message || 'לא הצלחנו לחפש מחירים חדשים.'); } }
   };
   // Photos for what is on screen, once the catalog answered.
@@ -368,7 +368,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   return html`<section class="card stack price-panel">
     ${head}
     ${best ? html`<div class="pp-hero">
-      <span class="pp-eye">הסל שלכם · ${priced} מוצרים</span>
+      <span class="pp-eye">הסל שלכם · ${priced < open.length ? 'מחיר ל-' + priced + ' מתוך ' + open.length + ' מוצרים' : priced + ' מוצרים'}</span>
       <span class="pp-big num">${fmt(shown.total)}</span>
       <span class="pp-at">ב${shown.name}${shown.store ? html` <small>· ${shown.store}</small>` : ''}${shown === best ? html` <em class="pp-best">הכי משתלם</em>` : ''}</span>
       ${(() => { const order = orderLink(shown.chain); const paste = pasteLink(shown.chain); const d = shown.delivery;

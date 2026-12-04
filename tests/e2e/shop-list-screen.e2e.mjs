@@ -51,7 +51,7 @@ test('"⋯" holds the rest: share, the advisor, a receipt, past shopping, what t
   await page.click('.shop-menu-btn');
   const menu = page.locator('.shop-menu-list');
   const names = (await menu.locator('a, button').allTextContents()).map((t) => t.trim());
-  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
+  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
   assert.equal(await page.locator('.shop-menu-btn').getAttribute('aria-expanded'), 'true');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.shop-menu-list'));
@@ -163,6 +163,40 @@ test('the basics, like a glove: one list opens straight, a thing is corrected in
   const small = await page.$$eval('.shop-item button', (bs) => bs.map((b) => b.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
   assert.equal(small, 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'no sideways scroll');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('stage 2b: a new home starts from a tap, the advisor button does not cover the list on a phone (it is in "⋯"), and who added a thing shows when it is opened', async () => {
+  const { page, db, errors } = await openHousehold(HOUSEHOLDS[12], (d) => {
+    d.tables.memberships.push({ household_id: d.hid, user_id: 'u2', display_name: 'דנה לוי', role: 'member', created_at: '2026-01-02' });
+  });
+  // A new home: no past shopping, so the empty list offers what most homes buy.
+  const starters = page.locator('.shop-starters .chip');
+  assert.ok(await starters.count() >= 6);
+  await page.locator('.shop-starters .chip', { hasText: 'חלב' }).first().click();
+  await page.locator('.shop-item', { hasText: 'חלב' }).waitFor();
+  assert.equal(db.tables.shopping_items.filter((i) => i.name === 'חלב').length, 1);
+  assert.equal(await page.locator('.shop-starters').count(), 0, 'gone once the list has something');
+  // The advisor's floating button is not over the list on a phone; "⋯" opens the advisor.
+  assert.equal(await page.locator('.ask-fab').isVisible(), false);
+  await page.click('.shop-menu-btn');
+  await page.click('.shop-menu-ask');
+  const sheet = page.locator('.sheet[aria-label="היועץ"]');
+  await sheet.locator('[aria-label="שאלה ליועץ"]').waitFor();
+  await sheet.locator('[aria-label="סגירה"]').click();
+  await sheet.waitFor({ state: 'detached' });
+  // Another tab still has it.
+  await page.goto(page.url().replace('#/shop', '#/home'));
+  await page.locator('.ask-fab').waitFor({ state: 'visible' });
+  // Who added: not a name on every row; it is in the opened thing.
+  db.tables.shopping_items.push({ id: 'd1', household_id: db.hid, name: 'במבה', qty: null, aisle: 'snacks', done: false, added_by: 'u2', created_at: '2026-11-20T08:00:00Z', cleared_at: null });
+  await page.goto(page.url().replace('#/home', '#/shop'));
+  const bamba = page.locator('.shop-item', { hasText: 'במבה' });
+  await bamba.waitFor();
+  assert.doesNotMatch(await bamba.textContent(), /דנה/);
+  await bamba.locator('.shop-qty').click();
+  assert.match(await page.locator('.shop-edit-who').textContent(), /נוסף על ידי דנה/);
   assert.deepEqual(errors, []);
   await page.close();
 });

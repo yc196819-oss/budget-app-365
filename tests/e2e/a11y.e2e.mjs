@@ -131,6 +131,12 @@ test("the owner's main screen passes WCAG 2 AA (light and dark)", async () => {
     await page.waitForSelector('.admin-tile[data-k="inbox"] .bt-quote');
     const v = await audit(page);
     if (v.length) found[scheme] = v;
+    // The morning story: a card with its question box, then the end.
+    await page.click('.admin-story-btn');
+    await page.waitForSelector('.admin-story .story-slide');
+    const vs = await audit(page);
+    if (vs.length) found[scheme + ' story'] = vs;
+    await page.click('.story-x');
     // The live island open, then a part inside (its big card, small tiles and tabs).
     await page.click('.admin-island-pill');
     const vi = await audit(page);

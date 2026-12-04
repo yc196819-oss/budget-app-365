@@ -27,4 +27,7 @@ const isId = (s) => /^[0-9a-f-]{36}$/.test(String(s || ''));
 // The link as the owner's board shows it (never the secret or its fingerprint).
 const forOwner = (r) => ({ id: r.id, label: r.label, home: !!r.household_id, created_at: r.created_at, revoked: !!r.revoked_at, last_used_at: r.last_used_at || null, uses: r.uses || 0 });
 
-module.exports = { newToken, hashToken, isToken, cleanLabel, cleanQueries, cleanItems, isId, forOwner };
+// How many open links a household may have at once.
+const MAX_INVITES = 10;
+
+module.exports = { MAX_INVITES, newToken, hashToken, isToken, cleanLabel, cleanQueries, cleanItems, isId, forOwner };

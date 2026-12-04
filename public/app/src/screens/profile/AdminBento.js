@@ -1,7 +1,7 @@
 import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
-import { ago, waiting, night, span, tileOrder, swap, duration, timeIn } from '../../domain/admin.js';
+import { ago, waiting, night, span, tileOrder, swap, duration, timeIn, streak, insight } from '../../domain/admin.js';
 
 // The owner's main screen: tiles of different sizes ("בנטו"). Each shows the
 // one thing worth knowing at a glance and opens its part full screen. A long
@@ -168,6 +168,20 @@ function tiles({ s, live, inbox, load, kosher, range, summary }) {
     ask: { wide: true, icon: 'spark', title: 'שאלו את הנתונים', accent: true, body: html`<span class="bt-small">שאלה במילים, תשובה מה-AI. למשל: כמה נרשמו השבוע לעומת שבוע שעבר?</span>` },
     system: { icon: 'wrench', title: 'מצב המערכת', tone: errors ? 'bad' : '', body: errors == null ? html`<span class="muted">טוען…</span>` : html`
       <span class="bt-big"><b class="num">${errors}</b></span><span class="bt-small">${errors ? 'תקלות השבוע' : 'אין תקלות השבוע'}</span>` },
+    insight: (() => {
+      const ins = insight(s);
+      return { wide: true, icon: 'spark', title: 'תובנה של אתמול', go: 'ask', q: ins ? ins.ask : '',
+        body: s === undefined || s === null ? html`<span class="muted">טוען…</span>`
+          : !ins ? html`<span class="bt-small">עוד אין מספיק ימים כדי להשוות.</span>`
+          : html`<span class="bt-insight">${ins.text}</span><span class="bt-more">לשאול את ה-AI למה ‹</span>` };
+    })(),
+    streak: (() => {
+      const st = inbox ? streak(inbox) : null;
+      return { icon: 'check', title: 'רצף', tone: st && st.today === 'open' ? 'warn' : '', go: 'inbox', body: !st ? html`<span class="muted">טוען…</span>` : html`
+        <span class="bt-big"><b class="num">${st.days}</b><span>${st.days === 1 ? 'יום' : 'ימים'}</span></span>
+        <span class="bt-small">${st.today === 'open' ? 'יש פניות שמחכות היום' : 'שענית לכל הפניות'}</span>
+        <span class="bt-week" aria-label=${'השבוע: ' + st.week.filter((d) => d.status === 'ok').length + ' ימים שענית לכולם'}>${st.week.map((d, i) => html`<i key=${d.day} class=${'is-' + d.status} aria-hidden="true">${'אבגדהוש'[i]}</i>`)}</span>` };
+    })(),
     mail: { icon: 'mail', title: 'מיילים', body: html`<span class="bt-small">מיילי עזרה וסיכום חודשי</span>` },
     demo: { icon: 'together', title: 'חשבון הדמו', body: html`<span class="bt-small">לפתוח בלי סיסמה, ולרענן</span>` }
   };
@@ -188,7 +202,7 @@ function fill(keys, t) {
   return keys;
 }
 
-export const BENTO_KEYS = ['activity', 'inbox', 'prices', 'kashrut', 'ask', 'system', 'mail', 'demo'];
+export const BENTO_KEYS = ['activity', 'insight', 'inbox', 'streak', 'prices', 'kashrut', 'ask', 'system', 'mail', 'demo'];
 
 export function Bento({ s, live, inbox, load, kosher, summary, skip = [], onOpen, onRefresh }) {
   const [range, setRange] = useState('day');
@@ -218,7 +232,8 @@ export function Bento({ s, live, inbox, load, kosher, summary, skip = [], onOpen
       return;
     }
     buzz(8);
-    onOpen(key, e.currentTarget.getBoundingClientRect());
+    // Some tiles open another part (the insight asks the AI why).
+    onOpen(t[key].go || key, e.currentTarget.getBoundingClientRect(), t[key].q || null);
   };
   const done = () => { setEditing(false); setPicked(null); };
   const pickRange = (r) => { if (r !== range) { setRange(r); buzz(6); } };
