@@ -51,7 +51,7 @@ test('"⋯" holds the rest: share, the advisor, a receipt, past shopping, what t
   await page.click('.shop-menu-btn');
   const menu = page.locator('.shop-menu-list');
   const names = (await menu.locator('a, button').allTextContents()).map((t) => t.trim());
-  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
+  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'לשנות את שם הרשימה', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
   assert.equal(await page.locator('.shop-menu-btn').getAttribute('aria-expanded'), 'true');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.shop-menu-list'));

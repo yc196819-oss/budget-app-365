@@ -2520,6 +2520,10 @@ body.store-on { overflow: hidden; }
 .shop-listhead h2 { margin: 0; font-family: var(--font-display); font-size: 24px; overflow-wrap: anywhere; }
 .shop-title { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .shop-title small { font-size: 13px; }
+.shop-rename-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.shop-rename-form .input { flex: 1 1 160px; min-width: 0; font-size: 18px; font-weight: 700; }
+.shop-rename-form .btn { width: auto; }
+.shop-rename-dup { flex-basis: 100%; color: var(--danger); font-size: 13px; }
 /* The list's "⋯" menu: share, the advisor, a receipt, past shopping, delete. */
 .shop-menu { position: relative; display: inline-flex; flex: none; }
 .shop-menu-btn { width: 42px; height: 42px; font-size: 22px; line-height: 1; }

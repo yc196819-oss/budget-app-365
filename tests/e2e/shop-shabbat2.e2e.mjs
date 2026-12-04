@@ -38,3 +38,39 @@ test('round 3 (second Shabbat): two quick taps on two rows mark those two, not t
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 4 (second Shabbat): a list gets a name of its own from the ⋯ menu ("הרשימה שלי" becomes "קנייה שבועית"), not one another list has', async () => {
+  const כהן = HOUSEHOLDS.find((h) => h.name === 'כהן');
+  const { page, db, errors } = await openHousehold({ ...כהן, width: 390 }, (d) => {
+    d.tables.shopping_lists = [
+      { id: 'L1', household_id: d.hid, name: 'הרשימה שלי', kind: null, created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-26T10:00:00Z', archived_at: null },
+      { id: 'L2', household_id: d.hid, name: 'לשבת', kind: 'shabbat', created_at: '2026-11-21T10:00:00Z', updated_at: '2026-11-20T10:00:00Z', archived_at: null }
+    ];
+  });
+  assert.equal(await page.locator('.shop-listhead h2').textContent(), 'הרשימה שלי');
+  await page.click('.shop-menu-btn');
+  await page.click('.shop-rename');
+  const box = page.locator('.shop-rename-form input');
+  // Ready to type (the focus comes once the name box is drawn).
+  await page.waitForFunction(() => document.activeElement && document.activeElement.matches('.shop-rename-form input'));
+  await box.fill('לשבת');
+  assert.equal(await page.locator('.shop-rename-form .btn:not(.btn-ghost)').isDisabled(), true, 'not the name of the other list');
+  assert.match(await page.locator('.shop-rename-dup').textContent(), /כבר יש רשימה/);
+  await box.fill('  קנייה   שבועית ');
+  await box.press('Enter');
+  await page.waitForSelector('.shop-listhead h2');
+  assert.equal(await page.locator('.shop-listhead h2').textContent(), 'קנייה שבועית');
+  for (let i = 0; i < 20 && db.tables.shopping_lists[0].name !== 'קנייה שבועית'; i++) await page.waitForTimeout(100);
+  assert.equal(db.tables.shopping_lists.find((l) => l.id === 'L1').name, 'קנייה שבועית');
+  // Escape leaves the name as it was.
+  await page.click('.shop-menu-btn');
+  await page.click('.shop-rename');
+  await page.locator('.shop-rename-form input').fill('משהו אחר');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.shop-listhead h2').textContent(), 'קנייה שבועית');
+  // Back on "הרשימות שלי", the new name.
+  await page.click('.shop-listhead .back-btn');
+  assert.ok((await page.locator('.sl-chat').allInnerTexts()).some((t) => t.includes('קנייה שבועית')));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
