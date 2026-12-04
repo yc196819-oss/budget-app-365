@@ -97,7 +97,15 @@ function fakeDb(tables) {
       ilike(k, v) { const w = v.replace(/%/g, ''); st.filters.push((r) => String((r.price_products || {}).names || '').includes(w)); return b; },
       order(k, o = {}) { st.order.push([k, o.ascending !== false]); return b; },
       range(a, z) { st.range = [a, z]; return b; },
-      limit() { return b; },
+      // Only the cursor shape the server sends: priority.lt.P,and(priority.eq.P,barcode.gt.B)
+      or(text) {
+        const m = /^priority\.lt\.(-?\d+),and\(priority\.eq\.(-?\d+),barcode\.gt\.(\d+)\)$/.exec(text);
+        if (!m) throw new Error('unexpected or(): ' + text);
+        const p = Number(m[1]);
+        st.filters.push((r) => r.priority < p || (r.priority === p && r.barcode > m[3]));
+        return b;
+      },
+      limit(n) { st.range = [0, n - 1]; return b; },
       maybeSingle() { st.maybe = true; return b; },
       single() { st.single = true; return b; },
       then(ok, bad) { return Promise.resolve(run()).then(ok, bad); }
@@ -184,18 +192,42 @@ test('a product that is not in the catalog, or a bad barcode, is refused', async
 test('everything still waiting, for a file: food only, most important first, without what was handed out', async () => {
   const { k } = setup();
   const all = await k.remaining();
-  assert.deepEqual(all.map((p) => p.barcode), ['7290000000035', '7290000000011'], 'toilet paper left out');
-  assert.equal(all[0].name, 'קפה נמס 200 גרם');
-  assert.deepEqual((await k.remaining({ skip: ['7290000000035'] })).map((p) => p.barcode), ['7290000000011']);
+  assert.equal(all.done, true);
+  assert.deepEqual(all.products.map((p) => p.barcode), ['7290000000035', '7290000000011'], 'toilet paper left out');
+  assert.equal(all.products[0].name, 'קפה נמס 200 גרם');
+  assert.deepEqual((await k.remaining({ skip: ['7290000000035'] })).products.map((p) => p.barcode), ['7290000000011']);
   // A confirmed product is not sent again.
   const { db } = setup();
   db.tables.kashrut_reviews[0].status = 'verified';
   const k2 = makeKashrut({ db, rules, prices, ownerVote: OWNER, now: () => NOW });
-  assert.deepEqual((await k2.remaining()).map((p) => p.barcode), ['7290000000035']);
+  assert.deepEqual((await k2.remaining()).products.map((p) => p.barcode), ['7290000000035']);
 });
 
-test('the file in parts: 5,000 a file, numbered on, with the columns to fill', async () => {
-  const { toCsvParts, csvRows, readFilled } = await import('../public/app/src/domain/kashrutFile.js');
+test('everything still waiting comes in steps by cursor, none twice and none skipped', async () => {
+  const { readCursor } = require('../server/kashrut.js');
+  const price_products = [], kashrut_reviews = [];
+  for (let i = 0; i < 2500; i++) {
+    const barcode = '729' + String(i).padStart(10, '0');
+    price_products.push({ barcode, name: 'מוצר ' + i, names: 'מוצר ' + i, maker: '', qty: 100, unit: 'גרם' });
+    kashrut_reviews.push({ barcode, status: 'pending', chains: i % 7, families: 0, priority: i % 7 });
+  }
+  const db = fakeDb({ price_products, kashrut_reviews });
+  const k = makeKashrut({ db, rules, prices, ownerVote: OWNER, now: () => NOW });
+  const seen = [];
+  let after = null, steps = 0, x;
+  do { x = await k.remaining({ after, max: 1000 }); seen.push(...x.products.map((p) => p.barcode)); after = x.after; steps++; } while (!x.done);
+  assert.equal(steps, 3);
+  assert.equal(seen.length, 2500);
+  assert.equal(new Set(seen).size, 2500);
+  assert.equal(seen[0], '7290000000006', 'highest priority first');
+  // A cursor that is not ours starts from the top.
+  assert.equal(readCursor('1|abc'), null);
+  assert.equal(readCursor("1|7290000000001),barcode.gt.0"), null);
+  assert.deepEqual(readCursor('6|7290000000013'), { priority: 6, barcode: '7290000000013' });
+});
+
+test('the file in parts: 10,000 a file or all in one, numbered on, with the columns to fill', async () => {
+  const { toCsvParts, toCsvAll, csvRows, readFilled } = await import('../public/app/src/domain/kashrutFile.js');
   const products = Array.from({ length: 12 }, (_, i) => ({ barcode: '72900000001' + String(i).padStart(2, '0'), name: 'מוצר "' + i + '", לדוגמה', maker: 'יצרן', chains: 20 - i }));
   const parts = toCsvParts(products, 5, () => '500 גרם');
   assert.deepEqual(parts.map((p) => [p.name, p.rows]), [['kashrut-part-01.csv', 5], ['kashrut-part-02.csv', 5], ['kashrut-part-03.csv', 2]]);
@@ -204,4 +236,54 @@ test('the file in parts: 5,000 a file, numbered on, with the columns to fill', a
   assert.deepEqual(rows[1].slice(0, 6), ['6', '7290000000105', 'מוצר "5", לדוגמה', 'יצרן', '500 גרם', '15']);
   // Sent back empty, it reads as all unknown.
   assert.equal(readFilled(parts[2].text).unknown, 2);
+  const all = toCsvAll(products, () => '500 גרם');
+  assert.equal(all.name, 'kashrut-all.csv');
+  assert.equal(all.rows, 12);
+  assert.deepEqual(csvRows(all.text)[12].slice(0, 2), ['12', '7290000000111']);
+  assert.equal(toCsvAll([]), null);
+});
+
+test('the file is built in the background: progress while it runs, then the files to download', async () => {
+  const { makeFileJob, filesOf } = require('../server/kashrutFile.js');
+  const { toCsvParts, toCsvAll, csvRows } = await import('../public/app/src/domain/kashrutFile.js');
+  const list = Array.from({ length: 25 }, (_, i) => ({ barcode: '729' + String(i).padStart(10, '0'), name: 'מוצר ' + i, maker: '', chains: 3 }));
+  let release;
+  const gate = new Promise((ok) => { release = ok; });
+  const steps = [];
+  const kashrut = {
+    async remaining({ after }) {
+      steps.push(after);
+      if (!after) return { products: list.slice(0, 10), after: '3|' + list[9].barcode, scanned: 12, done: false };
+      await gate;
+      return { products: list.slice(10), after: '3|' + list[24].barcode, scanned: 15, done: true };
+    }
+  };
+  const job = makeFileJob({ now: () => NOW });
+  assert.equal(job.status().status, 'idle');
+  const toFiles = (p) => filesOf(p, { toCsvParts, toCsvAll, sizeText: () => '', size: 10 });
+  assert.equal(job.start({ kashrut, total: 27, toFiles }).status, 'running');
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual([job.status().read, job.status().found, job.status().total], [12, 10, 27]);
+  assert.equal(job.start({ kashrut, total: 27, toFiles }).status, 'running', 'a second press does not start a second build');
+  assert.equal(job.file('kashrut-all.csv'), null, 'nothing to download yet');
+  release();
+  await new Promise((ok) => setTimeout(ok, 5));
+  const st = job.status();
+  assert.equal(st.status, 'ready');
+  assert.deepEqual(steps, [null, '3|' + list[9].barcode]);
+  assert.deepEqual(st.files.map((f) => [f.name, f.rows]), [['kashrut-all.csv', 25], ['kashrut-part-01.csv', 10], ['kashrut-part-02.csv', 10], ['kashrut-part-03.csv', 5]]);
+  assert.equal(csvRows(job.file('kashrut-all.csv').text).length, 26);
+  assert.deepEqual(csvRows(job.file('kashrut-part-03.csv').text)[1].slice(0, 2), ['21', list[20].barcode], 'a part keeps its place in the whole list');
+  assert.equal(job.file('nope.csv'), null);
+});
+
+test('a build that fails says so and can be started again', async () => {
+  const { makeFileJob } = require('../server/kashrutFile.js');
+  const job = makeFileJob({ now: () => NOW });
+  job.start({ kashrut: { remaining: async () => { throw new Error('timeout'); } }, toFiles: () => [] });
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.deepEqual([job.status().status, job.status().error], ['failed', 'timeout']);
+  job.start({ kashrut: { remaining: async () => ({ products: [], after: null, scanned: 0, done: true }) }, toFiles: () => [] });
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(job.status().status, 'ready');
 });

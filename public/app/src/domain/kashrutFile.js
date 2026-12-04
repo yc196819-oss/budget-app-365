@@ -106,7 +106,7 @@ export function batches(rows) {
 // Every remaining product as files of `size` rows each, to send out one at
 // a time. The columns the filled file comes back with are already there,
 // empty: kashrut, source_url, confidence, notes.
-export function toCsvParts(products, size = 5000, sizeText = () => '') {
+export function toCsvParts(products, size = 10000, sizeText = () => '') {
   const head = ['#', 'barcode', 'name', 'maker', 'size', 'chains', 'kashrut', 'source_url', 'confidence', 'notes'];
   const list = products || [];
   const parts = [];
@@ -115,4 +115,10 @@ export function toCsvParts(products, size = 5000, sizeText = () => '') {
     parts.push({ name: 'kashrut-part-' + String(n).padStart(2, '0') + '.csv', rows: lines.length, text: '﻿' + [head.join(','), ...lines].join('\r\n') + '\r\n' });
   }
   return parts;
+}
+
+// Everything in one file, numbered the same way as the parts.
+export function toCsvAll(products, sizeText = () => '') {
+  const [one] = toCsvParts(products, Math.max(1, (products || []).length), sizeText);
+  return one ? { ...one, name: 'kashrut-all.csv' } : null;
 }
