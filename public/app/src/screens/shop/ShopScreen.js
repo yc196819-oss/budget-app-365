@@ -44,7 +44,7 @@ function foodBudget(data, today) {
 // A price on the list: agorot shown (₪6.20).
 const money2 = (n) => '₪' + (Math.round(n * 100) / 100).toFixed(2);
 
-const AISLE_ICON = { produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
+const AISLE_ICON = { deli: 'jar', produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
 
 // What this tab is for, the first time (and again from "מה זה?"): not just a
 // list, help to spend less at the supermarket.
