@@ -103,5 +103,13 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'ויקטורי', amount: 750, days: [3, 12, 21, 27], category_id: 'c-food', card_id: 'v1' }],
     accounts: [{ id: 'a1', name: 'עו"ש', balance: 9000, balance_updated_at: '2026-11-01T07:30:00Z' }],
     cards: [{ id: 'v1', name: 'ויזה', billing_day: 10, bank_account_id: 'a1' }]
+  },
+  // 12. A family in Dimona that only uploads bank files: nothing was ever
+  // marked as fixed (imported lines come in "variable").
+  biton: {
+    key: 'biton', today: '2026-11-24', startDay: 1,
+    income: [{ description: 'משכורת', amount: 10500, day: 1 }],
+    fixed: [{ description: 'שכר דירה אבי מימון', amount: 3600, day: 1, category_id: 'c-home', marked: false }, { description: 'הוט מובייל', amount: 59, day: 28, category_id: 'c-bills', marked: false }],
+    variable: [{ description: 'שופרסל', amount: 600, days: [6, 16], category_id: 'c-food' }]
   }
 };
