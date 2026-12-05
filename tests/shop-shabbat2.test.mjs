@@ -82,3 +82,14 @@ test('round 8 (second Shabbat): the plain kind first: wipes are not make-up remo
   const juice = [P('1', 'מיץ תפוח ענבים 1 ל', 1, 'ליטר', [8.9, 9.5]), P('2', 'מיץ ענבים 1 ליטר', 1, 'ליטר', [11.9, 12.9])];
   assert.equal(choose('מיץ ענבים', juice, 'any').pick.barcode, '2');
 });
+
+test('round 10 (second Shabbat): two chains far apart on a product with no package size: neither price is trusted', async () => {
+  const { validOffers, bestPrice } = await import('../public/app/src/domain/prices.js');
+  const P = (name, qty, unit, prices) => ({ barcode: 'x' + name, name, qty, unit, offers: prices.map((price, k) => ({ chain: 'c' + k, price })), kosher: {} });
+  // Weighed cold cuts: one chain prices 100 grams, the other a kilo (made-up prices).
+  assert.deepEqual(validOffers(P('פסטרמה הונגרית', 1, 'Unknown', [1.1, 179])), []);
+  assert.equal(bestPrice(P('סלמי פפרוני', null, null, [15.9, 209])), null);
+  // With a package size, the cheaper stays (as before).
+  assert.deepEqual(validOffers(P('בננה 1 ק"ג', 1, 'ק"ג', [55, 7.9])).map((o) => o.price), [7.9]);
+  assert.deepEqual(validOffers(P('חלב', 1, 'ליטר', [6.2, 6.9])).map((o) => o.price), [6.2, 6.9]);
+});
