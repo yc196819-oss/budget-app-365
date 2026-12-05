@@ -50,15 +50,22 @@ export function monthPace(today, startDay = 1) {
 export function paceOf({ txs, categories, budgets, today, startDay = 1 }) {
   const mo = periodOf(today, startDay);
   const pace = monthPace(today, startDay);
-  const rows = categoryRows(txs, categories, budgets, [mo], (t, p) => periodShare(t, p, startDay)).filter((r) => r.id && r.budget > 0);
+  const share = (t, p) => periodShare(t, p, startDay);
+  const rows = categoryRows(txs, categories, budgets, [mo], share).filter((r) => r.id && r.budget > 0);
+  // A fixed payment (the mortgage on the 15th) is paid in full on its day:
+  // it is not "ahead of the pace", only what is left of the budget is spread.
+  const fixedOf = new Map(categoryRows(txs.filter((t) => t.nature === 'fixed'), categories, [], [mo], share).map((r) => [r.id, r.spent]));
   const planned = rows.reduce((s, r) => s + r.budget, 0);
   const spent = rows.reduce((s, r) => s + r.spent, 0);
   let worst = null;
+  let expected = 0;
   for (const r of rows) {
-    const ahead = r.spent - r.budget * pace;
+    const fixed = Math.min(fixedOf.get(r.id) || 0, r.budget);
+    const due = fixed + (r.budget - fixed) * pace;
+    expected += due;
+    const ahead = r.spent - due;
     if (ahead > 0 && (!worst || ahead > worst.ahead)) worst = { id: r.id, name: r.name, ahead };
   }
-  const expected = planned * pace;
   const state = !planned ? 'none' : spent > planned ? 'over' : spent > expected * 1.1 ? 'ahead' : 'ok';
   return { pace, planned, spent, expected, state, worst };
 }

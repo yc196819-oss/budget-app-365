@@ -431,7 +431,10 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
     }
   }
 
-  const over = categoryRows(txs, categories, budgets, [mo], share).filter((r) => r.budget > 0 && r.spent >= r.budget * 0.9).sort((a, b) => b.spent / b.budget - a.spent / a.budget);
+  // Near the budget only by fixed payments (the mortgage is the housing
+  // budget): nothing to watch, so not said. Over it still is.
+  const fixedOf = new Map(categoryRows(txs.filter((t) => t.nature === 'fixed'), categories, [], [mo], share).map((r) => [r.id, r.spent]));
+  const over = categoryRows(txs, categories, budgets, [mo], share).filter((r) => r.budget > 0 && r.spent >= r.budget * 0.9 && (r.over || r.spent - (fixedOf.get(r.id) || 0) > 0.5)).sort((a, b) => b.spent / b.budget - a.spent / a.budget);
   for (const r of over.slice(0, 2)) {
     items.push(r.over
       ? { kind: 'over', tone: 'danger', title: 'חריגה ב' + r.name, detail: 'הוצאתם ' + money(r.spent) + ' מתוך ' + money(r.budget) + ' שתוכננו לחודש.', action: { label: 'לפירוט', to: 'money-cats' } }
