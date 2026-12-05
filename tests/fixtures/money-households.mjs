@@ -63,5 +63,15 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'יוחננוף', amount: 800, days: [11, 18, 25, 2], category_id: 'c-food' }, { description: 'סינמה סיטי', amount: 160, days: [20], category_id: 'c-fun' }],
     loans: [{ id: 'l1', direction: 'tome', counterparty: 'אח', amount: 6000, monthly_amount: 500, first_payment: '2026-10-20' }],
     accounts: [{ id: 'a1', name: 'עו"ש', balance: 15000 }]
+  },
+  // 5. A family in Ashdod, the month from the 10th; a friend pays back on the
+  // 5th, a washing machine in 3 payments on the 2nd.
+  dahan: {
+    key: 'dahan', today: '2026-12-04', startDay: 10,
+    income: [{ description: 'משכורת', amount: 13000, day: 10 }],
+    fixed: [{ description: 'שכר דירה', amount: 4800, day: 11, category_id: 'c-home' }],
+    variable: [{ description: 'אושר עד', amount: 700, days: [13, 20, 27, 3], category_id: 'c-food' }],
+    loans: [{ id: 'l1', direction: 'tome', counterparty: 'יוסי', amount: 3000, monthly_amount: 1000, first_payment: '2026-11-05' }],
+    installments: [{ id: 'i1', description: 'מכונת כביסה', total_amount: 3000, payments_count: 3, first_payment: '2026-10-02' }]
   }
 };

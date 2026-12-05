@@ -68,3 +68,16 @@ test('round 4: the advisor gets the same coming months as Plans (month from the 
   // The average month leaves out this month, which is not over yet (4 trips of 800 a month).
   assert.equal(s.categorySpendingHistory.find((c) => c.category === 'מזון').avgMonthly, 3200);
 });
+
+test('round 5: with the month from the 10th, a payment on the 5th or the 2nd is in the month it really falls in', () => {
+  const h = HOUSEHOLDS.dahan;
+  const fc = householdForecast({ txs: buildTxs(h), categories: CATEGORIES, loans: h.loans, installments: h.installments, monthStartDay: h.startDay }, todayOf(h));
+  const pick = (i, kind) => fc.months[i].lines.filter((l) => l.kind === kind).map((l) => [l.label, Math.round(l.amount)]);
+  // This month is 10.11 to 9.12: the loan's payment of 5.12 and the last payment of 2.12.
+  assert.deepEqual(pick(0, 'debt'), [['החזר חוב: יוסי (תשלום 2 מתוך 3)', 1000]]);
+  assert.deepEqual(pick(0, 'installment'), [['תשלומים: מכונת כביסה', -1000]]);
+  // 10.12 to 9.1: the loan's last payment (5.1), and no more washing machine.
+  assert.deepEqual(pick(1, 'debt'), [['החזר חוב: יוסי (תשלום 3 מתוך 3)', 1000]]);
+  assert.deepEqual(pick(1, 'installment'), []);
+  assert.deepEqual(pick(2, 'debt'), []);
+});
