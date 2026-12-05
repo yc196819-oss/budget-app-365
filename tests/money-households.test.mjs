@@ -167,3 +167,14 @@ test('round 10: a balance typed 3 weeks ago moves with the lines uploaded since,
   // A balance typed today: nothing moved.
   assert.equal(cashNow([{ ...h.accounts[0], balance_updated_at: '2026-11-20T07:00:00Z' }], h.cards, buildTxs(h), todayOf(h)).since, 0);
 });
+
+test('round 11: the year report counts only full months with lines, and marks this month', async () => {
+  const { yearStrip, monthsBack } = await import('../public/app/src/domain/money.js');
+  const h = HOUSEHOLDS.katz; // lines from July; today 20.11
+  const strip = yearStrip(buildTxs(h), monthsBack(todayOf(h), 12));
+  assert.equal(strip.rows.filter((r) => r.empty).length, 6);
+  assert.equal(strip.rows[11].current, true);
+  // Before: "0 מתוך 12 חודשים במינוס", with "+0" on 6 empty months.
+  assert.equal(strip.full, 5);
+  assert.equal(strip.red, 0);
+});

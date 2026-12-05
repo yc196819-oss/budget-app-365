@@ -95,6 +95,20 @@ export function totalsFor(txs, months) {
   return { expense, income, net: income - expense };
 }
 
+// The year strip of the report: each month's totals, whether it has no
+// lines at all (before the first upload: not "+0"), and whether it is this
+// month (not over yet). red / full: months in the red out of the full
+// months that have lines (this month and empty ones are not counted).
+// months: oldest first, the last one is this month.
+export function yearStrip(txs, months) {
+  const rows = months.map((mo, i) => {
+    const t = totalsFor(txs, [mo]);
+    return { mo, ...t, empty: t.income === 0 && t.expense === 0, current: i === months.length - 1 };
+  });
+  const full = rows.filter((r) => !r.empty && !r.current);
+  return { rows, full: full.length, red: full.filter((r) => r.net < 0).length };
+}
+
 // "שופרסל דיל 1234 ת"א" and "שופרסל דיל" are the same merchant.
 export function merchantKey(description) {
   return String(description || '')
