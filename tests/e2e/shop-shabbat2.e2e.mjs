@@ -19,9 +19,14 @@ test('round 3 (second Shabbat): two quick taps on two rows mark those two, not t
   await page.fill('.shop-add input', 'לחם, חלב, ביצים, אורז, שמן, סוכר');
   await page.press('.shop-add input', 'Enter');
   await page.waitForSelector('.shop-check >> nth=5');
-  await tapAt(page, page.locator('.shop-check').nth(0));
+  // The finger stays where the second row was: its place is taken before the
+  // first tap (looking it up again later could take longer than the wait on
+  // a slow machine, and find the row that moved up after it).
+  const first = await page.locator('.shop-check').nth(0).boundingBox();
+  const second = await page.locator('.shop-check').nth(1).boundingBox();
+  await page.mouse.click(first.x + 20, first.y + first.height / 2);
   await page.waitForTimeout(300);
-  await tapAt(page, page.locator('.shop-check').nth(1));
+  await page.mouse.click(second.x + 20, second.y + second.height / 2);
   await page.waitForTimeout(300);
   assert.equal(bought(db), ['לחם', 'חלב'].sort().join(','), 'bread, then the milk that was beside it');
   // A moment later both are in "בעגלה".
@@ -202,6 +207,40 @@ test('round 13 (second Shabbat): remembered in the aisle: added from the store s
   await toast.waitFor();
   // Seen: on top of the store screen, not under it.
   assert.equal(await toast.evaluate((t) => { const r = t.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t.contains(top); }), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('round 14 (second Shabbat): on the partner\'s link, a thing taken off by mistake comes back with "ביטול", still marked bought', async () => {
+  const { makeFakeDb, mockSupabase, collectErrors } = await import('./helpers.mjs');
+  const TOKEN = 'qwertyuiopasdfghjklzxcvbnm123456';
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = collectErrors(page);
+  await mockSupabase(page, makeFakeDb());
+  let list = [{ id: '33333333-3333-3333-3333-333333333333', name: 'חומוס', qty: '×2', aisle: 'deli', done: true, created_at: '2026-12-04T08:00:00Z', cleared_at: null, barcode: null },
+    { id: '44444444-4444-4444-4444-444444444444', name: 'פיתות', qty: null, aisle: 'bakery', done: false, created_at: '2026-12-04T08:01:00Z', cleared_at: null, barcode: null }];
+  await page.route('**/api/guest/shop/' + TOKEN, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"label":"הבית","home":true}' }));
+  await page.route('**/api/guest/shop/' + TOKEN + '/items**', (r) => {
+    const m = r.request().method();
+    const id = r.request().url().split('/').pop();
+    if (m === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: list }) });
+    if (m === 'POST') { const add = JSON.parse(r.request().postData()).items.map((x) => ({ ...x, id: '55555555-5555-5555-5555-555555555555', done: false, created_at: '2026-12-04T09:00:00Z', cleared_at: null, barcode: null })); list = [...list, ...add]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: add }) }); }
+    if (m === 'PATCH') { list = list.map((x) => (x.id === id ? { ...x, ...JSON.parse(r.request().postData()) } : x)); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
+    if (m === 'DELETE') { list = list.filter((x) => x.id !== id); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
+    return r.continue();
+  });
+  await page.goto(server.base + '/app/#/guest/' + TOKEN);
+  await page.locator('.shop-item', { hasText: 'חומוס' }).waitFor();
+  await page.click('button[aria-label="להוריד את חומוס מהרשימה"]');
+  await page.locator('.toast', { hasText: 'הורד מהרשימה: חומוס' }).waitFor();
+  for (let i = 0; i < 20 && list.some((x) => x.name === 'חומוס'); i++) await page.waitForTimeout(100);
+  assert.equal(list.some((x) => x.name === 'חומוס'), false, 'gone from the home\'s list');
+  await page.click('.toast button');
+  await page.locator('.shop-item', { hasText: 'חומוס' }).waitFor();
+  for (let i = 0; i < 20 && !list.find((x) => x.name === 'חומוס')?.done; i++) await page.waitForTimeout(100);
+  const back = list.find((x) => x.name === 'חומוס');
+  assert.equal(back.qty, '×2');
+  assert.equal(back.done, true, 'still bought');
   assert.deepEqual(errors, []);
   await page.close();
 });
