@@ -152,3 +152,15 @@ test('round 7 (second Shabbat): on the partner\'s link, a thing marked in the st
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 9 (second Shabbat): a thing typed twice in one line ("חלב, ביצים, חלב, ביצה") is added once', async () => {
+  const { page, db, errors } = await openHousehold(ביטון);
+  await page.fill('.shop-add input', 'חלב, ביצים, חלב, ביצה, לחם');
+  await page.press('.shop-add input', 'Enter');
+  await page.waitForSelector('.shop-check >> nth=2');
+  await page.waitForTimeout(300);
+  assert.deepEqual(db.tables.shopping_items.map((i) => i.name), ['חלב', 'ביצים', 'לחם']);
+  assert.equal(await page.locator('.shop-check').count(), 3);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

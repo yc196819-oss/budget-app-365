@@ -314,7 +314,8 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const many = Object.keys(data.members || {}).length > 1;
 
   const add = async (list, from = 'typed') => {
-    const fresh = list.filter((i) => !onList(items, i.name));
+    // (Typed twice in one line, "חלב, ביצים, חלב" or "ביצים, ביצה": once.)
+    const fresh = list.filter((i, n) => !onList(items, i.name) && !list.slice(0, n).some((y) => onList([y], i.name)));
     if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
     setBusy(true);
     try {
