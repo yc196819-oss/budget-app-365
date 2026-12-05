@@ -9,34 +9,47 @@ const roundTo = (n, step) => Math.round(n / step) * step;
 
 // The last `n` whole months before today that have any expense at all (a
 // month before the first upload would pull every average down).
-export function pastMonths(txs, today, n = 3) {
+// startDay: the household's months (period.js); each then carries s.
+export function pastMonths(txs, today, n = 3, startDay = 1) {
   const out = [];
+  const cur = periodOf(today, startDay);
   for (let back = 1; back <= 12 && out.length < n; back++) {
-    const d = new Date(today.getFullYear(), today.getMonth() - back, 1);
-    const mo = { y: d.getFullYear(), m: d.getMonth() };
+    const d = new Date(cur.y, cur.m - back, 1);
+    const mo = startDay > 1 ? { y: d.getFullYear(), m: d.getMonth(), s: startDay } : { y: d.getFullYear(), m: d.getMonth() };
     if (txs.some((t) => t.type !== 'income' && monthShare(t, mo) > 0)) out.push(mo);
   }
   return out;
 }
 
 // Per top category: the monthly average over those months, and the total.
-export function averages({ txs, categories, today, n = 3 }) {
-  const months = pastMonths(txs, today, n);
+// byFixed: the part of each average that is fixed payments (rent, a loan).
+export function averages({ txs, categories, today, n = 3, startDay = 1 }) {
+  const months = pastMonths(txs, today, n, startDay);
   const byCat = new Map();
-  if (!months.length) return { months, byCat, total: 0 };
+  const byFixed = new Map();
+  if (!months.length) return { months, byCat, byFixed, total: 0 };
   for (const r of categoryRows(txs, categories, [], months)) {
     if (r.id) byCat.set(r.id, r.spent / months.length);
   }
+  for (const r of categoryRows(txs.filter((t) => t.nature === 'fixed'), categories, [], months)) {
+    if (r.id && r.spent > 0) byFixed.set(r.id, r.spent / months.length);
+  }
   const total = [...byCat.values()].reduce((s, v) => s + v, 0);
-  return { months, byCat, total };
+  return { months, byCat, byFixed, total };
 }
 
 // A budget a little under what is really spent: the average less 5%,
 // rounded to ₪50 (₪10 under ₪200). Never 0 for a category with spending.
-export function suggestBudget(avg, cut = 0.05) {
-  const v = (Number(avg) || 0) * (1 - cut);
+// fixed: the fixed payments in that average. They are not cut (the rent
+// will not be 5% less), so the budget is never under them.
+export function suggestBudget(avg, cut = 0.05, fixed = 0) {
+  const a = Number(avg) || 0;
+  const f = Math.min(Math.max(0, Number(fixed) || 0), a);
+  const v = f + (a - f) * (1 - cut);
   if (v <= 0) return 0;
-  return Math.max(10, v < 200 ? roundTo(v, 10) : roundTo(v, 50));
+  const step = v < 200 ? 10 : 50;
+  const r = Math.max(10, roundTo(v, step));
+  return r < f ? Math.ceil(f / step) * step : r;
 }
 
 // How far into the month today is, 0..1 (startDay: the day the household's month starts).

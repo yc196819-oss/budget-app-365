@@ -29,11 +29,11 @@ export function BudgetGoals({ data, onTrip }) {
   const startDay = data.monthStartDay || 1;
   const mo = periodOf(today, startDay);
   const span = periodBounds(mo, startDay);
-  const avg = averages({ txs: data.txs, categories: data.categories, today });
+  const avg = averages({ txs: data.txs, categories: data.categories, today, startDay });
   const spent = new Map(categoryRows(data.txs, data.categories, data.budgets, [mo], (t, p) => periodShare(t, p, startDay)).map((r) => [r.id, r.spent]));
   const budgetOf = new Map(data.budgets.map((b) => [b.category_id, Number(b.monthly_amount) || 0]));
   const tops = data.categories.filter((c) => !c.parent_id && c.kind !== 'income')
-    .map((c) => ({ ...c, spent: spent.get(c.id) || 0, budget: budgetOf.get(c.id) || 0, avg: avg.byCat.get(c.id) || 0 }))
+    .map((c) => ({ ...c, spent: spent.get(c.id) || 0, budget: budgetOf.get(c.id) || 0, avg: avg.byCat.get(c.id) || 0, fixed: avg.byFixed.get(c.id) || 0 }))
     .filter((c) => c.budget > 0 || c.spent > 0 || c.avg > 0)
     .sort((a, b) => b.budget - a.budget || b.avg - a.avg || b.spent - a.spent);
   const total = tops.reduce((s, c) => s + c.budget, 0);
@@ -61,7 +61,7 @@ export function BudgetGoals({ data, onTrip }) {
 
     ${avg.months.length > 0 && missing > 0 && html`<section class="card stack suggest-card" style="gap:8px">
       <b class="suggest-title"><${Icon} name="bulb" size=${19} />הצעה לפי מה שאתם מוציאים באמת</b>
-      <span style="font-size:15px;line-height:1.55">בממוצע של ${avg.months.length === 1 ? 'החודש האחרון' : avg.months.length + ' החודשים האחרונים'} הוצאתם <b class="num">${money(avg.total)}</b> בחודש. הצענו תקציב ${missing === 1 ? 'לקטגוריה אחת' : 'ל-' + missing + ' קטגוריות'}: הממוצע שלה, פחות 5%. אפשר לשנות כל שורה.</span>
+      <span style="font-size:15px;line-height:1.55">בממוצע של ${avg.months.length === 1 ? 'החודש האחרון' : avg.months.length + ' החודשים האחרונים'} הוצאתם <b class="num">${money(avg.total)}</b> בחודש. הצענו תקציב ${missing === 1 ? 'לקטגוריה אחת' : 'ל-' + missing + ' קטגוריות'}: הממוצע שלה, פחות 5% (תשלומים קבועים כמו שכר דירה נשארים כמו שהם). אפשר לשנות כל שורה.</span>
       <button type="button" class="btn" onClick=${() => setSheet({ kind: 'suggest' })}>לראות את ההצעה ולשמור</button>
     </section>`}
 
@@ -136,7 +136,7 @@ export function BudgetGoals({ data, onTrip }) {
 }
 
 function BudgetEdit({ cat, onDone }) {
-  const [value, setValue] = useState(cat.budget ? String(cat.budget) : String(suggestBudget(cat.avg) || ''));
+  const [value, setValue] = useState(cat.budget ? String(cat.budget) : String(suggestBudget(cat.avg, 0.05, cat.fixed) || ''));
   const [busy, setBusy] = useState(false);
   const save = async (amount) => {
     if (busy) return;
@@ -146,7 +146,7 @@ function BudgetEdit({ cat, onDone }) {
     setBusy(false);
   };
   const submit = (e) => { e.preventDefault(); const n = toNumber(value); if (n !== null && n >= 0) save(Math.round(n)); };
-  const chips = cat.avg > 0 ? [{ label: 'הממוצע', amount: suggestBudget(cat.avg, 0) }, { label: 'הממוצע פחות 10%', amount: suggestBudget(cat.avg, 0.1) }] : [];
+  const chips = cat.avg > 0 ? [{ label: 'הממוצע', amount: suggestBudget(cat.avg, 0) }, { label: cat.fixed > 0 ? 'פחות 10% מהמשתנות' : 'הממוצע פחות 10%', amount: suggestBudget(cat.avg, 0.1, cat.fixed) }] : [];
   return html`<form class="budget-edit2 rise" onSubmit=${submit}>
     <span style="display:flex;gap:8px">
       <input class="input num" inputmode="numeric" aria-label=${'תקציב חודשי ל' + cat.name} value=${value} onInput=${(e) => setValue(e.target.value)} style="flex:1;width:auto;min-width:0" />
