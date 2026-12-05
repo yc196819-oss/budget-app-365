@@ -357,11 +357,13 @@ export function upcoming({ txs, cards, today, days = 14 }) {
 }
 
 // Months before this one that ended in the red, counted back from last month.
-export function minusStreak(txs, today) {
+// startDay: the household's months (period.js), as everywhere else.
+export function minusStreak(txs, today, startDay = 1) {
   let n = 0;
+  const cur = periodOf(today, startDay);
   for (let i = 1; i <= 12; i++) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    const mo = { y: d.getFullYear(), m: d.getMonth() };
+    const p = periodAdd(cur, -i);
+    const mo = startDay > 1 ? { ...p, s: startDay } : p;
     const tot = totalsFor(txs, [mo]);
     if (tot.income === 0 && tot.expense === 0) break;
     if (tot.net < 0) n++; else break;
@@ -449,7 +451,7 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
   const mo = periodOf(today, startDay);
   const share = (t, p) => periodShare(t, p, startDay);
 
-  const streak = minusStreak(txs, today);
+  const streak = minusStreak(txs, today, startDay);
   if (streak >= 2) {
     items.push({ kind: 'streak', tone: 'danger', title: MONTH_WORDS[Math.min(streak, 6) - 1] + ' ברציפות במינוס', detail: plan.canForecast && plan.projectedEnd < 0 ? 'ובקצב הנוכחי גם החודש ייגמר במינוס של כ-' + money(-plan.projectedEnd) + '.' : 'כדאי לראות איפה אפשר לצמצם.', action: { label: 'לאן הלך הכסף', to: 'money-cats' } });
   } else if (plan.canForecast && plan.projectedEnd < 0) {
