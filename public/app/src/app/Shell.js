@@ -236,6 +236,16 @@ export function Shell({ tab, session }) {
   const title = tabLabel(shown);
   const close = () => setOverlay(null);
 
+  // The "+" in the middle: on the shopping tab it adds to the list (the list
+  // takes it when it is on screen); everywhere else, an expense.
+  const addFromNav = () => {
+    if (tab === 'shop') {
+      const e = new CustomEvent('shop-add', { cancelable: true });
+      window.dispatchEvent(e);
+      if (e.defaultPrevented) return;
+    }
+    setOverlay('add');
+  };
   return html`
     <div class=${'shell' + (tab === 'shop' ? ' on-shop' : '') + (desktop && navMini ? ' nav-mini' : '') + (desktop && !railOn ? ' no-rail' : '') + (floating && floatOpen ? ' float-open' : '')}>
       <${Sidebar} tabs=${tabs} mini=${navMini} onMini=${() => setMini(!navMini)} tab=${tab} badges=${{ ...badges, profile: answers }} profile=${profile} onAdd=${() => setOverlay('add')} onImport=${session.household ? () => openImport(null) : null} onLearn=${() => setOverlay('learn')} onProfile=${() => { setProfileView('main'); setOverlay('profile'); }} />
@@ -254,7 +264,7 @@ export function Shell({ tab, session }) {
       ${railOn && html`<${AdvisorRail} data=${data} session=${session} screen=${tab} onFloat=${() => setMode('float')} onHide=${() => setMode('button')} />`}
       ${floating && floatOpen && html`<${AdvisorRail} floating=${true} data=${data} session=${session} screen=${tab} onPin=${() => setMode('side')} onMinimize=${() => setFloatOpen(false)} />`}
       <button type="button" class="ask-fab" onClick=${openAdvisor}><span class="orb"><${Icon} name="spark" size=${18} stroke=${2.2} /></span>שאל את היועץ</button>
-      <${BottomNav} tabs=${tabs} tab=${tab} badges=${badges} onAdd=${() => setOverlay('add')} />
+      <${BottomNav} tabs=${tabs} tab=${tab} badges=${badges} onAdd=${addFromNav} addLabel=${tab === 'shop' ? 'להוסיף לרשימת הקניות' : 'הוספת הוצאה'} />
 
       ${overlay === 'profile' && html`<${ProfileSheet} answers=${answers} start=${profileView} profile=${profile} hid=${session.household ? session.household.household_id : null} userId=${session.user.id} theme=${effectiveTheme} onTheme=${toggleTheme} onSignOut=${session.signOut} onClose=${close} />`}
       ${(overlay === 'add' || overlay === 'voice' || overlay === 'income') && session.household && html`<${AddSheet} data=${data} onClose=${close} onImport=${() => openImport(null)} startVoice=${overlay === 'voice'} startIncome=${overlay === 'income'} />`}

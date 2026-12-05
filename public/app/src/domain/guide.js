@@ -4,7 +4,8 @@
 // data says so, so the guide picks up where the person left off, on any
 // device and after signing in again. Pure.
 
-import { sameMerchant, isGeneric } from './money.js';
+import { sameMerchant, isGeneric, monthShare } from './money.js';
+import { periodOf, periodAdd } from './period.js';
 
 const DAY = 86400000;
 
@@ -45,6 +46,22 @@ export function guideProgress(steps) {
   const finished = counted.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done && !s.skipped) || null;
   return { finished, total: counted.length, next, complete: !next };
+}
+
+// What came in on a regular month, from the lines (for "כמה נכנס בחודש?"):
+// the middle of the last 3 full months that had income, to the nearest 100.
+// Needs income in at least 2 of them; refunds are not income. null without.
+export function incomeHint(txs, today = new Date(), startDay = 1) {
+  const cur = periodOf(today, startDay);
+  const inc = (txs || []).filter((t) => t.type === 'income' && t.nature !== 'refund');
+  const vals = [1, 2, 3].map((k) => {
+    const p = periodAdd(cur, -k);
+    const mo = startDay > 1 ? { ...p, s: startDay } : p;
+    return inc.reduce((s, t) => s + monthShare(t, mo), 0);
+  }).filter((v) => v > 0).sort((a, b) => a - b);
+  if (vals.length < 2) return null;
+  const mid = vals.length === 3 ? vals[1] : (vals[0] + vals[1]) / 2;
+  return Math.round(mid / 100) * 100 || null;
 }
 
 // ── sorting what has no category ──────────────────────────────────────

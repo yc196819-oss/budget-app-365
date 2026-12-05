@@ -14,8 +14,12 @@ const clean = (v) => String(v == null ? '' : v).replace(/[‎‏‪-‮]/g, '').
 // "₪1,234.50", "-12", "12.00-" (trailing minus), "(12)", 1234.5 -> number, or null
 export function parseAmount(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  let s = clean(v).replace(/[₪$€]|ש"ח|ש״ח|NIS|ILS/gi, '').replace(/\s/g, '');
+  // A minus sign may come as the typographic one (−) or a dash (–) from
+  // Excel or a bank's site.
+  let s = clean(v).replace(/[₪$€]|ש"ח|ש״ח|NIS|ILS/gi, '').replace(/\s/g, '').replace(/[\u2212\u2012\u2013\u2014\uFE63\uFF0D]/g, '-');
   if (!s) return null;
+  // A decimal comma ("12,5", "1234,50"): one or two digits after the only comma.
+  if (/^[-+(]?\d+,\d{1,2}[-)]?$/.test(s)) s = s.replace(',', '.');
   let sign = 1;
   if (/^\(.*\)$/.test(s)) { sign = -1; s = s.slice(1, -1); }
   if (s.endsWith('-')) { sign = -sign; s = s.slice(0, -1); }
@@ -45,7 +49,8 @@ export function normalizeDate(v) {
   const s = clean(v);
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return validYmd(+m[1], +m[2], +m[3]) ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : null;
-  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);
+  // A time after the date ("15/08/2026 10:23") is left out.
+  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?)?$/);
   if (m) {
     const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     return validYmd(y, +m[2], +m[1]) ? y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : null;
@@ -285,6 +290,14 @@ export function categorizeFromHistory(items, history) {
   });
 }
 
+// A business the household marked as a fixed payment (rent, a loan): its
+// new lines come in fixed too.
+export function fixedFromHistory(items, history) {
+  const fixed = (history || []).filter((t) => t.nature === 'fixed');
+  if (!fixed.length) return items;
+  return items.map((t) => (t.nature !== 'fixed' && fixed.some((h) => (h.type === 'income') === (t.type === 'income') && sameMerchant(h.description, t.description)) ? { ...t, nature: 'fixed' } : t));
+}
+
 // Choosing a category for one line also fills the other lines of the same
 // merchant that are still waiting.
 export function setItemCategory(items, key, category_id, subcategory_id) {
@@ -490,7 +503,7 @@ export function toRows(items, { cardId = null, cards = [], fromCard = false } = 
       tx_date: t.date,
       category_id: t.category_id || null,
       subcategory_id: t.subcategory_id || null,
-      nature: 'variable',
+      nature: t.nature === 'fixed' ? 'fixed' : 'variable',
       spread: 'month',
       source: 'pdf',
       // A card's purchases are marked as such even when no card was chosen,

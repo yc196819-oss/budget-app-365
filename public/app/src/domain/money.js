@@ -2,6 +2,8 @@
 // A transaction row (from Supabase `transactions`) looks like:
 //   { id, type: 'expense'|'income', amount: >0, tx_date: 'YYYY-MM-DD', description,
 //     category_id, subcategory_id, nature: 'fixed'|'variable', spread: 'month'|'year', created_by }
+// count_date (not saved, see payday.js): a salary paid early is counted in
+// the month it pays for; months count a line by it when it is there.
 
 export const MONTH_NAMES = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const WEEKDAYS = ['יום א׳', 'יום ב׳', 'יום ג׳', 'יום ד׳', 'יום ה׳', 'יום ו׳', 'שבת'];
@@ -67,7 +69,7 @@ export function monthLabel(mo) {
 }
 
 export function inMonth(tx, { y, m, s }) {
-  return monthKeyOf(tx.tx_date, s) === y * 12 + m;
+  return monthKeyOf(tx.count_date || tx.tx_date, s) === y * 12 + m;
 }
 
 // How much of a transaction belongs to month y/m. A transaction marked
@@ -75,7 +77,7 @@ export function inMonth(tx, { y, m, s }) {
 // (same rule as the current app).
 export function monthShare(tx, { y, m, s }) {
   const amount = Number(tx.amount) || 0;
-  const diff = y * 12 + m - monthKeyOf(tx.tx_date, s);
+  const diff = y * 12 + m - monthKeyOf(tx.count_date || tx.tx_date, s);
   if (tx.spread === 'year') return diff >= 0 && diff < 12 ? amount / 12 : 0;
   return diff === 0 ? amount : 0;
 }
@@ -91,6 +93,20 @@ export function totalsFor(txs, months) {
     }
   }
   return { expense, income, net: income - expense };
+}
+
+// The year strip of the report: each month's totals, whether it has no
+// lines at all (before the first upload: not "+0"), and whether it is this
+// month (not over yet). red / full: months in the red out of the full
+// months that have lines (this month and empty ones are not counted).
+// months: oldest first, the last one is this month.
+export function yearStrip(txs, months) {
+  const rows = months.map((mo, i) => {
+    const t = totalsFor(txs, [mo]);
+    return { mo, ...t, empty: t.income === 0 && t.expense === 0, current: i === months.length - 1 };
+  });
+  const full = rows.filter((r) => !r.empty && !r.current);
+  return { rows, full: full.length, red: full.filter((r) => r.net < 0).length };
 }
 
 // "שופרסל דיל 1234 ת"א" and "שופרסל דיל" are the same merchant.

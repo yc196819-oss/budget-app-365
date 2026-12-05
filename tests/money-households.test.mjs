@@ -2,8 +2,12 @@
 // run through the money screens' logic. One test per round.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUSEHOLDS, buildTxs, todayOf } from './fixtures/money-households.mjs';
-import { upcoming } from '../public/app/src/domain/home.js';
+import { HOUSEHOLDS, CATEGORIES, buildTxs, todayOf } from './fixtures/money-households.mjs';
+import { upcoming, monthPlan, attention, cashNow } from '../public/app/src/domain/home.js';
+import { paceOf } from '../public/app/src/domain/goals.js';
+import { buildSummary } from '../public/app/src/domain/advisor.js';
+import { householdForecast } from '../public/app/src/domain/forecast.js';
+import { parseCsv, rowsToTransactions } from '../public/app/src/domain/statement.js';
 
 test('round 1: late in the month, next month\'s rent and salary are "in the next two weeks"', () => {
   const h = HOUSEHOLDS.levi;
@@ -16,4 +20,179 @@ test('round 1: late in the month, next month\'s rent and salary are "in the next
   // A payment that stopped more than a month ago is not.
   const stopped = buildTxs(h).filter((t) => !(t.description === 'גן ילדים' && t.tx_date >= '2026-10-01'));
   assert.equal(upcoming({ txs: stopped, cards: [], today: todayOf(h) }).some((u) => u.title === 'גן ילדים'), false);
+});
+
+test('round 2: the mortgage paid on its day is not "ahead of the pace" nor "100% of the budget"', () => {
+  const h = HOUSEHOLDS.mizrahi;
+  const txs = buildTxs(h), today = todayOf(h);
+  const pace = paceOf({ txs, categories: CATEGORIES, budgets: h.budgets, today, startDay: h.startDay });
+  assert.equal(pace.state, 'ok');
+  assert.equal(pace.worst.name, 'רכב'); // fuel 350 of 800 on day 7: the variable spending that is ahead
+  const plan = monthPlan({ txs, budgets: h.budgets, today, startDay: h.startDay });
+  const items = attention({ txs, categories: CATEGORIES, budgets: h.budgets, cards: [], today, plan, startDay: h.startDay, limit: 9 });
+  assert.equal(items.some((i) => i.kind === 'near' && i.title.startsWith('דיור')), false);
+  // A mortgage that went up past its budget is still said.
+  const up = txs.map((t) => (t.description === 'משכנתא' && t.tx_date === '2026-11-15' ? { ...t, amount: 6400 } : t));
+  const items2 = attention({ txs: up, categories: CATEGORIES, budgets: h.budgets, cards: [], today, plan, startDay: h.startDay, limit: 9 });
+  assert.ok(items2.some((i) => i.kind === 'over' && i.title === 'חריגה בדיור'));
+});
+
+test('round 3: a bank file with times after the dates and a typographic minus keeps every line', () => {
+  // Household 3 (Ben David, Beer Sheva) saves its bank's lines from a spreadsheet app.
+  const csv = [
+    'תאריך;תיאור;סכום',
+    '01/11/2026 08:12;משכורת עיריית באר שבע;−11,850.00',
+    '03/11/2026 00:00;ויקטורי;412,90',
+    '05/11/2026, 14:05;חשמל;380',
+    '07/11/2026 09:30:11;החזר ויקטורי;–45,50'
+  ].join('\n');
+  const out = rowsToTransactions(parseCsv(csv));
+  assert.deepEqual(out.map((t) => [t.date, t.description, t.amount, t.type]), [
+    ['2026-11-01', 'משכורת עיריית באר שבע', 11850, 'income'],
+    ['2026-11-03', 'ויקטורי', 412.9, 'expense'],
+    ['2026-11-05', 'חשמל', 380, 'expense'],
+    ['2026-11-07', 'החזר ויקטורי', 45.5, 'income']
+  ]);
+});
+
+test('round 4: the advisor gets the same coming months as Plans (month from the 10th, a loan paid back)', () => {
+  const h = HOUSEHOLDS.shapira;
+  const data = { txs: buildTxs(h), categories: CATEGORIES, budgets: [], goals: [], installments: [], loans: h.loans, accounts: h.accounts, cards: [], cardPending: [], income: [], monthStartDay: h.startDay };
+  const today = todayOf(h);
+  const plans = householdForecast(data, today);
+  const s = buildSummary({ ...data, userId: 'u1', userName: 'דנה', today });
+  assert.deepEqual(s.comingMonths.months.map((m) => m.month), plans.months.map((m) => m.name));
+  assert.equal(s.comingMonths.months[0].month, 'נובמבר (10.11 עד 9.12)');
+  assert.deepEqual(s.comingMonths.months.map((m) => m.endBalance), plans.months.map((m) => Math.round(m.end)));
+  assert.ok(s.comingMonths.months[1].lines.some((l) => l.what.startsWith('החזר חוב: אח')));
+  // The average month leaves out this month, which is not over yet (4 trips of 800 a month).
+  assert.equal(s.categorySpendingHistory.find((c) => c.category === 'מזון').avgMonthly, 3200);
+});
+
+test('round 5: with the month from the 10th, a payment on the 5th or the 2nd is in the month it really falls in', () => {
+  const h = HOUSEHOLDS.dahan;
+  const fc = householdForecast({ txs: buildTxs(h), categories: CATEGORIES, loans: h.loans, installments: h.installments, monthStartDay: h.startDay }, todayOf(h));
+  const pick = (i, kind) => fc.months[i].lines.filter((l) => l.kind === kind).map((l) => [l.label, Math.round(l.amount)]);
+  // This month is 10.11 to 9.12: the loan's payment of 5.12 and the last payment of 2.12.
+  assert.deepEqual(pick(0, 'debt'), [['החזר חוב: יוסי (תשלום 2 מתוך 3)', 1000]]);
+  assert.deepEqual(pick(0, 'installment'), [['תשלומים: מכונת כביסה', -1000]]);
+  // 10.12 to 9.1: the loan's last payment (5.1), and no more washing machine.
+  assert.deepEqual(pick(1, 'debt'), [['החזר חוב: יוסי (תשלום 3 מתוך 3)', 1000]]);
+  assert.deepEqual(pick(1, 'installment'), []);
+  assert.deepEqual(pick(2, 'debt'), []);
+});
+
+test('round 6: "כמה נכנס בחודש?" is filled in from what came in lately', async () => {
+  const { incomeHint } = await import('../public/app/src/domain/guide.js');
+  const h = HOUSEHOLDS.shapira;
+  assert.equal(incomeHint(buildTxs(h), todayOf(h), h.startDay), 19000);
+  // Two salaries, one with a bonus month: the middle month, to the nearest 100.
+  const m = HOUSEHOLDS.mizrahi;
+  const txs = buildTxs({ ...m, today: '2026-12-12' }).map((t) => (t.description === 'משכורת אלביט' && t.tx_date === '2026-10-10' ? { ...t, amount: 22430 } : t));
+  assert.equal(incomeHint(txs, new Date(2026, 11, 12), m.startDay), 25000);
+  // Refunds are not income; one month of income is not enough to say.
+  assert.equal(incomeHint([{ type: 'income', amount: 500, nature: 'refund', tx_date: '2026-10-03' }, { type: 'income', amount: 9000, tx_date: '2026-11-01' }], new Date(2026, 11, 4)), null);
+});
+
+test('round 7: the suggested budget keeps the rent whole and cuts only what changes', async () => {
+  const { averages, suggestBudget } = await import('../public/app/src/domain/goals.js');
+  const h = HOUSEHOLDS.shapira;
+  const avg = averages({ txs: buildTxs(h), categories: CATEGORIES, today: todayOf(h), startDay: h.startDay });
+  // The household's own months (from the 10th), the 3 before this one.
+  assert.deepEqual(avg.months.map((m) => [m.m, m.s]), [[9, 10], [8, 10], [7, 10]]);
+  assert.equal(avg.byCat.get('c-home'), 6500);
+  assert.equal(avg.byFixed.get('c-home'), 6500);
+  // Before: 6,500 less 5% = 6,200, under the rent: "חריגה בדיור" every month.
+  assert.equal(suggestBudget(avg.byCat.get('c-home'), 0.05, avg.byFixed.get('c-home')), 6500);
+  assert.equal(suggestBudget(avg.byCat.get('c-food'), 0.05, avg.byFixed.get('c-food')), 3050);
+  // A rent of 4,830 with 1,000 of repairs: the rent stays, the repairs get the cut.
+  assert.equal(suggestBudget(5830, 0.05, 4830), 5800);
+  assert.equal(suggestBudget(5830, 0.1, 4830), 5750);
+  // Rounding never takes it under the rent.
+  assert.equal(suggestBudget(4830, 0.05, 4830), 4850);
+});
+
+test('round 8: a salary paid early (Friday 30.10 for 1.11) counts in November, not twice in October', async () => {
+  const { withPayday, earlyIncome } = await import('../public/app/src/domain/payday.js');
+  const { totalsFor, inMonth } = await import('../public/app/src/domain/money.js');
+  const { minusStreak } = await import('../public/app/src/domain/home.js');
+  const h = HOUSEHOLDS.katz;
+  const raw = buildTxs(h);
+  const txs = withPayday(raw, h.startDay);
+  const early = [...earlyIncome(raw, h.startDay)];
+  assert.equal(early.length, 1);
+  assert.equal(raw.find((t) => t.id === early[0][0]).tx_date, '2026-10-30');
+  assert.equal(early[0][1], '2026-11-01');
+  // Before: October 31,900 in and November 9,500 in (in the red); after: 20,700 each.
+  assert.equal(totalsFor(raw, [{ y: 2026, m: 9 }]).income, 31900);
+  assert.equal(totalsFor(raw, [{ y: 2026, m: 10 }]).income, 9500);
+  assert.equal(totalsFor(txs, [{ y: 2026, m: 9 }]).income, 20700);
+  assert.equal(totalsFor(txs, [{ y: 2026, m: 10 }]).income, 20700);
+  // The home's month: November's income so far is both salaries, and the
+  // hospital's is not "still coming" again.
+  const plan = monthPlan({ txs, budgets: [], today: todayOf(h) });
+  assert.equal(plan.incomeSoFar, 20700);
+  assert.equal(plan.fixedIncomeLeft, 0);
+  // The line keeps its own date in the list, and shows in November's list.
+  const line = txs.find((t) => t.id === early[0][0]);
+  assert.equal(line.tx_date, '2026-10-30');
+  assert.ok(inMonth(line, { y: 2026, m: 10 }));
+  // Next month the household is not "two months in the red".
+  const dec = withPayday(buildTxs({ ...h, today: '2026-12-15' }), 1);
+  assert.equal(minusStreak(dec, new Date(2026, 11, 15)), 0);
+  // With the month from the 10th: a salary of the 10th paid on the 8th.
+  const m = HOUSEHOLDS.mizrahi;
+  const mr = buildTxs({ ...m, today: '2026-11-20', moved: [{ description: 'משכורת אלביט', from: '2026-10-10', to: '2026-10-08' }] });
+  assert.deepEqual([...earlyIncome(mr, 10).values()], ['2026-10-10']);
+  // A payer who always pays on the 9th is not early (the 9th is its day).
+  const nine = buildTxs({ key: 'n', today: '2026-11-20', income: [{ description: 'קצבת ילדים', amount: 300, day: 9 }] });
+  assert.equal(earlyIncome(nine, 10).size, 0);
+});
+
+test('round 10: a balance typed 3 weeks ago moves with the lines uploaded since, and the card charged since', () => {
+  const h = HOUSEHOLDS.ohana;
+  const cash = cashNow(h.accounts, h.cards, buildTxs(h), todayOf(h));
+  // Since 1.11: rent −4,000 (5.11), salary +12,000 (9.11), and the card's
+  // charge of 10.11 for October's purchases, 4 × 750 = −3,000 (not uploaded).
+  assert.equal(cash.typed, 9000);
+  assert.equal(cash.since, 5000);
+  assert.equal(cash.balance, 14000);
+  // Still to go out: November's purchases (3.11, 12.11).
+  assert.equal(cash.pending, 1500);
+  assert.equal(cash.free, 12500);
+  // Before: 9,000 − 1,500 = 7,500, three weeks old. Once the charge line is
+  // uploaded it is not taken off twice.
+  const withCharge = [...buildTxs(h), { id: 'ch', type: 'expense', amount: 3000, tx_date: '2026-11-10', description: 'כרטיסי אשראי לישראל ויזה', account_id: 'a1', nature: 'variable' }];
+  assert.equal(cashNow(h.accounts, h.cards, withCharge, todayOf(h)).balance, 14000);
+  // A balance typed today: nothing moved.
+  assert.equal(cashNow([{ ...h.accounts[0], balance_updated_at: '2026-11-20T07:00:00Z' }], h.cards, buildTxs(h), todayOf(h)).since, 0);
+});
+
+test('round 11: the year report counts only full months with lines, and marks this month', async () => {
+  const { yearStrip, monthsBack } = await import('../public/app/src/domain/money.js');
+  const h = HOUSEHOLDS.katz; // lines from July; today 20.11
+  const strip = yearStrip(buildTxs(h), monthsBack(todayOf(h), 12));
+  assert.equal(strip.rows.filter((r) => r.empty).length, 6);
+  assert.equal(strip.rows[11].current, true);
+  // Before: "0 מתוך 12 חודשים במינוס", with "+0" on 6 empty months.
+  assert.equal(strip.full, 5);
+  assert.equal(strip.red, 0);
+});
+
+test('round 12: a business marked as a fixed payment: its new imported lines come in fixed', async () => {
+  const { fixedFromHistory, toRows } = await import('../public/app/src/domain/statement.js');
+  const h = HOUSEHOLDS.biton;
+  // Before: no payment is marked fixed, so "the next two weeks" on 24.11 has only the salary.
+  const raw = buildTxs(h);
+  assert.deepEqual(upcoming({ txs: raw, cards: [], today: todayOf(h) }).map((u) => u.title), ['משכורת']);
+  // The household marks the rent (every line of it) as fixed in the line's sheet.
+  const marked = raw.map((t) => (t.description === 'שכר דירה אבי מימון' ? { ...t, nature: 'fixed' } : t));
+  assert.deepEqual(upcoming({ txs: marked, cards: [], today: todayOf(h) }).map((u) => [u.label, u.title]), [['1.12', 'שכר דירה אבי מימון'], ['1.12', 'משכורת']]);
+  // December's bank file: the rent comes in fixed, the supermarket does not.
+  const items = [
+    { key: 'i0', date: '2026-12-01', description: 'שכר דירה אבי מימון', amount: 3600, type: 'expense', include: true },
+    { key: 'i1', date: '2026-12-06', description: 'שופרסל', amount: 580, type: 'expense', include: true }
+  ];
+  const rows = toRows(fixedFromHistory(items, marked));
+  assert.deepEqual(rows.map((r) => [r.description, r.nature]), [['שכר דירה אבי מימון', 'fixed'], ['שופרסל', 'variable']]);
 });

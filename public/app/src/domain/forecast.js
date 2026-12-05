@@ -119,7 +119,8 @@ function installmentsIn(installments, mo, paidNow = []) {
     const total = Number(i.total_amount) || 0;
     if (!count || !total || !i.first_payment) continue;
     const f = parseDate(i.first_payment);
-    const k = (mo.y - f.y) * 12 + (mo.m - f.m);
+    // A payment before the day the household's month starts belongs to the month before.
+    const k = (mo.y - f.y) * 12 + (mo.m - f.m) + (f.d < (mo.s || 1) ? 1 : 0);
     if (k >= 0 && k < count) out.push({ label: 'תשלומים: ' + (i.description || ''), amount: -(total / count), kind: 'installment' });
   }
   return out;

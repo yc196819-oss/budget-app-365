@@ -51,7 +51,7 @@ test('"⋯" holds the rest: share, the advisor, a receipt, past shopping, what t
   await page.click('.shop-menu-btn');
   const menu = page.locator('.shop-menu-list');
   const names = (await menu.locator('a, button').allTextContents()).map((t) => t.trim());
-  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
+  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'לשנות את שם הרשימה', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
   assert.equal(await page.locator('.shop-menu-btn').getAttribute('aria-expanded'), 'true');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.shop-menu-list'));
@@ -114,7 +114,8 @@ test('the basics, like a glove: one list opens straight, a thing is corrected in
   // Typing "חל": what this home bought before, one tap adds it.
   await page.locator('.shop-add .input').fill('לחם, חל');
   await page.waitForSelector('.shop-sug');
-  assert.deepEqual(await page.locator('.shop-sug').allTextContents(), ['+ חלב', '+ חלב 3%']);
+  // (What most homes write comes after what this home bought.)
+  assert.deepEqual((await page.locator('.shop-sug').allTextContents()).slice(0, 2), ['+ חלב', '+ חלב 3%']);
   await page.locator('.shop-sug', { hasText: 'חלב 3%' }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.shop-name')].some((e) => e.textContent === 'חלב 3%'));
   assert.equal(await page.locator('.shop-add .input').inputValue(), 'לחם, ', 'what was typed before the comma stays');

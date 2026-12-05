@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { aisleOf, parseItems } from '../public/app/src/domain/shopping.js';
+
+// The second Shabbat of testing rounds (2026-12-05): 20 more made-up
+// households, one finding each. Names and lists are invented.
+
+test('round 1 (second Shabbat): everyday things find their department, and only a few are left under "אחר"', () => {
+  const cases = [
+    ['פסטרמה', 'deli'], ['קבנוס', 'deli'], ['נקניקיות', 'deli'], ['סלט חצילים', 'deli'], ['מטבוחה', 'deli'], ['חמוצים', 'deli'],
+    ['אננס', 'produce'], ['מנגו', 'produce'], ['תרד', 'produce'], ['סלרי', 'produce'], ['בצל ירוק', 'produce'], ['ג\'ינג\'ר', 'produce'],
+    ['פלפל שחור', 'dry'], ['קינמון', 'dry'], ['סודה לשתייה', 'dry'], ['נוטלה', 'dry'], ['פיסטוקים', 'dry'], ['אבקת שוקו', 'dry'], ['שקדי מרק', 'dry'], ['פריכיות', 'dry'],
+    ['צ\'יפס קפוא', 'frozen'], ['מלאווח', 'frozen'], ['ג\'חנון', 'frozen'], ['נאגטס', 'frozen'],
+    ['ערק', 'drinks'], ['אייס קפה', 'drinks'], ['נקטר', 'drinks'],
+    ['טבליות למדיח', 'clean'], ['מלח למדיח', 'clean'], ['כוסות חד פעמיות', 'clean'], ['מפיות', 'clean'],
+    ['טמפונים', 'care'], ['מי פה', 'care'], ['ויטמין', 'care'], ['קרם ידיים', 'care'],
+    ['דנונה', 'dairy'], ['קרם קרמל', 'dairy'], ['אוכל לתינוקות', 'baby'], ['לאפה', 'bakery'], ['אסאדו', 'meat']
+  ];
+  const wrong = cases.filter(([n, a]) => aisleOf(n) !== a).map(([n, a]) => n + ': ' + aisleOf(n) + ' (not ' + a + ')');
+  assert.deepEqual(wrong, []);
+  // Still right: what the first word names wins, a longer match at the same place wins.
+  assert.equal(aisleOf('לבבות עוף'), 'meat');
+  assert.equal(aisleOf('פלפל אדום'), 'produce');
+  assert.equal(aisleOf('סבון כלים'), 'clean');
+});
+
+test('round 1 (second Shabbat): a word that starts with "ו" keeps it unless the rest is a thing we know', () => {
+  assert.equal(parseItems('ויטמין')[0].name, 'ויטמין', 'not "יטמין"');
+  assert.equal(parseItems('וופלים')[0].name, 'וופלים');
+  assert.equal(parseItems('ולחם')[0].name, 'לחם');
+  assert.equal(parseItems('גם חלב')[0].name, 'חלב');
+});
+
+test('round 2 (second Shabbat): amounts as phones and people write them', () => {
+  const cases = [
+    ['2 ק״ג תפוחים', 'תפוחים', '2 ק"ג'], ["2 ק''ג אורז", 'אורז', '2 ק"ג'], ['500 גר בשר', 'בשר', '500 גרם'], ["500 ג' גבינה", 'גבינה', '500 גרם'],
+    ['1/2 קילו גבינה', 'גבינה', '0.5 ק"ג'], ['2-3 עגבניות', 'עגבניות', '2-3'], ['כ-2 קילו עגבניות', 'עגבניות', '2 ק"ג'],
+    ['מגבונים 3 חבילות', 'מגבונים', '3 חבילות'], ['2 בקבוקי יין', 'יין', '2 בקבוקים'], ['3 פחיות טונה', 'טונה', '3 פחיות'],
+    ['שישיית מים', 'מים', 'שישייה'], ['2 שישיות מים', 'מים', '2 שישיות'], ['250 מ"ל שמנת', 'שמנת', '250 מ"ל']
+  ];
+  const wrong = cases.map(([t, n, q]) => [t, parseItems(t)[0]]).filter(([t, it], k) => it.name !== cases[k][1] || it.qty !== cases[k][2]).map(([t, it]) => t + ' → ' + it.name + ' / ' + it.qty);
+  assert.deepEqual(wrong, []);
+  // Still a size, not how many: diapers by size, eggs by the tray, "שקיות זבל".
+  assert.equal(parseItems('חיתולים מידה 4')[0].qty, null);
+  assert.equal(parseItems('שקיות זבל')[0].name, 'שקיות זבל');
+  assert.equal(parseItems('בקבוק לתינוק')[0].name, 'בקבוק לתינוק');
+});
+
+test('round 2 (second Shabbat): the comparison counts "2-3" as three and "3 פחיות" as three', async () => {
+  const { count } = await import('../public/app/src/domain/prices.js');
+  assert.equal(count('2-3'), 3);
+  assert.equal(count('3 פחיות'), 3);
+});
+
+test('round 5 (second Shabbat): one and many of a thing are the same item on the list', async () => {
+  const { sameThing, onList, onListAs } = await import('../public/app/src/domain/shopping.js');
+  for (const [a, b] of [['ביצה', 'ביצים'], ['עגבנייה', 'עגבניות'], ['עגבניה', 'עגבניות'], ['מלפפון', 'מלפפונים'], ['תפוח', 'תפוחים'], ['בננה', 'בננות'], ['פיתה', 'פיתות'], ['גבינה לבנה', 'גבינות לבנות']]) assert.equal(sameThing(a, b), true, a + ' / ' + b);
+  for (const [a, b] of [['חלב', 'חלבה'], ['לבן', 'לבנה'], ['תה', 'תות'], ['חלב', 'חלב 3%'], ['עגבניות', 'עגבניות שרי']]) assert.equal(sameThing(a, b), false, a + ' / ' + b);
+  const items = [{ name: 'ביצים' }, { name: 'עגבניות שרי' }, { name: 'לחם', cleared_at: '2026-11-01' }];
+  assert.equal(onList(items, 'ביצה'), true);
+  assert.equal(onListAs(items, 'ביצה'), 'ביצים');
+  assert.equal(onList(items, 'עגבנייה'), false, 'cherry tomatoes are not tomatoes');
+  assert.equal(onList(items, 'לחם'), false, 'bought last time is not on the list');
+});
+
+test('round 8 (second Shabbat): the plain kind first: wipes are not make-up remover, honey is not hair-removal wax, grape juice is not apple-grape, labneh is not goat labneh', async () => {
+  const { notIt, notBasic, choose } = await import('../public/app/src/domain/prices.js');
+  assert.equal(notIt('הדבש שעווה קרה להסרת שיער, 500 גרם', 'דבש'), true);
+  assert.equal(notIt('דבש טהור 500 גרם', 'דבש'), false);
+  for (const n of ['מגבונים להסרת איפור', 'מגבונים אנטי קאלק', 'מגבונים לחיטוי כללי', 'מגבונים לפנים תמצית']) assert.equal(notBasic(n, 'מגבונים'), true, n);
+  assert.equal(notBasic('מגבונים בניחוח עדין 64*5', 'מגבונים'), false);
+  assert.equal(notBasic('מגבונים לחיטוי כללי', 'מגבונים לחיטוי'), false, 'asked for it: it is it');
+  assert.equal(notBasic('מיץ תפוח ענבים 1 ל', 'מיץ ענבים'), true);
+  assert.equal(notBasic('מיץ ענבים 1 ליטר', 'מיץ ענבים'), false);
+  assert.equal(notBasic('לבנה עזים יעקבס', 'לבנה'), true);
+  assert.equal(notBasic('יין אדום לקידוש אצילים ציון', 'יין אדום'), true);
+  assert.equal(notBasic('יין אדום לקידוש אצילים ציון', 'יין לקידוש'), false);
+  assert.equal(notBasic('שניצל דג מצופה דלידג 700 ג\'', 'שניצל'), true);
+  assert.equal(notBasic('שניצלוני גן חיות 600', 'שניצל'), true);
+  const o = (...p) => p.map((price, k) => ({ chain: 'c' + k, price }));
+  const P = (barcode, name, qty, unit, prices) => ({ barcode, name, qty, unit, offers: o(...prices), kosher: {} });
+  const juice = [P('1', 'מיץ תפוח ענבים 1 ל', 1, 'ליטר', [8.9, 9.5]), P('2', 'מיץ ענבים 1 ליטר', 1, 'ליטר', [11.9, 12.9])];
+  assert.equal(choose('מיץ ענבים', juice, 'any').pick.barcode, '2');
+});
+
+test('round 10 (second Shabbat): two chains far apart on a product with no package size: neither price is trusted', async () => {
+  const { validOffers, bestPrice } = await import('../public/app/src/domain/prices.js');
+  const P = (name, qty, unit, prices) => ({ barcode: 'x' + name, name, qty, unit, offers: prices.map((price, k) => ({ chain: 'c' + k, price })), kosher: {} });
+  // Weighed cold cuts: one chain prices 100 grams, the other a kilo (made-up prices).
+  assert.deepEqual(validOffers(P('פסטרמה הונגרית', 1, 'Unknown', [1.1, 179])), []);
+  assert.equal(bestPrice(P('סלמי פפרוני', null, null, [15.9, 209])), null);
+  // With a package size, the cheaper stays (as before).
+  assert.deepEqual(validOffers(P('בננה 1 ק"ג', 1, 'ק"ג', [55, 7.9])).map((o) => o.price), [7.9]);
+  assert.deepEqual(validOffers(P('חלב', 1, 'ליטר', [6.2, 6.9])).map((o) => o.price), [6.2, 6.9]);
+});
+
+test('round 12 (second Shabbat): frozen is frozen whatever it is, canned tuna is in the pantry, and more households\' words find their place', async () => {
+  const { isFresh } = await import('../public/app/src/domain/prices.js');
+  const cases = [['תירס קפוא', 'frozen'], ['ברוקולי קפוא', 'frozen'], ['גרגירי חומוס קפואים', 'frozen'], ['שניצל מוקפא', 'frozen'], ['אצבעות דג', 'frozen'], ['לביבות', 'frozen'],
+    ['טונה', 'dry'], ['טונה בשמן זית', 'dry'], ['נקטרינות', 'produce'], ['פפאיה', 'produce'], ['זוקיני', 'produce'], ['ברי', 'dairy'], ['מוצרלה', 'dairy'], ['חלומי', 'dairy'],
+    ['סולת', 'dry'], ['פולים', 'dry'], ['גרעיני דלעת', 'dry'], ['משמש מיובש', 'dry'], ['קומבוצ\'ה', 'drinks'], ['גין', 'drinks'], ['סבון כביסה', 'clean'], ['ג\'ל לאסלה', 'clean'], ['מגב', 'clean'],
+    ['נורופן', 'care'], ['בקבוק האכלה', 'baby'], ['מחית פירות לתינוק', 'baby'], ['אוכל לדגים', 'other'], ['מזון לכלבים', 'other']];
+  const wrong = cases.filter(([n, a]) => aisleOf(n) !== a).map(([n, a]) => n + ': ' + aisleOf(n) + ' (not ' + a + ')');
+  assert.deepEqual(wrong, []);
+  assert.equal(isFresh('טונה'), false, 'canned tuna is compared like any packaged food');
+  assert.equal(isFresh('סלמון'), true);
+});
