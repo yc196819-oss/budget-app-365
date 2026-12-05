@@ -1,0 +1,49 @@
+// Made-up households for the money rounds (tests only). Every name and sum
+// here is invented. Each household builds its transactions from a short
+// profile, the same way every time (no randomness), so a test can say what
+// the app should show for it.
+
+export const CATEGORIES = [
+  { id: 'c-food', name: 'מזון', parent_id: null },
+  { id: 'c-home', name: 'דיור', parent_id: null },
+  { id: 'c-car', name: 'רכב', parent_id: null },
+  { id: 'c-kids', name: 'ילדים', parent_id: null },
+  { id: 'c-fun', name: 'פנאי', parent_id: null },
+  { id: 'c-health', name: 'בריאות', parent_id: null },
+  { id: 'c-bills', name: 'חשבונות', parent_id: null },
+  { id: 'c-salary', name: 'משכורת', parent_id: null },
+  { id: 'c-other-in', name: 'הכנסות אחרות', parent_id: null }
+];
+
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (y, m, d) => { const t = new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate())); return t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()); };
+
+// profile: { today: 'YYYY-MM-DD', months: how many months back,
+//   income: [{ description, amount, day }], fixed: [{ description, amount, day, category_id }],
+//   variable: [{ description, amount, days: [..], category_id, card_id? }] }
+// Lines dated after `today` are left out.
+export function buildTxs(p) {
+  const [ty, tm] = p.today.split('-').map(Number);
+  const txs = [];
+  let n = 0;
+  const add = (t) => { if (t.tx_date <= p.today) txs.push({ id: (p.key || 'h') + '-' + (++n), source: 'import', nature: 'variable', spread: 'month', ...t }); };
+  for (let k = (p.months || 4); k >= 0; k--) {
+    const y = ty, m = tm - 1 - k;
+    for (const i of p.income || []) add({ type: 'income', amount: i.amount, tx_date: iso(y, m, i.day), description: i.description, category_id: i.category_id || 'c-salary', nature: 'fixed', account_id: i.account_id || null });
+    for (const f of p.fixed || []) add({ type: 'expense', amount: f.amount, tx_date: iso(y, m, f.day), description: f.description, category_id: f.category_id, nature: f.marked === false ? 'variable' : 'fixed', account_id: f.account_id || null, card_id: f.card_id || null });
+    for (const v of p.variable || []) for (const d of v.days) add({ type: 'expense', amount: v.amount, tx_date: iso(y, m, d), description: v.description, category_id: v.category_id, card_id: v.card_id || null, account_id: v.account_id || null });
+  }
+  return txs.sort((a, b) => (a.tx_date < b.tx_date ? -1 : 1));
+}
+
+export const todayOf = (p) => { const [y, m, d] = p.today.split('-').map(Number); return new Date(y, m - 1, d); };
+
+export const HOUSEHOLDS = {
+  // 1. A young couple renting in Haifa; salary, rent and kindergarten on the 1st to 3rd.
+  levi: {
+    key: 'levi', today: '2026-11-25', startDay: 1,
+    income: [{ description: 'משכורת', amount: 14000, day: 1 }],
+    fixed: [{ description: 'שכר דירה', amount: 5200, day: 1, category_id: 'c-home' }, { description: 'גן ילדים', amount: 2300, day: 3, category_id: 'c-kids' }],
+    variable: [{ description: 'רמי לוי', amount: 450, days: [6, 13, 20], category_id: 'c-food' }]
+  }
+};
