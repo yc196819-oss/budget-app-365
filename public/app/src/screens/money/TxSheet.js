@@ -6,7 +6,7 @@ import { CatIcon } from '../../components/CatIcon.js';
 import { dayLabel, sameMerchantIds, filterTxs, monthsBack, inMonth } from '../../domain/money.js';
 import { chainQuery } from '../../domain/spend.js';
 import { money } from '../../domain/format.js';
-import { setCategory, restoreCategories, deleteWithUndo, snapshot, markTransfer, updateTx } from '../../data/household.js';
+import { setCategory, restoreCategories, deleteWithUndo, snapshot, markTransfer, updateTx, setNature, restoreNature } from '../../data/household.js';
 import { isRefund, fromRefund } from '../../domain/moves.js';
 import { txEdit } from '../../domain/sources.js';
 import { listRules, saveRule } from '../../data/rules.js';
@@ -85,6 +85,22 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
     showToast('התנועה נמחקה', { undo });
   };
 
+  // A fixed payment that comes every month (rent, a loan, a subscription):
+  // marked on this line and the other lines of the same business, so the
+  // home's "next two weeks", the forecast and the budget's pace count it.
+  const fixed = tx.nature === 'fixed';
+  const toggleFixed = async () => {
+    if (busy) return;
+    setBusy(true);
+    const ids = [tx.id, ...others.filter((id) => { const o = txs.find((t) => t.id === id); return o && o.type === tx.type; })];
+    try {
+      const before = await setNature(ids, fixed ? 'variable' : 'fixed');
+      const what = ids.length > 1 ? ids.length + ' תנועות של ' + tx.description : 'התנועה';
+      showToast(fixed ? what + ': לא קבוע' : what + ': תשלום קבוע', { undo: () => restoreNature(before).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
+    } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
+    setBusy(false);
+  };
+
   // A line of a bank account (not a card): money moved to or from another
   // account of the household, so neither spent nor earned. On request only.
   const ownMove = async () => {
@@ -121,8 +137,10 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
     <div class="facts">
       ${tx.payment_method && html`<div><span>אמצעי תשלום</span><b>${tx.payment_method}</b></div>`}
       <div><span>נוסף על ידי</span><b>${members[tx.created_by] || '—'}</b></div>
-      <div><span>סוג</span><b>${tx.nature === 'fixed' ? 'קבועה' : 'משתנה'}${tx.spread === 'year' ? ' · מחולקת על 12 חודשים' : ''}</b></div>
+      ${(refund || tx.spread === 'year') && html`<div><span>סוג</span><b>${tx.nature === 'fixed' ? 'קבועה' : refund ? 'החזר' : 'משתנה'}${tx.spread === 'year' ? ' · מחולקת על 12 חודשים' : ''}</b></div>`}
     </div>
+    ${!refund && html`<label class="check tx-fixed"><input type="checkbox" checked=${fixed} disabled=${busy} onChange=${toggleFixed} />
+      <span style="display:flex;flex-direction:column"><b>${income ? 'הכנסה קבועה, כל חודש' : 'תשלום קבוע, כל חודש'}</b><span class="faint" style="font-size:12.5px">${others.length ? 'גם לשאר התנועות של ' + tx.description + '. ' : ''}${income ? 'כמו משכורת. כך נדע מתי היא צפויה.' : 'כמו שכר דירה, הלוואה או מנוי. כך נראה אותו מראש ב"בשבועיים הקרובים" ובתחזית.'}</span></span></label>`}
     <div style="display:flex;flex-direction:column;gap:8px">
       <b style="font-size:13px;color:var(--muted)">קטגוריה</b>
       <div class="chips">
