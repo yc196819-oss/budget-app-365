@@ -19,9 +19,14 @@ test('round 3 (second Shabbat): two quick taps on two rows mark those two, not t
   await page.fill('.shop-add input', 'לחם, חלב, ביצים, אורז, שמן, סוכר');
   await page.press('.shop-add input', 'Enter');
   await page.waitForSelector('.shop-check >> nth=5');
-  await tapAt(page, page.locator('.shop-check').nth(0));
+  // The finger stays where the second row was: its place is taken before the
+  // first tap (looking it up again later could take longer than the wait on
+  // a slow machine, and find the row that moved up after it).
+  const first = await page.locator('.shop-check').nth(0).boundingBox();
+  const second = await page.locator('.shop-check').nth(1).boundingBox();
+  await page.mouse.click(first.x + 20, first.y + first.height / 2);
   await page.waitForTimeout(300);
-  await tapAt(page, page.locator('.shop-check').nth(1));
+  await page.mouse.click(second.x + 20, second.y + second.height / 2);
   await page.waitForTimeout(300);
   assert.equal(bought(db), ['לחם', 'חלב'].sort().join(','), 'bread, then the milk that was beside it');
   // A moment later both are in "בעגלה".
