@@ -4,8 +4,8 @@ import { Icon } from './Icon.js';
 
 // Mobile navigation: the "+" button always in the exact middle, two tabs on
 // one side and the rest on the other. A tab can carry a count (answers
-// waiting for you).
-export function BottomNav({ tab, onAdd, badges = {}, tabs = TABS }) {
+// waiting for you). On the shopping tab the "+" adds to the list.
+export function BottomNav({ tab, onAdd, badges = {}, tabs = TABS, addLabel = 'הוספת הוצאה' }) {
   const half = 2;
   const item = (t) => html`
     <a class="nav-item" href=${hrefFor(t.key)} aria-current=${tab === t.key ? 'page' : 'false'}>
@@ -14,7 +14,7 @@ export function BottomNav({ tab, onAdd, badges = {}, tabs = TABS }) {
   return html`
     <nav class="bottom-nav" aria-label="ניווט ראשי">
       <div class="nav-side">${tabs.slice(0, half).map(item)}</div>
-      <button type="button" class="nav-add" aria-label="הוספת הוצאה" onClick=${onAdd}><${Icon} name="plus" size=${26} stroke=${2.6} /></button>
+      <button type="button" class="nav-add" aria-label=${addLabel} onClick=${onAdd}><${Icon} name="plus" size=${26} stroke=${2.6} /></button>
       <div class="nav-side">${tabs.slice(half).map(item)}</div>
     </nav>`;
 }
