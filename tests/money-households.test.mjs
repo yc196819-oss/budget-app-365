@@ -233,3 +233,22 @@ test('round 14: "every purchase at this place" is the place, not every restauran
   assert.equal(hudson.length, 4);
   assert.ok(hudson.every((t) => t.description === 'מסעדת הדסון'));
 });
+
+test('round 15: a yearly payment spread over 12 months: October is not a disaster', async () => {
+  const { totalsFor } = await import('../public/app/src/domain/money.js');
+  const { forecast } = await import('../public/app/src/domain/forecast.js');
+  const h = HOUSEHOLDS.peretz;
+  const raw = buildTxs(h);
+  const spread = raw.map((t) => (t.description === 'הראל ביטוח רכב שנתי' ? { ...t, spread: 'year' } : t));
+  // Before: October 6,070 out, 3,600 of it one line; after: 2,770 (300 a month of it).
+  assert.equal(totalsFor(raw, [{ y: 2026, m: 9 }]).expense, 6070);
+  assert.equal(totalsFor(spread, [{ y: 2026, m: 9 }]).expense, 2770);
+  // November so far: arnona, two trips and its 300.
+  assert.equal(totalsFor(spread, [{ y: 2026, m: 10 }]).expense, 2120);
+  // The forecast does not count it in the regular month.
+  const fc = forecast({ txs: spread, today: todayOf(h) });
+  assert.ok(fc.base.variable < 2000);
+  assert.equal(fc.skipped.length, 0);
+  // Before, it was a "big one-time expense" left out of the forecast.
+  assert.deepEqual(forecast({ txs: raw, today: todayOf(h) }).skipped.map((t) => t.description), ['הראל ביטוח רכב שנתי']);
+});

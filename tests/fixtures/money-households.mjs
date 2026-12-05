@@ -134,5 +134,13 @@ export const HOUSEHOLDS = {
       { description: 'מסעדת הדסון', amount: 240, tx_date: '2026-10-16', category_id: 'c-fun' },
       { description: 'מסעדת הדסון', amount: 455, tx_date: '2026-11-13', category_id: 'c-fun' }
     ]
+  },
+  // 15. Pensioners in Karmiel; the car's insurance for the year, 3,600 in one go.
+  peretz: {
+    key: 'peretz', today: '2026-11-18', startDay: 1,
+    income: [{ description: 'קצבת זקנה', amount: 4300, day: 20, category_id: 'c-other-in' }, { description: 'פנסיה מגדל', amount: 6900, day: 1 }],
+    fixed: [{ description: 'ארנונה עיריית כרמיאל', amount: 520, day: 5, category_id: 'c-bills' }],
+    variable: [{ description: 'שופרסל', amount: 650, days: [4, 14, 24], category_id: 'c-food' }],
+    extra: [{ description: 'הראל ביטוח רכב שנתי', amount: 3600, tx_date: '2026-10-07', category_id: 'c-car' }]
   }
 };

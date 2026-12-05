@@ -133,6 +133,21 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
     setBusy(false);
   };
 
+  // A payment for the whole year (car insurance, a yearly fee): spread over
+  // 12 months from its own, so one month does not look like a disaster and
+  // the forecast expects it again a year later. This line only.
+  const yearly = tx.spread === 'year';
+  const toggleYear = async () => {
+    if (busy) return;
+    setBusy(true);
+    const next = yearly ? 'month' : 'year';
+    try {
+      await updateTx(tx.id, { spread: next });
+      showToast(next === 'year' ? 'נפרס על 12 חודשים: ' + money(Math.abs(Number(tx.amount)) / 12) + ' בחודש' : 'נספר שוב כולו בחודש שלו', { undo: () => updateTx(tx.id, { spread: yearly ? 'year' : 'month' }).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
+    } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
+    setBusy(false);
+  };
+
   // A line of a bank account (not a card): money moved to or from another
   // account of the household, so neither spent nor earned. On request only.
   const ownMove = async () => {
@@ -171,7 +186,9 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
       <div><span>נוסף על ידי</span><b>${members[tx.created_by] || '—'}</b></div>
       ${(refund || tx.spread === 'year') && html`<div><span>סוג</span><b>${tx.nature === 'fixed' ? 'קבועה' : refund ? 'החזר' : 'משתנה'}${tx.spread === 'year' ? ' · מחולקת על 12 חודשים' : ''}</b></div>`}
     </div>
-    ${!refund && html`<label class="check tx-fixed"><input type="checkbox" checked=${fixed} disabled=${busy} onChange=${toggleFixed} />
+    ${!income && (yearly || Math.abs(Number(tx.amount)) >= 500) && html`<label class="check tx-year"><input type="checkbox" checked=${yearly} disabled=${busy} onChange=${toggleYear} />
+      <span style="display:flex;flex-direction:column"><b>תשלום שנתי, לפרוס על 12 חודשים</b><span class="faint" style="font-size:12.5px">כמו ביטוח רכב או אגרה שנתית. נספר ${money(Math.abs(Number(tx.amount)) / 12)} בכל חודש, 12 חודשים מהחודש שלו, ונראה אותו שוב בתחזית בעוד שנה.</span></span></label>`}
+    ${!refund && !yearly && html`<label class="check tx-fixed"><input type="checkbox" checked=${fixed} disabled=${busy} onChange=${toggleFixed} />
       <span style="display:flex;flex-direction:column"><b>${income ? 'הכנסה קבועה, כל חודש' : 'תשלום קבוע, כל חודש'}</b><span class="faint" style="font-size:12.5px">${auto ? 'זיהינו שזה חוזר כל חודש בערך באותו סכום. לא נכון? מורידים את הסימון. ' : ''}${others.length ? 'גם לשאר התנועות של ' + tx.description + '. ' : ''}${income ? 'כמו משכורת. כך נדע מתי היא צפויה.' : 'כמו שכר דירה, הלוואה או מנוי. כך נראה אותו מראש ב"בשבועיים הקרובים" ובתחזית.'}</span></span></label>`}
     ${canNote && (note !== null
       ? html`<form class="card stack tx-edit tx-note-edit" onSubmit=${saveNote} aria-label="הערה על התנועה">
