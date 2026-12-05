@@ -93,3 +93,15 @@ test('round 10 (second Shabbat): two chains far apart on a product with no packa
   assert.deepEqual(validOffers(P('בננה 1 ק"ג', 1, 'ק"ג', [55, 7.9])).map((o) => o.price), [7.9]);
   assert.deepEqual(validOffers(P('חלב', 1, 'ליטר', [6.2, 6.9])).map((o) => o.price), [6.2, 6.9]);
 });
+
+test('round 12 (second Shabbat): frozen is frozen whatever it is, canned tuna is in the pantry, and more households\' words find their place', async () => {
+  const { isFresh } = await import('../public/app/src/domain/prices.js');
+  const cases = [['תירס קפוא', 'frozen'], ['ברוקולי קפוא', 'frozen'], ['גרגירי חומוס קפואים', 'frozen'], ['שניצל מוקפא', 'frozen'], ['אצבעות דג', 'frozen'], ['לביבות', 'frozen'],
+    ['טונה', 'dry'], ['טונה בשמן זית', 'dry'], ['נקטרינות', 'produce'], ['פפאיה', 'produce'], ['זוקיני', 'produce'], ['ברי', 'dairy'], ['מוצרלה', 'dairy'], ['חלומי', 'dairy'],
+    ['סולת', 'dry'], ['פולים', 'dry'], ['גרעיני דלעת', 'dry'], ['משמש מיובש', 'dry'], ['קומבוצ\'ה', 'drinks'], ['גין', 'drinks'], ['סבון כביסה', 'clean'], ['ג\'ל לאסלה', 'clean'], ['מגב', 'clean'],
+    ['נורופן', 'care'], ['בקבוק האכלה', 'baby'], ['מחית פירות לתינוק', 'baby'], ['אוכל לדגים', 'other'], ['מזון לכלבים', 'other']];
+  const wrong = cases.filter(([n, a]) => aisleOf(n) !== a).map(([n, a]) => n + ': ' + aisleOf(n) + ' (not ' + a + ')');
+  assert.deepEqual(wrong, []);
+  assert.equal(isFresh('טונה'), false, 'canned tuna is compared like any packaged food');
+  assert.equal(isFresh('סלמון'), true);
+});
