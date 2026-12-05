@@ -244,3 +244,23 @@ test('round 14 (second Shabbat): on the partner\'s link, a thing taken off by mi
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 15 (second Shabbat): a thing renamed to one already on the list is not saved as a second copy; the toast says so', async () => {
+  const שפירא = HOUSEHOLDS.find((h) => h.name === 'שפירא');
+  const { page, db, errors } = await openHousehold(שפירא);
+  await page.fill('.shop-add input', 'פסטה פנה, ספגטי');
+  await page.press('.shop-add input', 'Enter');
+  await page.waitForSelector('.shop-check >> nth=1');
+  await page.click('button[aria-label^="לשנות את ספגטי"]');
+  await page.fill('.shop-edit-name', 'פסטה פנה');
+  await page.press('.shop-edit-name', 'Enter');
+  await page.locator('.toast', { hasText: 'פסטה פנה כבר ברשימה' }).waitFor();
+  assert.deepEqual(db.tables.shopping_items.map((i) => i.name).sort(), ['ספגטי', 'פסטה פנה'].sort(), 'not two "פסטה פנה"');
+  // Another name is saved as usual.
+  await page.click('button[aria-label^="לשנות את ספגטי"]');
+  await page.fill('.shop-edit-name', 'ספגטי מלא');
+  await page.press('.shop-edit-name', 'Enter');
+  await page.waitForSelector('.shop-name:has-text("ספגטי מלא")');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
