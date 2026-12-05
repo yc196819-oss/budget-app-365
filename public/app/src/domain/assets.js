@@ -94,7 +94,9 @@ export function loanDueIn(l, mo) {
   const monthly = num(l.monthly_amount);
   if (l.settled || !(monthly > 0) || !l.first_payment) return null;
   const f = parseDate(l.first_payment);
-  const k = (mo.y - f.y) * 12 + (mo.m - f.m);
+  // mo may carry s, the day the household's month starts (money.js): a
+  // payment on the 5th belongs to the month that started on the 10th before it.
+  const k = (mo.y - f.y) * 12 + (mo.m - f.m) + (f.d < (mo.s || 1) ? 1 : 0);
   const count = Math.max(1, Math.ceil(amount / monthly - 1e-9));
   if (k < 0 || k >= count) return null;
   return { amount: payAmount(amount, monthly, k), n: k + 1, count, date: payDate(f, k) };
