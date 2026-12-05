@@ -215,3 +215,21 @@ test('round 13: payments that come every month are found as fixed without markin
   assert.ok(no.filter((t) => t.description === 'הולמס פלייס').every((t) => t.nature === 'variable' && !t.auto_fixed));
   assert.ok(no.filter((t) => t.description === 'פרטנר תקשורת').every((t) => t.nature === 'fixed' && t.auto_fixed));
 });
+
+test('round 14: "every purchase at this place" is the place, not every restaurant or "שכר"', async () => {
+  const { chainQuery } = await import('../public/app/src/domain/spend.js');
+  const { filterTxs } = await import('../public/app/src/domain/money.js');
+  // Before: "מסעדת הדסון" -> "מסעדת" (every restaurant), "שכר דירה ..." -> "שכר".
+  assert.equal(chainQuery('מסעדת הדסון'), 'מסעדת הדסון');
+  assert.equal(chainQuery('שכר דירה אבי מימון'), 'שכר דירה');
+  assert.equal(chainQuery('עיריית ירושלים ארנונה'), 'עיריית ירושלים');
+  assert.equal(chainQuery('חברת החשמל'), 'חברת החשמל');
+  assert.equal(chainQuery('מסעדת'), '');
+  // Chains as before.
+  assert.equal(chainQuery('שופרסל דיל 1234'), 'שופרסל');
+  assert.equal(chainQuery('רמי לוי שיווק השקמה'), 'רמי');
+  const txs = buildTxs(HOUSEHOLDS.amar).concat([{ id: 'x', type: 'expense', amount: 300, description: 'מסעדת שושנה', tx_date: '2026-11-20' }]);
+  const hudson = filterTxs(txs, { query: chainQuery('מסעדת הדסון') });
+  assert.equal(hudson.length, 4);
+  assert.ok(hudson.every((t) => t.description === 'מסעדת הדסון'));
+});
