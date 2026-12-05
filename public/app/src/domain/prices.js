@@ -250,7 +250,16 @@ function validOffersOf(product) {
   const all = (product.offers || []).filter((o) => o.price >= 0.3);
   if (all.length < 2) return all;
   const sorted = all.map((o) => o.price).sort((a, b) => a - b);
-  if (all.length === 2) return sorted[1] > sorted[0] * 3 ? all.filter((o) => o.price === sorted[0]) : all;
+  // Two chains, one asking over three times the other: with a known package
+  // size the cheaper is the price (the other is a typo or a pack of many).
+  // Without one (weighed cold cuts and salads under a shop's own code, one
+  // chain pricing 100 grams and the other a kilo), neither can be trusted:
+  // "פסטרמה ₪1.10" is not a price.
+  if (all.length === 2 && sorted[1] > sorted[0] * 3) {
+    const z = sizeOfProduct(product);
+    return !z || (z.unit === 'unit' && z.qty <= 1) ? [] : all.filter((o) => o.price === sorted[0]);
+  }
+  if (all.length === 2) return all;
   const median = sorted[Math.floor(sorted.length / 2)];
   const low = sorted[Math.floor((sorted.length - 1) / 2)];
   return all.filter((o) => o.price >= median * 0.2 && o.price <= low * 2.5);
