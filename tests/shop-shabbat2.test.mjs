@@ -116,3 +116,31 @@ test('round 16 (second Shabbat): "עד X לשבוע" on the shopping tab counts 
   assert.equal(perWeek(700, dec5), 181);
   assert.equal(perWeek(0, dec5, 10), 0);
 });
+
+test('round 17 (second Shabbat): one and many of a thing are one in "what you usually buy", "last time" and the typing suggestions', async () => {
+  const { usual, previousList, suggestNames } = await import('../public/app/src/domain/shopping.js');
+  const t = (d) => `2026-11-${d}T10:00:00Z`;
+  const items = [
+    { name: 'ביצים', done: true, cleared_at: t(10) }, { name: 'ביצה', done: true, cleared_at: t(17) }, { name: 'ביצים', done: true, cleared_at: t(24) },
+    { name: 'עגבניה', done: true, cleared_at: t(24) }, { name: 'עגבניות', done: true, cleared_at: t(17) },
+    { name: 'לימון', done: true, cleared_at: t(24) },
+    { name: 'לימונים', created_at: t(30) },
+  ];
+  // Before: ביצים, עגבניה, לימון, ביצה, עגבניות (twins, and lemons already on the list).
+  assert.deepEqual(usual(items), ['ביצים', 'עגבניה']);
+  assert.deepEqual(previousList(items).map((i) => i.name), ['ביצים', 'עגבניה']);
+  assert.deepEqual(suggestNames(items, 'בי'), [{ name: 'ביצים', on: false }]);
+  assert.deepEqual(suggestNames(items, 'לימ'), [{ name: 'לימונים', on: true }]);
+  // Not twins: milk and halva stay apart.
+  const two = [{ name: 'חלב', done: true, cleared_at: t(3) }, { name: 'חלבה', done: true, cleared_at: t(3) }];
+  assert.deepEqual(usual(two).sort(), ['חלב', 'חלבה'].sort());
+});
+
+test('round 17 (second Shabbat): a long history stays quick', async () => {
+  const { usual, suggestNames } = await import('../public/app/src/domain/shopping.js');
+  const names = ['חלב', 'לחם', 'ביצים', 'גבינה', 'עגבניות', 'מלפפון'];
+  const items = Array.from({ length: 3000 }, (_, n) => ({ name: names[n % 6] + ' ' + (n % 250), done: true, cleared_at: '2026-11-' + String(1 + (n % 28)).padStart(2, '0') }));
+  const t0 = performance.now();
+  usual(items); suggestNames(items, 'חל');
+  assert.ok(performance.now() - t0 < 300);
+});
