@@ -6,9 +6,9 @@ import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, pe
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
-import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem } from '../../data/shopping.js';
+import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
-import { listOf } from '../../domain/shopLists.js';
+import { listOf, cleanName } from '../../domain/shopLists.js';
 import { canListen, listen } from '../../lib/speech.js';
 import { showToast } from '../../lib/toast.js';
 import { pasteList } from '../../lib/pasteList.js';
@@ -89,7 +89,7 @@ const STARTERS = ['חלב', 'לחם', 'ביצים', 'עגבניות', 'מלפפ�
 // The list's "⋯" menu: everything that is not adding or buying, in one place
 // (share, the advisor, a receipt, past shopping, delete), so the screen itself
 // is the list. Closes on a choice, Escape or a tap outside.
-function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onReceipt, onTrips, onWhat, onDelete }) {
+function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onReceipt, onTrips, onWhat, onRename = null, onDelete }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const isOpen = useRef(false);
@@ -116,10 +116,32 @@ function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onRece
       ${onAdvisor && html`<button type="button" class="btn-text shop-menu-adv" onClick=${pick(onAdvisor)}><${Icon} name="spark" size=${17} />היועץ ממלא את הרשימה</button>`}
       ${onReceipt && html`<button type="button" class="btn-text shop-menu-receipt" onClick=${pick(onReceipt)}><${Icon} name="camera" size=${17} />לצלם קבלה מהסופר</button>`}
       ${onTrips && html`<button type="button" class="btn-text shop-menu-trips" onClick=${pick(onTrips)}><${Icon} name="clock" size=${17} />הקניות שלי</button>`}
+      ${onRename && html`<button type="button" class="btn-text shop-rename" onClick=${pick(onRename)}><${Icon} name="edit" size=${17} />לשנות את שם הרשימה</button>`}
       <button type="button" class="btn-text shop-what" onClick=${pick(onWhat)}><${Icon} name="bulb" size=${17} />מה הטאב הזה עושה?</button>
       ${onDelete && html`<hr /><button type="button" class="btn-text danger shop-archive" onClick=${pick(onDelete)}><${Icon} name="trash" size=${17} />למחוק את הרשימה</button>`}
     </span>`}
   </span>`;
+}
+
+// Two names for the same list: the same letters, whatever the spaces,
+// quotes or case.
+const sameName = (a, b) => String(a || '').replace(/[\s"'׳״]+/g, '').toLowerCase() === String(b || '').replace(/[\s"'׳״]+/g, '').toLowerCase();
+
+// The list's name, corrected in place of the title. Enter saves, Escape
+// leaves; a name another open list has is not taken twice.
+function ListName({ name, taken, onSave, onCancel }) {
+  const [v, setV] = useState(name);
+  const box = useRef(null);
+  useEffect(() => { if (box.current) { box.current.focus(); box.current.select(); } }, []);
+  const n = cleanName(v);
+  const dup = !!n && n !== name && taken(n);
+  const save = (e) => { e.preventDefault(); if (n && !dup) onSave(n); };
+  return html`<form class="shop-rename-form" onSubmit=${save} onKeyDown=${(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } }}>
+    <input ref=${box} class="input" value=${v} maxLength="60" aria-label="שם הרשימה" aria-invalid=${String(dup)} aria-describedby=${dup ? 'shop-rename-dup' : null} onInput=${(e) => setV(e.currentTarget.value)} />
+    <button type="submit" class="btn" disabled=${!n || dup}>לשמור</button>
+    <button type="button" class="btn btn-ghost" onClick=${onCancel}>ביטול</button>
+    ${dup && html`<small id="shop-rename-dup" class="shop-rename-dup" role="alert">כבר יש רשימה בשם הזה</small>`}
+  </form>`;
 }
 
 // A thing on the list, corrected in place: its name and how many. A plain
@@ -188,6 +210,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const [editing, setEditing] = useState(null);
   const [cartOpen, setCartOpen] = useState(true);
   const [inviting, setInviting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   // Just marked bought: it stays in its place, crossed out, for a moment, so
   // the next thing does not slide under the finger (a quick second tap would
   // mark it instead). Ids, each leaving to "בעגלה" after a second and a half.
@@ -363,6 +386,17 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       } catch (_e) { showToast('לא הוחזרה. אפשר ליצור אותה שוב.'); }
     } });
   };
+  // A new name for the open list ("הרשימה שלי" becomes "קנייה שבועית").
+  const saveName = async (name) => {
+    const list = current;
+    setRenaming(false);
+    if (!list || name === list.name) return;
+    setLists((ls) => ls.map((l) => (l.id === list.id ? { ...l, name } : l)));
+    try { await renameList(list.id, name); track('shop_list_rename'); } catch (_e) {
+      setLists((ls) => ls.map((l) => (l.id === list.id ? { ...l, name: list.name } : l)));
+      showToast('השם לא נשמר. נסו שוב.');
+    }
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(listText(items)); showToast('הרשימה הועתקה. אפשר להדביק בכל מקום.'); } catch (_e) { showToast('לא הצלחנו להעתיק.'); } };
 
   // One thing on the list: a tap marks it bought (and back); its amount (or
@@ -380,7 +414,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${onOwnerView && html`<button type="button" class="btn btn-ghost" onClick=${onOwnerView}>לחזור לתצוגת הבעלים</button>`}</div>`}
     <div class="shop-listhead">
       ${current && html`<button type="button" class="back-btn" aria-label="לכל הרשימות" onClick=${() => { setOpenList(null); setPrices(false); }}>→</button>`}
-      <span class="shop-title"><h2>${current ? current.name : 'רשימת הקניות'}</h2>
+      <span class="shop-title">${renaming && current
+        ? html`<${ListName} name=${current.name} taken=${(n) => lists.some((l) => l.id !== current.id && sameName(l.name, n))} onSave=${saveName} onCancel=${() => setRenaming(false)} />`
+        : html`<h2>${current ? current.name : 'רשימת הקניות'}</h2>`}
         <small class="muted num">${open.length ? (bought ? bought + ' מתוך ' + open.length + ' נקנו' : (open.length === 1 ? 'מוצר אחד' : open.length + ' מוצרים')) : 'ריקה'}</small></span>
       ${owner && data.hid && html`<button type="button" class="btn btn-ghost shop-invite" onClick=${() => { setInviting(true); track('shop_invite_open'); }}><${Icon} name="together" size=${17} />להזמין</button>`}
       <${ListMenu} canShare=${left > 0} mailHref=${mailHref} waHref=${waHref} onCopy=${copy} onAsk=${onAsk ? () => { onAsk(); track('shop_ask'); } : null}
@@ -388,6 +424,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         onReceipt=${owner ? () => { setReceiptOpen(true); window.scrollTo(0, 0); } : null}
         onTrips=${owner && trips.length ? () => { setHistory(''); track('shop_trips_open'); } : null}
         onWhat=${() => setIntro(true)}
+        onRename=${current ? () => setRenaming(true) : null}
         onDelete=${current ? () => (open.length ? setDeleting(true) : dropList()) : null} />
     </div>
     ${inviting && html`<${InviteSheet} hid=${data.hid} onClose=${() => setInviting(false)} />`}
