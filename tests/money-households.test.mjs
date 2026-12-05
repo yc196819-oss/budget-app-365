@@ -81,3 +81,15 @@ test('round 5: with the month from the 10th, a payment on the 5th or the 2nd is 
   assert.deepEqual(pick(1, 'installment'), []);
   assert.deepEqual(pick(2, 'debt'), []);
 });
+
+test('round 6: "כמה נכנס בחודש?" is filled in from what came in lately', async () => {
+  const { incomeHint } = await import('../public/app/src/domain/guide.js');
+  const h = HOUSEHOLDS.shapira;
+  assert.equal(incomeHint(buildTxs(h), todayOf(h), h.startDay), 19000);
+  // Two salaries, one with a bonus month: the middle month, to the nearest 100.
+  const m = HOUSEHOLDS.mizrahi;
+  const txs = buildTxs({ ...m, today: '2026-12-12' }).map((t) => (t.description === 'משכורת אלביט' && t.tx_date === '2026-10-10' ? { ...t, amount: 22430 } : t));
+  assert.equal(incomeHint(txs, new Date(2026, 11, 12), m.startDay), 25000);
+  // Refunds are not income; one month of income is not enough to say.
+  assert.equal(incomeHint([{ type: 'income', amount: 500, nature: 'refund', tx_date: '2026-10-03' }, { type: 'income', amount: 9000, tx_date: '2026-11-01' }], new Date(2026, 11, 4)), null);
+});
