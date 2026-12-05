@@ -62,3 +62,23 @@ test('round 5 (second Shabbat): one and many of a thing are the same item on the
   assert.equal(onList(items, 'עגבנייה'), false, 'cherry tomatoes are not tomatoes');
   assert.equal(onList(items, 'לחם'), false, 'bought last time is not on the list');
 });
+
+test('round 8 (second Shabbat): the plain kind first: wipes are not make-up remover, honey is not hair-removal wax, grape juice is not apple-grape, labneh is not goat labneh', async () => {
+  const { notIt, notBasic, choose } = await import('../public/app/src/domain/prices.js');
+  assert.equal(notIt('הדבש שעווה קרה להסרת שיער, 500 גרם', 'דבש'), true);
+  assert.equal(notIt('דבש טהור 500 גרם', 'דבש'), false);
+  for (const n of ['מגבונים להסרת איפור', 'מגבונים אנטי קאלק', 'מגבונים לחיטוי כללי', 'מגבונים לפנים תמצית']) assert.equal(notBasic(n, 'מגבונים'), true, n);
+  assert.equal(notBasic('מגבונים בניחוח עדין 64*5', 'מגבונים'), false);
+  assert.equal(notBasic('מגבונים לחיטוי כללי', 'מגבונים לחיטוי'), false, 'asked for it: it is it');
+  assert.equal(notBasic('מיץ תפוח ענבים 1 ל', 'מיץ ענבים'), true);
+  assert.equal(notBasic('מיץ ענבים 1 ליטר', 'מיץ ענבים'), false);
+  assert.equal(notBasic('לבנה עזים יעקבס', 'לבנה'), true);
+  assert.equal(notBasic('יין אדום לקידוש אצילים ציון', 'יין אדום'), true);
+  assert.equal(notBasic('יין אדום לקידוש אצילים ציון', 'יין לקידוש'), false);
+  assert.equal(notBasic('שניצל דג מצופה דלידג 700 ג\'', 'שניצל'), true);
+  assert.equal(notBasic('שניצלוני גן חיות 600', 'שניצל'), true);
+  const o = (...p) => p.map((price, k) => ({ chain: 'c' + k, price }));
+  const P = (barcode, name, qty, unit, prices) => ({ barcode, name, qty, unit, offers: o(...prices), kosher: {} });
+  const juice = [P('1', 'מיץ תפוח ענבים 1 ל', 1, 'ליטר', [8.9, 9.5]), P('2', 'מיץ ענבים 1 ליטר', 1, 'ליטר', [11.9, 12.9])];
+  assert.equal(choose('מיץ ענבים', juice, 'any').pick.barcode, '2');
+});
