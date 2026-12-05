@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOUSEHOLDS, CATEGORIES, buildTxs, todayOf } from './fixtures/money-households.mjs';
-import { upcoming, monthPlan, attention } from '../public/app/src/domain/home.js';
+import { upcoming, monthPlan, attention, cashNow } from '../public/app/src/domain/home.js';
 import { paceOf } from '../public/app/src/domain/goals.js';
 import { buildSummary } from '../public/app/src/domain/advisor.js';
 import { householdForecast } from '../public/app/src/domain/forecast.js';
@@ -147,4 +147,23 @@ test('round 8: a salary paid early (Friday 30.10 for 1.11) counts in November, n
   // A payer who always pays on the 9th is not early (the 9th is its day).
   const nine = buildTxs({ key: 'n', today: '2026-11-20', income: [{ description: 'קצבת ילדים', amount: 300, day: 9 }] });
   assert.equal(earlyIncome(nine, 10).size, 0);
+});
+
+test('round 10: a balance typed 3 weeks ago moves with the lines uploaded since, and the card charged since', () => {
+  const h = HOUSEHOLDS.ohana;
+  const cash = cashNow(h.accounts, h.cards, buildTxs(h), todayOf(h));
+  // Since 1.11: rent −4,000 (5.11), salary +12,000 (9.11), and the card's
+  // charge of 10.11 for October's purchases, 4 × 750 = −3,000 (not uploaded).
+  assert.equal(cash.typed, 9000);
+  assert.equal(cash.since, 5000);
+  assert.equal(cash.balance, 14000);
+  // Still to go out: November's purchases (3.11, 12.11).
+  assert.equal(cash.pending, 1500);
+  assert.equal(cash.free, 12500);
+  // Before: 9,000 − 1,500 = 7,500, three weeks old. Once the charge line is
+  // uploaded it is not taken off twice.
+  const withCharge = [...buildTxs(h), { id: 'ch', type: 'expense', amount: 3000, tx_date: '2026-11-10', description: 'כרטיסי אשראי לישראל ויזה', account_id: 'a1', nature: 'variable' }];
+  assert.equal(cashNow(h.accounts, h.cards, withCharge, todayOf(h)).balance, 14000);
+  // A balance typed today: nothing moved.
+  assert.equal(cashNow([{ ...h.accounts[0], balance_updated_at: '2026-11-20T07:00:00Z' }], h.cards, buildTxs(h), todayOf(h)).since, 0);
 });
