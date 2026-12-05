@@ -2,8 +2,9 @@
 // run through the money screens' logic. One test per round.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUSEHOLDS, buildTxs, todayOf } from './fixtures/money-households.mjs';
-import { upcoming } from '../public/app/src/domain/home.js';
+import { HOUSEHOLDS, CATEGORIES, buildTxs, todayOf } from './fixtures/money-households.mjs';
+import { upcoming, monthPlan, attention } from '../public/app/src/domain/home.js';
+import { paceOf } from '../public/app/src/domain/goals.js';
 
 test('round 1: late in the month, next month\'s rent and salary are "in the next two weeks"', () => {
   const h = HOUSEHOLDS.levi;
@@ -16,4 +17,19 @@ test('round 1: late in the month, next month\'s rent and salary are "in the next
   // A payment that stopped more than a month ago is not.
   const stopped = buildTxs(h).filter((t) => !(t.description === 'גן ילדים' && t.tx_date >= '2026-10-01'));
   assert.equal(upcoming({ txs: stopped, cards: [], today: todayOf(h) }).some((u) => u.title === 'גן ילדים'), false);
+});
+
+test('round 2: the mortgage paid on its day is not "ahead of the pace" nor "100% of the budget"', () => {
+  const h = HOUSEHOLDS.mizrahi;
+  const txs = buildTxs(h), today = todayOf(h);
+  const pace = paceOf({ txs, categories: CATEGORIES, budgets: h.budgets, today, startDay: h.startDay });
+  assert.equal(pace.state, 'ok');
+  assert.equal(pace.worst.name, 'רכב'); // fuel 350 of 800 on day 7: the variable spending that is ahead
+  const plan = monthPlan({ txs, budgets: h.budgets, today, startDay: h.startDay });
+  const items = attention({ txs, categories: CATEGORIES, budgets: h.budgets, cards: [], today, plan, startDay: h.startDay, limit: 9 });
+  assert.equal(items.some((i) => i.kind === 'near' && i.title.startsWith('דיור')), false);
+  // A mortgage that went up past its budget is still said.
+  const up = txs.map((t) => (t.description === 'משכנתא' && t.tx_date === '2026-11-15' ? { ...t, amount: 6400 } : t));
+  const items2 = attention({ txs: up, categories: CATEGORIES, budgets: h.budgets, cards: [], today, plan, startDay: h.startDay, limit: 9 });
+  assert.ok(items2.some((i) => i.kind === 'over' && i.title === 'חריגה בדיור'));
 });
