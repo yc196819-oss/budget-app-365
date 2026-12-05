@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { HOUSEHOLDS, CATEGORIES, buildTxs, todayOf } from './fixtures/money-households.mjs';
 import { upcoming, monthPlan, attention } from '../public/app/src/domain/home.js';
 import { paceOf } from '../public/app/src/domain/goals.js';
+import { parseCsv, rowsToTransactions } from '../public/app/src/domain/statement.js';
 
 test('round 1: late in the month, next month\'s rent and salary are "in the next two weeks"', () => {
   const h = HOUSEHOLDS.levi;
@@ -32,4 +33,22 @@ test('round 2: the mortgage paid on its day is not "ahead of the pace" nor "100%
   const up = txs.map((t) => (t.description === 'משכנתא' && t.tx_date === '2026-11-15' ? { ...t, amount: 6400 } : t));
   const items2 = attention({ txs: up, categories: CATEGORIES, budgets: h.budgets, cards: [], today, plan, startDay: h.startDay, limit: 9 });
   assert.ok(items2.some((i) => i.kind === 'over' && i.title === 'חריגה בדיור'));
+});
+
+test('round 3: a bank file with times after the dates and a typographic minus keeps every line', () => {
+  // Household 3 (Ben David, Beer Sheva) saves its bank's lines from a spreadsheet app.
+  const csv = [
+    'תאריך;תיאור;סכום',
+    '01/11/2026 08:12;משכורת עיריית באר שבע;−11,850.00',
+    '03/11/2026 00:00;ויקטורי;412,90',
+    '05/11/2026, 14:05;חשמל;380',
+    '07/11/2026 09:30:11;החזר ויקטורי;–45,50'
+  ].join('\n');
+  const out = rowsToTransactions(parseCsv(csv));
+  assert.deepEqual(out.map((t) => [t.date, t.description, t.amount, t.type]), [
+    ['2026-11-01', 'משכורת עיריית באר שבע', 11850, 'income'],
+    ['2026-11-03', 'ויקטורי', 412.9, 'expense'],
+    ['2026-11-05', 'חשמל', 380, 'expense'],
+    ['2026-11-07', 'החזר ויקטורי', 45.5, 'income']
+  ]);
 });
