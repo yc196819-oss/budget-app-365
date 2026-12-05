@@ -7,6 +7,13 @@
 // they can offer a refresh.
 // The server replaces this with a version made from the app's files.
 const CACHE = 'budget-app-dev';
+// Every file of the app (path -> short hash of its content), filled in by the
+// server. Within one version a file never changes, so it is served from the
+// device without asking the server again. A new version copies over every
+// file whose content did not change, so after a deploy a phone downloads only
+// the few files that did (not all ~290 of them).
+const FILES = {};
+const FILES_KEY = '/__files.json';
 const PRECACHE = ['/app/', '/manifest.json', '/wallet.svg', '/wallet-192.png', '/wallet-512.png', '/badge-96.png'];
 // A file shared to the app from the phone ("שיתוף"): kept here, on the
 // device only, until the person picks the account or card it is for (after
@@ -14,8 +21,34 @@ const PRECACHE = ['/app/', '/manifest.json', '/wallet.svg', '/wallet-192.png', '
 const SHARED = 'shared-files';
 const STATIC = /^\/(app\/(src|styles|vendor|fonts)\/|(icon|wallet|shortcut|badge)[\w-]*\.(svg|png)$|manifest\.json$)/;
 
+async function shortHash(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  return Array.from(d.slice(0, 6), (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+// Unchanged files move from the previous version's store to this one.
+async function carryOver(cache) {
+  for (const name of await caches.keys()) {
+    if (name === CACHE || !name.startsWith('budget-app-')) continue;
+    const old = await caches.open(name);
+    const listRes = await old.match(FILES_KEY);
+    if (!listRes) continue;
+    const oldFiles = await listRes.json().catch(() => ({}));
+    for (const [p, h] of Object.entries(FILES)) {
+      if (oldFiles[p] !== h || await cache.match(p)) continue;
+      const res = await old.match(p);
+      if (res) await cache.put(p, res);
+    }
+  }
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.put(FILES_KEY, new Response(JSON.stringify(FILES), { headers: { 'content-type': 'application/json' } }));
+    await carryOver(cache).catch(() => {});
+    await cache.addAll(PRECACHE).catch(() => {});
+  })());
   self.skipWaiting();
 });
 
@@ -44,6 +77,21 @@ async function staleWhileRevalidate(request, cacheKey, { notifyOnChange = false 
   }).catch(() => null);
   if (cached) { fresh.catch(() => {}); return cached; }
   return (await fresh) || new Response('', { status: 504 });
+}
+
+// A file of the app: from the device if this version has it, otherwise from
+// the server once, kept only when it is really this version's file.
+async function versioned(request, key) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(key);
+  if (cached) return cached;
+  const res = await fetch(request).catch(() => null);
+  if (!res) return (await caches.match(key)) || new Response('', { status: 504 });
+  if (res.ok && res.type === 'basic') {
+    const copy = res.clone();
+    copy.clone().arrayBuffer().then(shortHash).then((h) => (h === FILES[key] ? cache.put(key, copy) : null)).catch(() => {});
+  }
+  return res;
 }
 
 async function receiveShare(req) {
@@ -83,6 +131,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(req).catch(() => caches.match('/app/')));
     return;
   }
+  if (Object.prototype.hasOwnProperty.call(FILES, url.pathname) && !url.search) { e.respondWith(versioned(req, url.pathname)); return; }
   if (STATIC.test(url.pathname)) e.respondWith(staleWhileRevalidate(req, url.pathname));
 });
 

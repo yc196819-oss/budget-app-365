@@ -4566,10 +4566,28 @@ function appVersion() {
   h.update(fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js')));
   return h.digest('hex').slice(0, 12);
 }
+// Each module and style of the app with a short hash of its content, so the
+// worker keeps unchanged files across a deploy and fetches only the new ones.
+function appFileHashes() {
+  const out = {};
+  for (const sub of ['src', 'styles']) {
+    const walk = (dir, base) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p, base + e.name + '/');
+        else out[base + e.name] = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 12);
+      }
+    };
+    walk(path.join(NEW_APP_DIR, sub), '/app/' + sub + '/');
+  }
+  return out;
+}
 let SW_BODY = null;
 app.get('/sw.js', (req, res) => {
   if (!SW_BODY || process.env.NODE_ENV !== 'production') {
-    SW_BODY = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8').replace(/const CACHE = '[^']*';/, "const CACHE = 'budget-app-" + appVersion() + "';");
+    SW_BODY = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8')
+      .replace(/const CACHE = '[^']*';/, "const CACHE = 'budget-app-" + appVersion() + "';")
+      .replace('const FILES = {};', 'const FILES = ' + JSON.stringify(appFileHashes()) + ';');
   }
   res.setHeader('Cache-Control', 'no-cache');
   res.type('application/javascript').send(SW_BODY);
