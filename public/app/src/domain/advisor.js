@@ -69,7 +69,7 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
   const fc = householdForecast({ txs, goals, installments, loans, categories, budgets, income, accounts, cards, cardPending, monthStartDay }, today);
   const v = verdict(fc);
   const detail = spendingDetail({ txs, categories, today });
-  const year = yearTotals({ txs, categories, today });
+  const year = yearTotals({ txs, categories, today, startDay: monthStartDay });
   return {
     userName: userName || '',
     currentMonth: label(cur),
@@ -79,7 +79,7 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
     personalCategoryBreakdown,
     budgetsVsActual,
     // Spending by card and by how it was paid ("how much on credit cards?").
-    spendingByPaymentMethod: byPaymentMethod({ txs, cards, accounts, today }),
+    spendingByPaymentMethod: byPaymentMethod({ txs, cards, accounts, today, startDay: monthStartDay }),
     savingsGoals,
     memories: memories.slice(0, 30).map((m) => m.text),
     // What the household said it expects to earn each month (0 = not set).
@@ -115,8 +115,10 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
 // counts as not known. Averages are of full months (not this month), so
 // the advisor does not have to work them out. Pure.
 const PAID_NAMES = { cash: 'מזומן', standing_order: 'הוראת קבע', check: "צ'ק", transfer: 'העברה' };
-export function byPaymentMethod({ txs, cards = [], accounts = [], today = new Date(), months: n = 6 }) {
-  const months = monthsBack(today, n);
+export function byPaymentMethod({ txs, cards = [], accounts = [], today = new Date(), months: n = 6, startDay = 1 }) {
+  // The household's months, named as in last6Months (so "November" is one thing).
+  const months = monthsBack(today, n, startDay);
+  const name = (mo) => (mo.s > 1 ? monthName(mo) + ' (' + monthSpan(mo) + ')' : MONTH_NAMES[mo.m] + ' ' + mo.y);
   const full = months.slice(0, -1).slice(-3);
   const cardBy = new Map((cards || []).map((c) => [c.id, c]));
   const accBy = new Map((accounts || []).map((a) => [a.id, a]));
@@ -143,8 +145,8 @@ export function byPaymentMethod({ txs, cards = [], accounts = [], today = new Da
   const unknown = out.find((l) => l.kind === 'unknown');
   const withUnknown = unknown ? creditAmounts.map((a, i) => a + unknown.monthly[i]) : null;
   return {
-    months: months.map((mo, i) => MONTH_NAMES[mo.m] + ' ' + mo.y + (i === months.length - 1 ? ' (עד היום)' : '')),
-    avgOf: full.map((mo) => MONTH_NAMES[mo.m] + ' ' + mo.y).join(', '),
+    months: months.map((mo, i) => name(mo) + (i === months.length - 1 ? ' (עד היום)' : '')),
+    avgOf: full.map(name).join(', '),
     allCreditCards: { monthly: creditAmounts, avgFullMonths: avg(creditAmounts) },
     ...(withUnknown ? { creditCardsWithUnknown: { monthly: withUnknown, avgFullMonths: avg(withUnknown) } } : {}),
     lines: out.sort((a, b) => b.avgFullMonths - a.avgFullMonths || b.monthly.at(-1) - a.monthly.at(-1))
@@ -154,8 +156,8 @@ export function byPaymentMethod({ txs, cards = [], accounts = [], today = new Da
 // The businesses behind the spending (last 3 months), what repeats every
 // month (subscriptions, fixed bills), and the latest lines. Pure.
 // 12 months, by sub-category (and categories without one) and by business. Pure.
-export function yearTotals({ txs, categories, today = new Date() }) {
-  const months = monthsBack(today, 12);
+export function yearTotals({ txs, categories, today = new Date(), startDay = 1 }) {
+  const months = monthsBack(today, 12, startDay);
   const byId = new Map((categories || []).map((c) => [c.id, c]));
   const exp = (txs || []).filter((t) => t.type !== 'income');
   const share = (t) => months.reduce((s, mo) => s + monthShare(t, mo), 0);
