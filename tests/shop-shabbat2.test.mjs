@@ -105,3 +105,14 @@ test('round 12 (second Shabbat): frozen is frozen whatever it is, canned tuna is
   assert.equal(isFresh('טונה'), false, 'canned tuna is compared like any packaged food');
   assert.equal(isFresh('סלמון'), true);
 });
+
+test('round 16 (second Shabbat): "עד X לשבוע" on the shopping tab counts the household\'s own month', async () => {
+  const { perWeek } = await import('../public/app/src/domain/shopping.js');
+  const dec5 = new Date(2026, 11, 5);
+  // A month from the 10th: on 5.12 its last 5 days are left, so all of it is this week's.
+  assert.equal(perWeek(700, dec5, 10), 700);
+  // The calendar month: 27 days left, about 4 weeks.
+  assert.equal(perWeek(700, dec5, 1), 181);
+  assert.equal(perWeek(700, dec5), 181);
+  assert.equal(perWeek(0, dec5, 10), 0);
+});

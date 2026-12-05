@@ -5,6 +5,7 @@ import { Loading } from '../../components/Loading.js';
 import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
+import { periodOf, periodShare } from '../../domain/period.js';
 import { money } from '../../domain/format.js';
 import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
@@ -35,7 +36,9 @@ function foodBudget(data, today) {
   const b = data.budgets.find((x) => x.category_id === food.id);
   const budget = b ? Number(b.monthly_amount) || 0 : 0;
   if (!budget) return null;
-  const row = categoryRows(data.txs, data.categories, data.budgets, [{ y: today.getFullYear(), m: today.getMonth() }]).find((r) => r.id === food.id);
+  // This month as the household counts it (from its own start day).
+  const start = data.monthStartDay || 1;
+  const row = categoryRows(data.txs, data.categories, data.budgets, [periodOf(today, start)], (t, p) => periodShare(t, p, start)).find((r) => r.id === food.id);
   const spent = row ? row.spent : 0;
   return { name: food.name, budget, spent, left: budget - spent };
 }
@@ -535,7 +538,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${fb && html`<div class="card shop-budget">
         <div class="sec-row"><span>נשאר לסופר החודש</span><b class="num">${money(Math.max(0, fb.left))}</b></div>
         <span class="bar"><span style=${'width:' + Math.min(100, Math.round((fb.spent / fb.budget) * 100)) + '%;background:' + (fb.left < 0 ? 'var(--danger)' : 'var(--accent)')}></span></span>
-        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left)) + ' לשבוע עד סוף החודש' : '')}</small>
+        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left, new Date(), data.monthStartDay || 1)) + ' לשבוע עד סוף החודש' : '')}</small>
       </div>`}
       ${!owner && html`<form class="card stack shop-area" style="gap:8px" onSubmit=${saveArea}>
         <b>איפה אתם קונים?</b>
