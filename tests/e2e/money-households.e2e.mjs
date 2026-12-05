@@ -90,3 +90,26 @@ test('round 11: the 12-month report: empty months are empty, this month is marke
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 12: marking the rent as a fixed payment marks all its lines, and home shows it coming', async () => {
+  const { page, db, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.biton, '#/money');
+  await page.waitForSelector('.month-nav');
+  await page.locator('.row', { hasText: 'שכר דירה אבי מימון' }).first().click();
+  const box = page.locator('.tx-fixed input');
+  await box.waitFor();
+  assert.equal(await box.isChecked(), false);
+  assert.match(await page.locator('.tx-fixed').innerText(), /גם לשאר התנועות של שכר דירה אבי מימון/);
+  await box.check();
+  await page.waitForSelector('text=תשלום קבוע', { state: 'attached' });
+  await page.waitForFunction(() => document.querySelector('.tx-fixed input').checked);
+  const rent = db.tables.transactions.filter((t) => t.description === 'שכר דירה אבי מימון');
+  assert.ok(rent.length >= 4);
+  assert.ok(rent.every((t) => t.nature === 'fixed'));
+  assert.ok(db.tables.transactions.filter((t) => t.description === 'שופרסל').every((t) => t.nature === 'variable'));
+  await page.goto(page.url().replace('#/money', '#/home'));
+  const tile = page.locator('.calm-tile', { hasText: 'בשבועיים הקרובים' });
+  await tile.waitFor();
+  assert.match(await tile.innerText(), /₪3,600/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
