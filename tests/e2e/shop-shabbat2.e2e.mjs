@@ -164,3 +164,20 @@ test('round 9 (second Shabbat): a thing typed twice in one line ("חלב, ביצ
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 11 (second Shabbat): a new home with no history gets suggestions while typing ("שמנ" offers the creams), one tap adds', async () => {
+  const גולן = HOUSEHOLDS.find((h) => h.name === 'גולן');
+  const { page, db, errors } = await openHousehold(גולן);
+  await page.fill('.shop-add input', 'שמנ');
+  await page.waitForSelector('.shop-sug');
+  assert.deepEqual(await page.locator('.shop-sug').allInnerTexts(), ['+ שמנת חמוצה', '+ שמנת מתוקה', '+ שמנת לבישול']);
+  await page.locator('.shop-sug', { hasText: 'שמנת מתוקה' }).click();
+  await page.waitForSelector('.shop-check:has-text("שמנת מתוקה")');
+  assert.equal(await page.inputValue('.shop-add input'), '', 'the box is ready for the next thing');
+  assert.equal(db.tables.shopping_items[0].aisle, 'dairy');
+  await page.fill('.shop-add input', 'שמנ');
+  await page.waitForSelector('.shop-sug.on');
+  assert.match(await page.locator('.shop-sug.on').textContent(), /שמנת מתוקה · כבר ברשימה/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

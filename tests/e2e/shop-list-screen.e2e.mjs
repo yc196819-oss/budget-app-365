@@ -114,7 +114,8 @@ test('the basics, like a glove: one list opens straight, a thing is corrected in
   // Typing "חל": what this home bought before, one tap adds it.
   await page.locator('.shop-add .input').fill('לחם, חל');
   await page.waitForSelector('.shop-sug');
-  assert.deepEqual(await page.locator('.shop-sug').allTextContents(), ['+ חלב', '+ חלב 3%']);
+  // (What most homes write comes after what this home bought.)
+  assert.deepEqual((await page.locator('.shop-sug').allTextContents()).slice(0, 2), ['+ חלב', '+ חלב 3%']);
   await page.locator('.shop-sug', { hasText: 'חלב 3%' }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.shop-name')].some((e) => e.textContent === 'חלב 3%'));
   assert.equal(await page.locator('.shop-add .input').inputValue(), 'לחם, ', 'what was typed before the comma stays');

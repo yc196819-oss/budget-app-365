@@ -2,7 +2,7 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Loading } from '../../components/Loading.js';
-import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs } from '../../domain/shopping.js';
+import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
 import { money } from '../../domain/format.js';
@@ -381,7 +381,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // While typing: the last thing typed (after the last comma) is looked up in what this home has bought.
   const parts = text.split(/[,،\n]/);
   const typing = parts[parts.length - 1];
-  const ideas = suggestNames(all, typing);
+  // What this home wrote before first, then what most homes write.
+  const mine = suggestNames(all, typing);
+  const ideas = [...mine, ...commonNames(all, typing, mine.map((s) => s.name), 5 - mine.length)];
   const takeIdea = async (name) => {
     const rest = parts.slice(0, -1).map((x) => x.trim()).filter(Boolean);
     setText(rest.length ? rest.join(', ') + ', ' : '');
@@ -489,7 +491,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${canListen() && html`<button type="button" class=${'icon-btn shop-mic' + (listening ? ' on' : '')} aria-label="להוסיף בקול" onClick=${voice}><${Icon} name="mic" size=${19} /></button>`}
         <button type="submit" class="btn" disabled=${busy || !text.trim()}>להוסיף</button>
       </form>
-      ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="מה שקניתם בעבר">
+      ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="הצעות להוספה">
         ${ideas.map((s) => s.on
           ? html`<span class="chip shop-sug on" key=${s.name}>${s.name} · כבר ברשימה</span>`
           : html`<button type="button" class="chip shop-sug" key=${s.name} onClick=${() => takeIdea(s.name)}>+ ${s.name}</button>`)}
