@@ -50,9 +50,9 @@ export function aisleOf(name) {
 }
 
 const WORDS = { 'אחד': 1, 'אחת': 1, 'שניים': 2, 'שתיים': 2, 'שני': 2, 'שתי': 2, 'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'ארבעה': 4, 'חמש': 5, 'חמישה': 5, 'שש': 6, 'שישה': 6, 'שבע': 7, 'שבעה': 7, 'שמונה': 8, 'תשע': 9, 'תשעה': 9, 'עשר': 10, 'עשרה': 10, 'עשרים': 20 };
-const UNITS = ['ק"ג', 'קג', 'קילו', 'גרם', 'ליטר', 'ל\'', 'יח\'', 'יחידות', 'חבילות', 'חבילה', 'בקבוקים', 'בקבוק', 'תבניות', 'תבנית', 'שקיות', 'שקית', 'קופסאות', 'קופסה', 'מגשים', 'מגש'];
+const UNITS = ['ק"ג', 'קג', 'קילו', 'גרם', 'מ"ל', 'ליטר', 'ל\'', 'יח\'', 'יחידות', 'חבילות', 'חבילה', 'בקבוקים', 'בקבוק', 'תבניות', 'תבנית', 'שקיות', 'שקית', 'קופסאות', 'קופסה', 'מגשים', 'מגש'];
 
-const WEIGHTS = ['ק"ג', 'קג', 'קילו', 'גרם', 'ליטר'];
+const WEIGHTS = ['ק"ג', 'קג', 'קילו', 'גרם', 'מ"ל', 'ליטר'];
 
 // One item from a few typed words: "2 ביצים", "ביצים x2", "שתי תבניות ביצים",
 // "1 ק"ג עגבניות" -> { name, qty }.
@@ -70,6 +70,20 @@ export function parseItem(text) {
   const bare = t.replace(/^(ו|גם)\s*/, '');
   if (bare !== t && (/^גם/.test(t) || (aisleOf(bare) !== 'other' && !/^וו/.test(t)))) t = bare;
   if (!t) return null;
+  // How phones and people write amounts, made one: "ק״ג" (the Hebrew
+  // mark) and "ק''ג" are ק"ג; "500 גר" and "500 ג'" are grams; "1/2 קילו"
+  // is half; "כ-2 קילו" and "בערך 2 קילו" are two kilos.
+  t = norm(t.replace(/ק\s?(?:״|”|"|''|׳׳)\s?ג/g, 'ק"ג')
+    .replace(/^(?:כ\s?[-־]\s?|בערך\s+|לפחות\s+)(?=\d)/, '')
+    .replace(/^(\d+)\s*\/\s*(\d+)(?=\s)/, (_m, a, b) => (Number(b) ? String(Math.round((Number(a) / Number(b)) * 100) / 100) : _m))
+    .replace(/^(\d+(?:[.,]\d+)?)\s*(?:גר['׳]?|ג['׳]|גרם)(?=\s)/, '$1 גרם')
+    .replace(/^(\d+(?:[.,]\d+)?)\s*(?:מ["״]?ל)(?=\s)/, '$1 מ"ל'));
+  // "2-3 עגבניות": between two and three, as written.
+  const range = /^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(.+)$/.exec(t);
+  if (range && Number(range[2]) > Number(range[1])) return { name: norm(range[3]).slice(0, 80), qty: range[1] + '-' + range[2] };
+  // A six-pack without a number: "שישיית מים", "שישייה מים".
+  const six = /^(שישיית|שישייה|שישיה|רביעיית|רביעייה)\s+(.+)$/.exec(t);
+  if (six) return { name: norm(six[2]).slice(0, 80), qty: /^רביע/.test(six[1]) ? 'רביעייה' : 'שישייה' };
   // "2x חלב" is two of milk, not "x חלב".
   t = t.replace(/^(\d+)\s*[x×*]\s+/, '$1 ');
   // The amount in brackets at the end, as our own copied list writes it
@@ -104,13 +118,16 @@ export function parseItem(text) {
   }
   // A size at the end: "חלב 3% 2 ליטר" → "חלב 3%", 2 ליטר.
   if (!qty) {
-    const e = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(ק"ג|קג|קילו|גרם|ליטר|ל'|יח'|יחידות)$/.exec(t);
-    if (e) return { name: norm(e[1]).slice(0, 80), qty: (e[2] + ' ' + e[3].replace('קג', 'ק"ג').replace('קילו', 'ק"ג')).slice(0, 20) };
+    const e = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(ק"ג|קג|קילו|גרם|גר|מ"ל|ליטר|ל'|יח'|יחידות|חבילות|חבילה|בקבוקים|שקיות|קופסאות|פחיות|מגשים|שישיות|תבניות)$/.exec(t);
+    if (e) return { name: norm(e[1]).slice(0, 80), qty: (e[2] + ' ' + e[3].replace('קג', 'ק"ג').replace('קילו', 'ק"ג').replace(/^גר$/, 'גרם')).slice(0, 20) };
   }
   // A package word is the amount only with a number ("2 שקיות חלב"); alone it
   // is part of the name ("שקיות זבל"). A weight needs none ("קילו עגבניות").
   const unit = UNITS.find((u) => t.startsWith(u + ' ') && (qty || WEIGHTS.includes(u)));
-  if (unit) { qty = (qty || '1') + ' ' + unit.replace('קג', 'ק"ג').replace('קילו', 'ק"ג'); t = t.slice(unit.length + 1); }
+  // "2 בקבוקי יין", "3 פחיות טונה": the package is the amount, the rest the thing.
+  const of = !unit && qty && /^(בקבוקי|פחיות|קופסאות|קופסות|אריזות|מגשי|קרטוני|שישיות|רביעיות)\s+(.+)$/.exec(t);
+  if (of) { qty = qty + ' ' + ({ 'בקבוקי': 'בקבוקים', 'מגשי': 'מגשים', 'קרטוני': 'קרטונים', 'קופסות': 'קופסאות' }[of[1]] || of[1]); t = of[2]; }
+  else if (unit) { qty = (qty || '1') + ' ' + unit.replace('קג', 'ק"ג').replace('קילו', 'ק"ג'); t = t.slice(unit.length + 1); }
   else if (qty) qty = '×' + qty;
   t = norm(t);
   return t ? { name: t.slice(0, 80), qty: qty ? qty.slice(0, 20) : null } : null;
