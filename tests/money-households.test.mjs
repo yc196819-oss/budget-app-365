@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { HOUSEHOLDS, CATEGORIES, buildTxs, todayOf } from './fixtures/money-households.mjs';
 import { upcoming, monthPlan, attention } from '../public/app/src/domain/home.js';
 import { paceOf } from '../public/app/src/domain/goals.js';
+import { buildSummary } from '../public/app/src/domain/advisor.js';
+import { householdForecast } from '../public/app/src/domain/forecast.js';
 import { parseCsv, rowsToTransactions } from '../public/app/src/domain/statement.js';
 
 test('round 1: late in the month, next month\'s rent and salary are "in the next two weeks"', () => {
@@ -51,4 +53,18 @@ test('round 3: a bank file with times after the dates and a typographic minus ke
     ['2026-11-05', 'חשמל', 380, 'expense'],
     ['2026-11-07', 'החזר ויקטורי', 45.5, 'income']
   ]);
+});
+
+test('round 4: the advisor gets the same coming months as Plans (month from the 10th, a loan paid back)', () => {
+  const h = HOUSEHOLDS.shapira;
+  const data = { txs: buildTxs(h), categories: CATEGORIES, budgets: [], goals: [], installments: [], loans: h.loans, accounts: h.accounts, cards: [], cardPending: [], income: [], monthStartDay: h.startDay };
+  const today = todayOf(h);
+  const plans = householdForecast(data, today);
+  const s = buildSummary({ ...data, userId: 'u1', userName: 'דנה', today });
+  assert.deepEqual(s.comingMonths.months.map((m) => m.month), plans.months.map((m) => m.name));
+  assert.equal(s.comingMonths.months[0].month, 'נובמבר (10.11 עד 9.12)');
+  assert.deepEqual(s.comingMonths.months.map((m) => m.endBalance), plans.months.map((m) => Math.round(m.end)));
+  assert.ok(s.comingMonths.months[1].lines.some((l) => l.what.startsWith('החזר חוב: אח')));
+  // The average month leaves out this month, which is not over yet (4 trips of 800 a month).
+  assert.equal(s.categorySpendingHistory.find((c) => c.category === 'מזון').avgMonthly, 3200);
 });
