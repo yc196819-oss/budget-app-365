@@ -111,3 +111,40 @@ test('round 7: the suggested budget keeps the rent whole and cuts only what chan
   // Rounding never takes it under the rent.
   assert.equal(suggestBudget(4830, 0.05, 4830), 4850);
 });
+
+test('round 8: a salary paid early (Friday 30.10 for 1.11) counts in November, not twice in October', async () => {
+  const { withPayday, earlyIncome } = await import('../public/app/src/domain/payday.js');
+  const { totalsFor, inMonth } = await import('../public/app/src/domain/money.js');
+  const { minusStreak } = await import('../public/app/src/domain/home.js');
+  const h = HOUSEHOLDS.katz;
+  const raw = buildTxs(h);
+  const txs = withPayday(raw, h.startDay);
+  const early = [...earlyIncome(raw, h.startDay)];
+  assert.equal(early.length, 1);
+  assert.equal(raw.find((t) => t.id === early[0][0]).tx_date, '2026-10-30');
+  assert.equal(early[0][1], '2026-11-01');
+  // Before: October 31,900 in and November 9,500 in (in the red); after: 20,700 each.
+  assert.equal(totalsFor(raw, [{ y: 2026, m: 9 }]).income, 31900);
+  assert.equal(totalsFor(raw, [{ y: 2026, m: 10 }]).income, 9500);
+  assert.equal(totalsFor(txs, [{ y: 2026, m: 9 }]).income, 20700);
+  assert.equal(totalsFor(txs, [{ y: 2026, m: 10 }]).income, 20700);
+  // The home's month: November's income so far is both salaries, and the
+  // hospital's is not "still coming" again.
+  const plan = monthPlan({ txs, budgets: [], today: todayOf(h) });
+  assert.equal(plan.incomeSoFar, 20700);
+  assert.equal(plan.fixedIncomeLeft, 0);
+  // The line keeps its own date in the list, and shows in November's list.
+  const line = txs.find((t) => t.id === early[0][0]);
+  assert.equal(line.tx_date, '2026-10-30');
+  assert.ok(inMonth(line, { y: 2026, m: 10 }));
+  // Next month the household is not "two months in the red".
+  const dec = withPayday(buildTxs({ ...h, today: '2026-12-15' }), 1);
+  assert.equal(minusStreak(dec, new Date(2026, 11, 15)), 0);
+  // With the month from the 10th: a salary of the 10th paid on the 8th.
+  const m = HOUSEHOLDS.mizrahi;
+  const mr = buildTxs({ ...m, today: '2026-11-20', moved: [{ description: 'משכורת אלביט', from: '2026-10-10', to: '2026-10-08' }] });
+  assert.deepEqual([...earlyIncome(mr, 10).values()], ['2026-10-10']);
+  // A payer who always pays on the 9th is not early (the 9th is its day).
+  const nine = buildTxs({ key: 'n', today: '2026-11-20', income: [{ description: 'קצבת ילדים', amount: 300, day: 9 }] });
+  assert.equal(earlyIncome(nine, 10).size, 0);
+});

@@ -33,6 +33,7 @@ export function buildTxs(p) {
     for (const f of p.fixed || []) add({ type: 'expense', amount: f.amount, tx_date: iso(y, m, f.day), description: f.description, category_id: f.category_id, nature: f.marked === false ? 'variable' : 'fixed', account_id: f.account_id || null, card_id: f.card_id || null });
     for (const v of p.variable || []) for (const d of v.days) add({ type: 'expense', amount: v.amount, tx_date: iso(y, m, d), description: v.description, category_id: v.category_id, card_id: v.card_id || null, account_id: v.account_id || null });
   }
+  for (const mv of p.moved || []) for (const t of txs) if (t.description === mv.description && t.tx_date === mv.from) t.tx_date = mv.to;
   return txs.sort((a, b) => (a.tx_date < b.tx_date ? -1 : 1));
 }
 
@@ -73,5 +74,15 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'אושר עד', amount: 700, days: [13, 20, 27, 3], category_id: 'c-food' }],
     loans: [{ id: 'l1', direction: 'tome', counterparty: 'יוסי', amount: 3000, monthly_amount: 1000, first_payment: '2026-11-05' }],
     installments: [{ id: 'i1', description: 'מכונת כביסה', total_amount: 3000, payments_count: 3, first_payment: '2026-10-02' }]
+  },
+  // 8. A teacher and a nurse in Kfar Saba, calendar months, salaries on the
+  // 1st. 1.11 fell on a weekend, so the hospital paid on Friday 30.10.
+  katz: {
+    key: 'katz', today: '2026-11-20', startDay: 1, months: 5,
+    income: [{ description: 'משכורת משרד החינוך', amount: 9500, day: 1 }, { description: 'משכורת בית חולים מאיר', amount: 11200, day: 1 }],
+    fixed: [{ description: 'משכנתא', amount: 5600, day: 3, category_id: 'c-home' }],
+    variable: [{ description: 'שופרסל', amount: 1100, days: [5, 12, 19, 26], category_id: 'c-food' }, { description: 'דלק', amount: 400, days: [8, 22], category_id: 'c-car' }],
+    // The hospital's salary of November, paid on Friday 30.10.
+    moved: [{ description: 'משכורת בית חולים מאיר', from: '2026-11-01', to: '2026-10-30' }]
   }
 };
