@@ -175,3 +175,18 @@ test('round 19 (second Shabbat): lines copied from a WhatsApp chat or a note los
   // A numbered list with dashes is numbering, not amounts.
   assert.equal(pastedList('1 - חלב\n2 - לחם\n3 - ביצים'), 'חלב, לחם, ביצים');
 });
+
+test('round 20 (second Shabbat): plain "תה" or "תה ירוק" is the plain tea, not Earl Grey, lemon verbena or chai', async () => {
+  const { flavoured, choose } = await import('../public/app/src/domain/prices.js');
+  for (const n of ['תה ירוק ארל גריי 25', 'תה ירוק מליסה', 'תה שחור צ׳אי קרמל 25 יח׳', 'תה ירוק לימונית']) assert.equal(flavoured(n, 'תה ירוק'), true, n);
+  assert.equal(flavoured('תה ירוק קלאסי 25 שקיקים', 'תה ירוק'), false);
+  assert.equal(flavoured('תה ארל גריי 25', 'תה ארל גריי'), false, 'asked for it: it is it');
+  // Only tea: vanilla or caramel are a plain word elsewhere ("וניל" for vanilla sugar).
+  assert.equal(flavoured('סוכר וניל 10 גרם', 'סוכר וניל'), false);
+  assert.equal(flavoured('גלידה קרמל', 'גלידה'), false);
+  const P = (barcode, name, prices) => ({ barcode, name, qty: 25, unit: 'יחידות', offers: prices.map((price, k) => ({ chain: 'c' + k, price })), kosher: {} });
+  // Made-up prices: the Earl Grey is cheaper at every chain.
+  const teas = [P('1', 'תה ירוק ארל גריי 25', [9.9, 10.9, 11.9, 12.9]), P('2', 'תה ירוק מליסה 25', [10.9, 11.9, 12.9, 13.9]), P('3', 'תה ירוק קלאסי 25', [12.9, 13.9, 14.9, 15.9]), P('4', 'תה ירוק 25 שקיקים', [13.9, 14.9, 15.9, 16.9])];
+  // Before: Earl Grey. After: the classic one.
+  assert.equal(choose('תה ירוק', teas, 'any').pick.barcode, '3');
+});
