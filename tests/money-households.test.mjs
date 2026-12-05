@@ -311,3 +311,16 @@ test('round 19: a bank file with one "זכות/חובה" column: the salary is i
   // Before: all 3 were expenses (11,500 of salary counted as spending).
   assert.deepEqual(out.map((t) => [t.type, t.amount]), [['income', 11500], ['expense', 250], ['expense', 4800]]);
 });
+
+test('round 20: two kindergartens of the same price: paying one does not hide the other', async () => {
+  const { recurringComing } = await import('../public/app/src/domain/home.js');
+  // The Malka family (made up): twins in two kindergartens, 2,300 each,
+  // one paid on the 3rd and the other on the 15th.
+  const h = { key: 'malka', today: '2026-11-10', months: 3, income: [{ description: 'משכורת', amount: 21000, day: 1 }],
+    fixed: [{ description: 'גן שושנים', amount: 2300, day: 3, category_id: 'c-kids', marked: false },
+      { description: 'גן הדקל', amount: 2300, day: 15, category_id: 'c-kids', marked: false }] };
+  const coming = recurringComing(buildTxs(h), todayOf(h));
+  // Before: גן שושנים was paid on 3.11, "about the same sum in the same
+  // category", so גן הדקל was taken as paid too: 0 still coming.
+  assert.deepEqual(coming.map((r) => [r.description, r.amount, r.day]), [['גן הדקל', 2300, 15]]);
+});
