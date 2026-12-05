@@ -321,7 +321,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
-      track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : 'shop_reuse');
+      track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
       const like = fresh.length === 1 && rows[0] ? similarOnList(items, fresh[0].name) : null;
       if (like) {
@@ -500,7 +500,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${prev.length > 0 && html`<button type="button" class="chip shop-again" onClick=${() => add(prev.map((i) => ({ name: i.name, qty: i.qty, aisle: i.aisle && i.aisle !== 'other' ? i.aisle : aisleOf(i.name) })), 'reuse')}>↺ כמו בפעם הקודמת (${prev.length})</button>`}
         ${usualList.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'reuse')}>+ ${n}</button>`)}
       </div>`}
-      ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} />`}
+      ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} onAdd=${(list) => add(list, 'store')} />`}
       ${owner && finishing && html`<${FinishSheet} data=${data} items=${items} onClose=${() => setFinishing(false)}
         onDone=${(trip, withReceipt) => { setFinishing(false); setTrips((t) => [trip, ...t]); shop.reload(); if (withReceipt) setHistory(trip.id); }} />`}
       ${owner && history !== null && html`<${TripsSheet} data=${data} trips=${trips} lists=${lists} items=${items} start=${history || null} onClose=${() => setHistory(null)}

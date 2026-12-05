@@ -2371,6 +2371,11 @@ body.store-on { overflow: hidden; }
 .store-tile.done { background: transparent; border-style: dashed; }
 .store-tile.done .store-n { color: var(--muted); text-decoration: line-through; font-weight: 500; }
 .store-tile.done .store-tick { background: #4f9a7a; border-color: #4f9a7a; color: #fff; }
+/* A message while in the store ("כבר ברשימה", "לא נשמר") shows above it, over the finish button. */
+body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+.store-add { display: flex; gap: 8px; margin-top: 18px; }
+.store-add .input { flex: 1; min-width: 0; }
+.store-add .btn { width: auto; }
 .store-all { text-align: center; font-size: 18px; font-weight: 800; color: #4f9a7a; }
 .store-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--bg) 30%); }
 .store-foot .btn { width: 100%; min-height: 52px; }

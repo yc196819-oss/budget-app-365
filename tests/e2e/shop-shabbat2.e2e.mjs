@@ -181,3 +181,27 @@ test('round 11 (second Shabbat): a new home with no history gets suggestions whi
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 13 (second Shabbat): remembered in the aisle: added from the store screen without leaving it, and the store screen shows messages ("כבר ברשימה")', async () => {
+  const נחום = HOUSEHOLDS.find((h) => h.name === 'נחום');
+  const { page, db, errors } = await openHousehold(נחום);
+  await page.fill('.shop-add input', 'קמח, סוכר, שמרים');
+  await page.press('.shop-add input', 'Enter');
+  await page.waitForSelector('.shop-check >> nth=2');
+  await page.click('.store-go');
+  await page.waitForSelector('.store-add input');
+  await page.fill('.store-add input', 'וניל, 2 מרגרינה');
+  await page.press('.store-add input', 'Enter');
+  await page.waitForSelector('.store-tile:has-text("מרגרינה")');
+  assert.equal(await page.locator('.store').count(), 1, 'still in the store');
+  assert.match(await page.locator('.store-tile', { hasText: 'מרגרינה' }).textContent(), /×2/);
+  assert.equal(db.tables.shopping_items.length, 5);
+  await page.fill('.store-add input', 'סוכר');
+  await page.press('.store-add input', 'Enter');
+  const toast = page.locator('.toast', { hasText: 'כבר ברשימה' });
+  await toast.waitFor();
+  // Seen: on top of the store screen, not under it.
+  assert.equal(await toast.evaluate((t) => { const r = t.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t.contains(top); }), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
