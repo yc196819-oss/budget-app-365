@@ -46,3 +46,21 @@ test('round 8: November shows both salaries, the early one with a note; October 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 9: two bank accounts: each balance in its own box, the other one is kept', async () => {
+  const { page, db, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.golan, '#/home');
+  const card = page.locator('.cash');
+  await card.waitFor();
+  assert.match(await card.innerText(), /לאומי של אורי ₪14,200 \+ הפועלים של נועה ₪6,100/);
+  await card.getByRole('button', { name: /לעדכן יתרות/ }).click();
+  await page.fill('input[aria-label="יתרה בלאומי של אורי"]', '12,950');
+  await page.click('.cash button[type="submit"]');
+  await page.waitForSelector('text=כסף פנוי בחשבון');
+  // Before: the one box wrote 12,950 into the first account as the total, and
+  // the second account's 6,100 was added on top of it.
+  assert.equal(db.tables.bank_accounts.find((a) => a.id === 'a1').balance, 12950);
+  assert.equal(db.tables.bank_accounts.find((a) => a.id === 'a2').balance, 6100);
+  assert.match(await page.locator('.cash').innerText(), /₪12,950 \+ הפועלים של נועה ₪6,100/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
