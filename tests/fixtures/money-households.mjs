@@ -93,5 +93,15 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'רמי לוי', amount: 950, days: [4, 11, 18], category_id: 'c-food', card_id: 'c1' }],
     accounts: [{ id: 'a1', name: 'לאומי של אורי', balance: 14200, balance_updated_at: '2026-11-21T08:00:00Z' }, { id: 'a2', name: 'הפועלים של נועה', balance: 6100, balance_updated_at: '2026-11-21T08:00:00Z' }],
     cards: [{ id: 'c1', name: 'מקס', billing_day: 2, bank_account_id: 'a1' }]
+  },
+  // 10. A single mother in Netanya who typed her balance on 1.11 and uploads
+  // the bank's lines every week; the card is charged on the 10th.
+  ohana: {
+    key: 'ohana', today: '2026-11-20', startDay: 1,
+    income: [{ description: 'משכורת', amount: 12000, day: 9, account_id: 'a1' }],
+    fixed: [{ description: 'שכר דירה', amount: 4000, day: 5, category_id: 'c-home', account_id: 'a1' }],
+    variable: [{ description: 'ויקטורי', amount: 750, days: [3, 12, 21, 27], category_id: 'c-food', card_id: 'v1' }],
+    accounts: [{ id: 'a1', name: 'עו"ש', balance: 9000, balance_updated_at: '2026-11-01T07:30:00Z' }],
+    cards: [{ id: 'v1', name: 'ויזה', billing_day: 10, bank_account_id: 'a1' }]
   }
 };

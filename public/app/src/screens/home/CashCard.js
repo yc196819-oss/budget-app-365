@@ -6,7 +6,9 @@ import { setBalance, saveRow, deleteRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
 
 // Free money in the bank: the balance (typed in by hand, shared by the
-// household) minus card charges that did not go out yet.
+// household), with what moved in the account since it was typed (lines
+// uploaded after it, a card charged since), minus card charges that did
+// not go out yet.
 const toNumber = (v) => { const n = Number(String(v).replace(/[,₪\s]/g, '')); return Number.isFinite(n) && String(v).trim() !== '' ? n : null; };
 const hasBalance = (a) => a.balance !== null && a.balance !== undefined && a.balance !== '';
 const accName = (a, i) => a.name || a.bank_name || 'חשבון ' + (i + 1);
@@ -56,7 +58,7 @@ export function CashCard({ cash, accounts, cards = [], unassigned = [] }) {
       <b style="flex:1">כסף פנוי בחשבון</b>
       <b class="num" style=${'font-size:22px;color:' + (cash.free < 0 ? 'var(--danger)' : 'var(--text)')}>${(cash.free < 0 ? '−' : '') + money(cash.free)}</b>
     </span>
-    <span class="muted" style="font-size:13px;line-height:1.5">${many && known.length > 1 ? known.map((a) => accName(a, accounts.indexOf(a)) + ' ' + money(Number(a.balance))).join(' + ') : 'עו״ש ' + money(cash.balance)}${cash.pending > 0 ? ' פחות ' + money(cash.pending) + ' באשראי שעוד לא ירד (הערכה)' : ''}</span>
+    <span class="muted" style="font-size:13px;line-height:1.5">${many && known.length > 1 ? known.map((a) => accName(a, accounts.indexOf(a)) + ' ' + money(Number(a.balance))).join(' + ') : 'עו״ש ' + money(cash.typed ?? cash.balance)}${cash.since ? (cash.since > 0 ? ' ועוד ' : ' פחות ') + money(Math.abs(cash.since)) + ' שזזו מאז העדכון' : ''}${cash.pending > 0 ? ' פחות ' + money(cash.pending) + ' באשראי שעוד לא ירד (הערכה)' : ''}</span>
     <button type="button" class="btn-text" style="align-self:flex-start;padding:0;min-height:28px" onClick=${() => setEditing(true)}>
       ${date ? 'עודכן ב-' + date.getDate() + '.' + (date.getMonth() + 1) + ' · ' : ''}${many ? 'לעדכן יתרות' : 'לעדכן יתרה'}</button>
     ${unassigned.map((p) => html`<${Unassigned} key=${p.id} charge=${p} cards=${cards} accounts=${accounts} />`)}
