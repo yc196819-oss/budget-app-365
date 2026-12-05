@@ -29,7 +29,7 @@ export function parseReply(raw) {
 // What the advisor gets: six months of income and spending, categories with
 // their trend, budgets against spending, goals, decisions the household
 // already made (memories), the forecast and the screen the person is on.
-export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home', monthStartDay = 1 }) {
+export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], cardPending = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home', monthStartDay = 1 }) {
   // The household's months (from the day its month starts).
   const months = monthsBack(today, 6, monthStartDay);
   const label = (mo) => (mo.s > 1 ? monthName(mo) + ' (' + monthSpan(mo) + ')' : MONTH_NAMES[mo.m] + ' ' + mo.y);
@@ -47,10 +47,12 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
     const monthlyAmounts = months.map((mo) => ({ month: label(mo), amount: round(sum(exp.filter((t) => inCat(t, c)), (t) => monthShare(t, mo))) }));
     const total6Months = sum(monthlyAmounts, (x) => x.amount);
     if (total6Months <= 0) return null;
+    // The average month: of the 5 full months (this month is not over yet).
+    const full = monthlyAmounts.slice(0, -1);
     const subcategoriesThisMonth = byParent(c.id)
       .map((s) => ({ subcategory: s.name, amount: round(sum(exp.filter((t) => t.subcategory_id === s.id), (t) => monthShare(t, cur))) }))
       .filter((x) => x.amount > 0);
-    return { category: c.name, monthlyAmounts, total6Months, avgMonthly: round(total6Months / 6), subcategoriesThisMonth };
+    return { category: c.name, monthlyAmounts, total6Months, avgMonthly: round(sum(full, (x) => x.amount) / full.length), subcategoriesThisMonth };
   }).filter(Boolean).sort((a, b) => b.total6Months - a.total6Months);
   const personalCategoryBreakdown = roots
     .map((c) => ({ category: c.name, amountThisMonth: round(sum(exp.filter((t) => inCat(t, c) && t.created_by === userId), (t) => monthShare(t, cur))) }))
@@ -62,7 +64,9 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
   }).filter(Boolean);
   const savingsGoals = goals.map((g) => ({ name: g.name, target: Number(g.target_amount) || 0, saved: Number(g.saved_amount) || 0, targetDate: g.target_date || null }));
   const plan = monthPlan({ txs, budgets, today, startDay: monthStartDay });
-  const fc = householdForecast({ txs, goals, installments, budgets, income, accounts, cards }, today);
+  // The very forecast Plans shows (same months, loans paid back, card
+  // charges told, deposits to investments), so the numbers agree.
+  const fc = householdForecast({ txs, goals, installments, loans, categories, budgets, income, accounts, cards, cardPending, monthStartDay }, today);
   const v = verdict(fc);
   const detail = spendingDetail({ txs, categories, today });
   const year = yearTotals({ txs, categories, today });

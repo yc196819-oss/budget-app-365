@@ -54,5 +54,14 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'שופרסל', amount: 900, days: [12, 19, 26, 3], category_id: 'c-food', card_id: 'v1' }, { description: 'פז', amount: 350, days: [14, 28], category_id: 'c-car', card_id: 'v1' }],
     budgets: [{ category_id: 'c-food', monthly_amount: 3500 }, { category_id: 'c-car', monthly_amount: 800 }, { category_id: 'c-home', monthly_amount: 6100 }, { category_id: 'c-bills', monthly_amount: 800 }],
     cards: [{ id: 'v1', name: 'ויזה', billing_day: 10 }]
+  },
+  // 4. A couple in Petah Tikva, the month from the 10th; a brother pays back a loan.
+  shapira: {
+    key: 'shapira', today: '2026-12-04', startDay: 10, months: 7,
+    income: [{ description: 'משכורת', amount: 19000, day: 10 }],
+    fixed: [{ description: 'שכר דירה', amount: 6500, day: 12, category_id: 'c-home' }],
+    variable: [{ description: 'יוחננוף', amount: 800, days: [11, 18, 25, 2], category_id: 'c-food' }, { description: 'סינמה סיטי', amount: 160, days: [20], category_id: 'c-fun' }],
+    loans: [{ id: 'l1', direction: 'tome', counterparty: 'אח', amount: 6000, monthly_amount: 500, first_payment: '2026-10-20' }],
+    accounts: [{ id: 'a1', name: 'עו"ש', balance: 15000 }]
   }
 };
