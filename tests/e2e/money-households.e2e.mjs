@@ -23,3 +23,15 @@ test('round 6: the income step comes filled in from the salary lines, one tap sa
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 7: the budget suggestion keeps the rent whole', async () => {
+  const { page, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.shapira, '#/plans');
+  await page.getByRole('button', { name: 'לראות את ההצעה ולשמור' }).click();
+  const rent = page.locator('input[aria-label="תקציב לדיור"]');
+  await rent.waitFor();
+  assert.equal(await rent.inputValue(), '6500');
+  assert.match(await page.locator('.suggest-line', { hasText: 'דיור' }).innerText(), /₪6,500 · קבוע/);
+  assert.equal(await page.locator('input[aria-label="תקציב למזון"]').inputValue(), '3050');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
