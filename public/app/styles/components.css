@@ -116,6 +116,8 @@
 .cash { display: flex; flex-direction: column; gap: 10px; }
 .cash-head { display: flex; align-items: center; gap: 12px; }
 .cash-icon { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; background: var(--accent-tint); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.cash-acc { display: flex; align-items: center; gap: 10px; }
+.cash-acc-name { flex: 0 1 40%; min-width: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .att { display: flex; gap: 12px; align-items: flex-start; }
 .att-dot { width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; flex-shrink: 0; background: var(--tone); }
 .att-main { flex: 1; display: flex; flex-direction: column; gap: 3px; }
