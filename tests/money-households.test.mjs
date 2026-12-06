@@ -296,3 +296,18 @@ test('round 18: the advisor\'s "how much on the card" uses the same months as ev
   assert.equal(pm.allCreditCards.monthly[nov], 6700);
   assert.equal(s.last6Months[nov].expense, 5800 + 6700);
 });
+
+test('round 19: a bank file with one "זכות/חובה" column: the salary is income, not an expense', () => {
+  // The Ben-David family (made up) exports from a bank whose file has one
+  // signed column for money in and out.
+  const csv = [
+    'תאריך,יום ערך,תיאור התנועה,₪ זכות/חובה,₪ יתרה,אסמכתה',
+    '01/11/2026,01/11/2026,משכורת חברת הדר,"11,500.00","14,200.00",1001',
+    '03/11/2026,03/11/2026,הוראת קבע ועד בית,-250.00,"13,950.00",1002',
+    '05/11/2026,05/11/2026,העברה לבעל הדירה,"-4,800.00","9,150.00",1003',
+  ].join('\n');
+  const out = rowsToTransactions(parseCsv(csv));
+  assert.equal(out.length, 3);
+  // Before: all 3 were expenses (11,500 of salary counted as spending).
+  assert.deepEqual(out.map((t) => [t.type, t.amount]), [['income', 11500], ['expense', 250], ['expense', 4800]]);
+});
