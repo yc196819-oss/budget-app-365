@@ -144,3 +144,22 @@ test('round 17 (second Shabbat): a long history stays quick', async () => {
   usual(items); suggestNames(items, 'חל');
   assert.ok(performance.now() - t0 < 300);
 });
+
+test('round 18 (second Shabbat): − and + step an amount with its unit, the way it is bought', async () => {
+  const { stepQty, parseItem } = await import('../public/app/src/domain/shopping.js');
+  const cases = [
+    ['2 ק״ג עגבניות', '3 ק"ג', '1 ק"ג'],
+    ['חצי קילו שום', '1 ק"ג', null],
+    ['קילו וחצי עוף', '2 ק"ג', '1 ק"ג'],
+    ['1 ק"ג בשר טחון', '2 ק"ג', '0.5 ק"ג'],
+    ['500 גר גבינה', '600 גרם', '400 גרם'],
+    ['1.5 ליטר חלב', '2 ליטר', '1 ליטר'],
+    ['2 בקבוקי יין', '3 בקבוקים', ''],
+    ['6 פחיות קולה', '7 פחיות', '5 פחיות'],
+    ['3 חבילות מגבונים', '4 חבילות', '2 חבילות'],
+  ];
+  // Before: none of these could be stepped (both buttons greyed out).
+  const wrong = cases.filter(([line, up, down]) => { const { qty } = parseItem(line); return stepQty(qty, 1) !== up || stepQty(qty, -1) !== down; });
+  assert.deepEqual(wrong, []);
+  assert.equal(stepQty('100 גרם', -1), null);
+});

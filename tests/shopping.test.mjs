@@ -114,14 +114,15 @@ test('similarOnList: "חלב" while "חלב 3%" is on the list, and back; not th
   assert.equal(similarOnList(items, 'חלבה'), null);
 });
 
-test('stepQty: plain numbers step, nothing is one, units are typed', async () => {
+test('stepQty: plain numbers step, nothing is one, a ranged or named amount is typed', async () => {
   const { stepQty } = await import('../public/app/src/domain/shopping.js');
   assert.equal(stepQty('', 1), '2');
   assert.equal(stepQty(null, -1), '');
   assert.equal(stepQty('2', -1), '');
   assert.equal(stepQty('3', 1), '4');
   assert.equal(stepQty('×3', -1), '2');
-  assert.equal(stepQty('1 ק"ג', 1), null);
+  assert.equal(stepQty('2-3', 1), null);
+  assert.equal(stepQty('שישייה', 1), null);
 });
 
 test('listCost: the cheapest chain for the list, each thing\'s price there, and how many have a price at all', async () => {

@@ -381,13 +381,40 @@ export function similarOnList(items, name) {
 }
 
 // A quantity one step up or down: a plain number ("2", "×3") changes, with
-// nothing becoming 2 and 1 becoming nothing; anything else ("1 ק"ג") is left
-// as it is (null), to be typed.
+// nothing becoming 2 and 1 becoming nothing. A number with its unit steps
+// the way it is bought: kilos and liters by a whole one, or by a half below
+// one or from a half ("0.5 ק"ג" → "1 ק"ג", "1.5 ליטר" → "2 ליטר"), grams
+// and milliliters by 100, bottles or packs by one (down to one: nothing).
+// Anything else ("2-3", "שישייה") is left as it is (null), to be typed.
+const BY_HALF = new Set(['ק"ג', 'ליטר']);
+const BY_100 = new Set(['גרם', 'מ"ל']);
+const COUNTED = new Set(['בקבוקים', 'פחיות', 'חבילות', 'אריזות', 'קופסאות', 'שקיות', 'יחידות', 'מגשים', 'קרטונים']);
 export function stepQty(qty, by) {
   const s = String(qty || '').trim();
   if (!s) return by > 0 ? '2' : '';
   const m = s.match(/^[×x]?\s*(\d+)$/i);
-  if (!m) return null;
-  const n = Number(m[1]) + by;
-  return n <= 1 ? '' : String(Math.min(n, 99));
+  if (m) {
+    const n = Number(m[1]) + by;
+    return n <= 1 ? '' : String(Math.min(n, 99));
+  }
+  const u = s.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+  if (!u) return null;
+  const n = Number(u[1]);
+  const unit = u[2];
+  const round = (x) => String(Math.round(x * 10) / 10);
+  if (BY_HALF.has(unit)) {
+    const half = n < 1 || (by > 0 ? n % 1 !== 0 : n <= 1 || n % 1 !== 0);
+    const next = half ? Math.round((n + by * 0.5) * 2) / 2 : n + by;
+    return next < 0.5 || next > 99 ? null : round(next) + ' ' + unit;
+  }
+  if (BY_100.has(unit)) {
+    const next = n + by * 100;
+    return next < 100 || next > 9900 ? null : round(next) + ' ' + unit;
+  }
+  if (COUNTED.has(unit)) {
+    const next = n + by;
+    if (next > 99) return null;
+    return next <= 1 ? '' : round(next) + ' ' + unit;
+  }
+  return null;
 }
