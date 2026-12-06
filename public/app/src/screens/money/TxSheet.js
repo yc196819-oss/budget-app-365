@@ -6,7 +6,8 @@ import { CatIcon } from '../../components/CatIcon.js';
 import { dayLabel, sameMerchantIds, filterTxs, monthsBack, inMonth } from '../../domain/money.js';
 import { chainQuery } from '../../domain/spend.js';
 import { money } from '../../domain/format.js';
-import { setCategory, restoreCategories, deleteWithUndo, snapshot, markTransfer, updateTx, setNature, restoreNature } from '../../data/household.js';
+import { setCategory, restoreCategories, deleteWithUndo, snapshot, markTransfer, updateTx, setNature, restoreNature, keepBoth, forgetOk } from '../../data/household.js';
+import { notFixedKey } from '../../domain/recurring.js';
 import { isRefund, fromRefund } from '../../domain/moves.js';
 import { txEdit } from '../../domain/sources.js';
 import { listRules, saveRule } from '../../data/rules.js';
@@ -107,14 +108,27 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
   // marked on this line and the other lines of the same business, so the
   // home's "next two weeks", the forecast and the budget's pace count it.
   const fixed = tx.nature === 'fixed';
+  // auto_fixed: found as a monthly payment by the app (recurring.js), not
+  // marked by the household; "no" is kept as the business's 'nf:' key.
+  const auto = !!tx.auto_fixed;
   const toggleFixed = async () => {
     if (busy) return;
     setBusy(true);
     const ids = [tx.id, ...others.filter((id) => { const o = txs.find((t) => t.id === id); return o && o.type === tx.type; })];
+    const what = ids.length > 1 ? ids.length + ' תנועות של ' + tx.description : 'התנועה';
     try {
-      const before = await setNature(ids, fixed ? 'variable' : 'fixed');
-      const what = ids.length > 1 ? ids.length + ' תנועות של ' + tx.description : 'התנועה';
-      showToast(fixed ? what + ': לא קבוע' : what + ': תשלום קבוע', { undo: () => restoreNature(before).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
+      if (fixed) {
+        // Lines the household marked go back to variable; the business is
+        // not found as fixed again.
+        const marked = ids.filter((id) => { const o = txs.find((t) => t.id === id); return o && o.nature === 'fixed' && !o.auto_fixed; });
+        const before = marked.length ? await setNature(marked, 'variable') : [];
+        const key = notFixedKey(tx);
+        await keepBoth(key);
+        showToast(what + ': לא קבוע', { undo: () => Promise.all([forgetOk(key), before.length ? restoreNature(before) : null]).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
+      } else {
+        const before = await setNature(ids, 'fixed');
+        showToast(what + ': תשלום קבוע', { undo: () => restoreNature(before).catch(() => showToast('הביטול נכשל. נסו שוב.')) });
+      }
     } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
     setBusy(false);
   };
@@ -158,7 +172,7 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
       ${(refund || tx.spread === 'year') && html`<div><span>סוג</span><b>${tx.nature === 'fixed' ? 'קבועה' : refund ? 'החזר' : 'משתנה'}${tx.spread === 'year' ? ' · מחולקת על 12 חודשים' : ''}</b></div>`}
     </div>
     ${!refund && html`<label class="check tx-fixed"><input type="checkbox" checked=${fixed} disabled=${busy} onChange=${toggleFixed} />
-      <span style="display:flex;flex-direction:column"><b>${income ? 'הכנסה קבועה, כל חודש' : 'תשלום קבוע, כל חודש'}</b><span class="faint" style="font-size:12.5px">${others.length ? 'גם לשאר התנועות של ' + tx.description + '. ' : ''}${income ? 'כמו משכורת. כך נדע מתי היא צפויה.' : 'כמו שכר דירה, הלוואה או מנוי. כך נראה אותו מראש ב"בשבועיים הקרובים" ובתחזית.'}</span></span></label>`}
+      <span style="display:flex;flex-direction:column"><b>${income ? 'הכנסה קבועה, כל חודש' : 'תשלום קבוע, כל חודש'}</b><span class="faint" style="font-size:12.5px">${auto ? 'זיהינו שזה חוזר כל חודש בערך באותו סכום. לא נכון? מורידים את הסימון. ' : ''}${others.length ? 'גם לשאר התנועות של ' + tx.description + '. ' : ''}${income ? 'כמו משכורת. כך נדע מתי היא צפויה.' : 'כמו שכר דירה, הלוואה או מנוי. כך נראה אותו מראש ב"בשבועיים הקרובים" ובתחזית.'}</span></span></label>`}
     ${canNote && (note !== null
       ? html`<form class="card stack tx-edit tx-note-edit" onSubmit=${saveNote} aria-label="הערה על התנועה">
         <label>הערה<textarea class="input" rows="2" maxLength=${NOTE_MAX} value=${note} placeholder="למשל: מה זה? או: זה המתנה ליום הולדת" onInput=${(e) => setNote(e.currentTarget.value)} aria-label="הערה"></textarea></label>

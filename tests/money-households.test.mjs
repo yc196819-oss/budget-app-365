@@ -196,3 +196,22 @@ test('round 12: a business marked as a fixed payment: its new imported lines com
   const rows = toRows(fixedFromHistory(items, marked));
   assert.deepEqual(rows.map((r) => [r.description, r.nature]), [['שכר דירה אבי מימון', 'fixed'], ['שופרסל', 'variable']]);
 });
+
+test('round 13: payments that come every month are found as fixed without marking them', async () => {
+  const { recurringKeys, withRecurring } = await import('../public/app/src/domain/recurring.js');
+  const h = HOUSEHOLDS.amar;
+  // The phone bill moves a little: 99, 104, 97...
+  const raw = buildTxs(h).map((t, i) => (t.description === 'פרטנר תקשורת' ? { ...t, amount: [99, 104, 97, 101, 99][i % 5] } : t));
+  assert.ok(raw.every((t) => t.type === 'income' || t.nature !== 'fixed'));
+  const keys = [...recurringKeys(raw, todayOf(h))].sort();
+  // Rent, phone, gym (and the salary): not the market four times a month, not the dinner.
+  assert.deepEqual(keys, ['nf:הולמס פלייס', 'nf:פרטנר תקשורת', 'nf:שכר דירה'].sort());
+  const txs = withRecurring(raw, todayOf(h));
+  // Before: "the next two weeks" on 26.11 had only the salary; after: the rent too.
+  assert.deepEqual(upcoming({ txs: raw, cards: [], today: todayOf(h) }).map((u) => u.title), ['משכורת']);
+  assert.deepEqual(upcoming({ txs, cards: [], today: todayOf(h) }).map((u) => u.title), ['שכר דירה רחוב הרצל', 'משכורת']);
+  // The household said the gym is not fixed: it stays variable.
+  const no = withRecurring(raw, todayOf(h), new Set(['nf:הולמס פלייס']));
+  assert.ok(no.filter((t) => t.description === 'הולמס פלייס').every((t) => t.nature === 'variable' && !t.auto_fixed));
+  assert.ok(no.filter((t) => t.description === 'פרטנר תקשורת').every((t) => t.nature === 'fixed' && t.auto_fixed));
+});

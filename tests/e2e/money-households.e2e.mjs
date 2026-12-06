@@ -109,7 +109,25 @@ test('round 12: marking the rent as a fixed payment marks all its lines, and hom
   await page.goto(page.url().replace('#/money', '#/home'));
   const tile = page.locator('.calm-tile', { hasText: 'בשבועיים הקרובים' });
   await tile.waitFor();
-  assert.match(await tile.innerText(), /₪3,600/);
+  // The rent marked by hand (3,600) and the phone bill found as monthly (59).
+  assert.match(await tile.innerText(), /₪3,659/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('round 13: the gym is found as a monthly payment; "not fixed" is kept for the household', async () => {
+  const { page, db, errors } = await openMoneyHousehold(browser, server, HOUSEHOLDS.amar, '#/money');
+  await page.waitForSelector('.month-nav');
+  await page.locator('.row', { hasText: 'הולמס פלייס' }).first().click();
+  const box = page.locator('.tx-fixed input');
+  await box.waitFor();
+  assert.equal(await box.isChecked(), true);
+  assert.match(await page.locator('.tx-fixed').innerText(), /זיהינו שזה חוזר כל חודש/);
+  await box.uncheck();
+  await page.waitForFunction(() => !document.querySelector('.tx-fixed input').checked);
+  assert.deepEqual(db.tables.dupe_ok.map((r) => r.pair), ['nf:הולמס פלייס']);
+  // Nothing was written to the lines themselves.
+  assert.ok(db.tables.transactions.filter((t) => t.description === 'הולמס פלייס').every((t) => t.nature === 'variable'));
   assert.deepEqual(errors, []);
   await page.close();
 });

@@ -167,6 +167,11 @@ export function AdvisorPanel({ data, session, screen, startTalk = false }) {
     setBusy(true); setError(''); setSuggestions([]); setDraft(''); setOffer(false); setUpdated([]); setToDelete(null);
     let c = convRef.current;
     let answered = null;
+    // Made now, not just before the answer is asked for: "לעצור" shows as
+    // soon as the question is sent, and a tap while the summary is built
+    // (which can take a moment) must stop it too.
+    const ctl = new AbortController();
+    abort.current = ctl;
     try {
       if (!c || !c.id) {
         const row = await createConversation({ hid, userId: me, title: newTitle(msg, screen) });
@@ -187,7 +192,7 @@ export function AdvisorPanel({ data, session, screen, startTalk = false }) {
       const shopNow = owner ? (await loadShop()) || shop : null;
       const summary = shopNow ? { shopping: shopNow, ...base } : base;
       let raw = '';
-      abort.current = new AbortController();
+      if (ctl.signal.aborted) { const e = new Error('stopped'); e.name = 'AbortError'; throw e; }
       // A fix asked for: the transactions it is about go with the question,
       // and the advisor may propose changes (shown, made only on "כן").
       const earlier = c.messages.filter((m) => m.role === 'user' && !m.local).map((m) => m.text);
@@ -196,7 +201,7 @@ export function AdvisorPanel({ data, session, screen, startTalk = false }) {
       await streamReply({ summary, history, message: msg, authorName: realName(names[me]), authorGender: genderOf(data.genders, me), ...fixAsk, ...(pic ? { image: pic.data } : {}) }, (delta) => {
         raw += delta;
         setConv((cur) => cur && { ...cur, messages: cur.messages.map((m) => (m === aiMsg || (m.pending && m.role === 'ai') ? { ...m, text: parseReply(raw).text } : m)) });
-      }, abort.current.signal);
+      }, ctl.signal);
       // The numbers in the answer are the screen's numbers, exactly.
       const truths = truthsOf(summary);
       // And what the person wrote in this conversation ("1,380" stays 1,380).

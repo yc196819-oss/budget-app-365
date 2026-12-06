@@ -33,6 +33,7 @@ export function buildTxs(p) {
     for (const f of p.fixed || []) add({ type: 'expense', amount: f.amount, tx_date: iso(y, m, f.day), description: f.description, category_id: f.category_id, nature: f.marked === false ? 'variable' : 'fixed', account_id: f.account_id || null, card_id: f.card_id || null });
     for (const v of p.variable || []) for (const d of v.days) add({ type: 'expense', amount: v.amount, tx_date: iso(y, m, d), description: v.description, category_id: v.category_id, card_id: v.card_id || null, account_id: v.account_id || null });
   }
+  for (const e of p.extra || []) add({ type: 'expense', ...e });
   for (const mv of p.moved || []) for (const t of txs) if (t.description === mv.description && t.tx_date === mv.from) t.tx_date = mv.to;
   return txs.sort((a, b) => (a.tx_date < b.tx_date ? -1 : 1));
 }
@@ -110,6 +111,28 @@ export const HOUSEHOLDS = {
     key: 'biton', today: '2026-11-24', startDay: 1,
     income: [{ description: 'משכורת', amount: 10500, day: 1 }],
     fixed: [{ description: 'שכר דירה אבי מימון', amount: 3600, day: 1, category_id: 'c-home', marked: false }, { description: 'הוט מובייל', amount: 59, day: 28, category_id: 'c-bills', marked: false }],
-    variable: [{ description: 'שופרסל', amount: 600, days: [6, 16], category_id: 'c-food' }]
+    variable: [{ description: 'שופרסל', amount: 600, days: [6, 16], category_id: 'c-food' }],
+    // The rent goes out by hand, when they remember: on the 9th and the 8th in
+    // September and October, so it does not look like a standing payment.
+    moved: [{ description: 'שכר דירה אבי מימון', from: '2026-09-01', to: '2026-09-09' }, { description: 'שכר דירה אבי מימון', from: '2026-10-01', to: '2026-10-08' }]
+  },
+  // 13. A couple in Jerusalem who never marked anything: rent, a phone bill
+  // that moves a little, a gym, a monthly dinner out at changing prices.
+  amar: {
+    key: 'amar', today: '2026-11-26', startDay: 1,
+    income: [{ description: 'משכורת', amount: 15800, day: 2 }],
+    fixed: [
+      { description: 'שכר דירה רחוב הרצל', amount: 5900, day: 1, category_id: 'c-home', marked: false },
+      { description: 'פרטנר תקשורת', amount: 99, day: 12, category_id: 'c-bills', marked: false },
+      { description: 'הולמס פלייס', amount: 249, day: 20, category_id: 'c-fun', marked: false }
+    ],
+    variable: [{ description: 'מחנה יהודה', amount: 420, days: [3, 10, 17, 24], category_id: 'c-food' }],
+    // A dinner out once a month, a different sum each time.
+    extra: [
+      { description: 'מסעדת הדסון', amount: 380, tx_date: '2026-08-14', category_id: 'c-fun' },
+      { description: 'מסעדת הדסון', amount: 610, tx_date: '2026-09-11', category_id: 'c-fun' },
+      { description: 'מסעדת הדסון', amount: 240, tx_date: '2026-10-16', category_id: 'c-fun' },
+      { description: 'מסעדת הדסון', amount: 455, tx_date: '2026-11-13', category_id: 'c-fun' }
+    ]
   }
 };
