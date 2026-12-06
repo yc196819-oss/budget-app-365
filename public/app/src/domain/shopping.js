@@ -193,12 +193,12 @@ export function grouped(items) {
 // What this household buys again and again (from finished shoppings), most
 // often first, without what is already on the list.
 export function usual(items, limit = 8) {
-  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
+  const open = items.filter((i) => !i.cleared_at);
   const count = new Map();
   for (const i of items) {
     if (!i.cleared_at || !i.done) continue;
-    const k = key(i.name);
-    if (open.has(k)) continue;
+    if (onList(open, i.name)) continue;
+    const k = twinOf(count, i.name);
     const c = count.get(k) || { name: norm(i.name), n: 0, last: '' };
     c.n++;
     if (String(i.cleared_at) > c.last) { c.last = String(i.cleared_at); c.name = norm(i.name); }
@@ -212,12 +212,11 @@ export function previousList(items) {
   const cleared = items.filter((i) => i.cleared_at);
   if (!cleared.length) return [];
   const last = cleared.reduce((m, i) => (String(i.cleared_at) > m ? String(i.cleared_at) : m), '');
-  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
-  const seen = new Set();
+  const open = items.filter((i) => !i.cleared_at);
+  const seen = [];
   return cleared.filter((i) => String(i.cleared_at) === last).filter((i) => {
-    const k = key(i.name);
-    if (open.has(k) || seen.has(k)) return false;
-    seen.add(k);
+    if (onList(open, i.name) || seen.some((n) => key(n) === key(i.name) || sameThing(n, i.name))) return false;
+    seen.push(i.name);
     return true;
   });
 }
@@ -240,6 +239,23 @@ export function sameThing(a, b) {
     const t = stemOf(y[n]);
     return s.plural !== t.plural && s.stem.length >= 2 && s.stem === t.stem;
   });
+}
+
+// The key a name is counted under in `map`: an entry already there for one
+// or many of the same thing ("ביצה" counts with "ביצים"), else its own.
+// (Only names whose words share stems are compared, so a long history stays
+// quick: `map.twins` files the keys by their stems.)
+function twinOf(map, name) {
+  const k = key(name);
+  if (map.has(k)) return k;
+  const loose = k.split(' ').map((w) => stemOf(w).stem).join(' ');
+  if (!map.twins) map.twins = new Map();
+  const near = map.twins.get(loose) || [];
+  const hit = near.find((o) => sameThing(o, name));
+  if (hit) return hit;
+  near.push(k);
+  map.twins.set(loose, near);
+  return k;
 }
 
 // Already on the open list (so it is not added twice), also as one or many.
@@ -314,11 +330,10 @@ export function suggestList({ items = [], people = 2 } = {}) {
 export function suggestNames(items, typed, limit = 5) {
   const words = key(typed).split(' ').filter(Boolean);
   if (!words.length || words.join('').length < 2) return [];
-  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
   const seen = new Map();
   for (const i of items) {
-    const k = key(i.name);
-    if (!k) continue;
+    if (!key(i.name)) continue;
+    const k = twinOf(seen, i.name);
     const s = seen.get(k) || { name: norm(i.name), n: 0, last: '' };
     s.n += i.cleared_at ? 1 : 0;
     const at = String(i.cleared_at || i.created_at || '');
@@ -330,7 +345,7 @@ export function suggestNames(items, typed, limit = 5) {
     .filter(([k]) => k !== words.join(' ') && starts(k))
     .sort(([, a], [, b]) => b.n - a.n || b.last.localeCompare(a.last))
     .slice(0, limit)
-    .map(([k, s]) => ({ name: s.name, on: open.has(k) }));
+    .map(([, s]) => ({ name: s.name, on: onList(items, s.name) }));
 }
 
 // What most homes write, for a home with little history yet: "קוט" offers
