@@ -151,3 +151,17 @@ test('round 15: a yearly insurance can be spread over 12 months from its sheet',
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 16: the salary comes on the 10th: one tap starts the month on the 10th', async () => {
+  const h = { ...HOUSEHOLDS.mizrahi, startDay: 1, today: '2026-12-05' };
+  const { page, db, errors } = await openMoneyHousehold(browser, server, h, '#/plans');
+  const offer = page.locator('.month-start-offer');
+  await offer.waitFor();
+  assert.match(await offer.innerText(), /בדרך כלל ב-10 לחודש/);
+  assert.match(await offer.innerText(), /מ-10\.11 עד 9\.12/);
+  await offer.getByRole('button', { name: 'לספור מה-10' }).click();
+  await page.waitForFunction(() => !document.querySelector('.month-start-offer'));
+  assert.equal(db.tables.households[0].month_start_day, 10);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

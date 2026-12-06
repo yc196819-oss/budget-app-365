@@ -252,3 +252,14 @@ test('round 15: a yearly payment spread over 12 months: October is not a disaste
   // Before, it was a "big one-time expense" left out of the forecast.
   assert.deepEqual(forecast({ txs: raw, today: todayOf(h) }).skipped.map((t) => t.description), ['הראל ביטוח רכב שנתי']);
 });
+
+test('round 16: the salary comes on the 10th: the app offers to start the month on the 10th', async () => {
+  const { salaryDay } = await import('../public/app/src/domain/payday.js');
+  // Calendar month, main salary on the 10th (and a small one on the 1st).
+  const h = { ...HOUSEHOLDS.mizrahi, startDay: 1, today: '2026-12-05' };
+  assert.equal(salaryDay(buildTxs(h), todayOf(h)), 10);
+  // Salaries on the 1st: the calendar month fits, nothing offered.
+  assert.equal(salaryDay(buildTxs(HOUSEHOLDS.katz), todayOf(HOUSEHOLDS.katz)), null);
+  // One month of salary is not a habit yet.
+  assert.equal(salaryDay(buildTxs({ ...h, months: 1 }), todayOf(h)), null);
+});

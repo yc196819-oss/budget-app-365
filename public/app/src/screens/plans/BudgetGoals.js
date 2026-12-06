@@ -9,6 +9,8 @@ import { periodOf, periodBounds, dayOfPeriod, periodShare } from '../../domain/p
 import { showToast } from '../../lib/toast.js';
 import { Icon } from '../../components/Icon.js';
 import { SuggestSheet } from './SuggestSheet.js';
+import { salaryDay } from '../../domain/payday.js';
+import { readLocal, writeLocal } from '../../lib/storage.js';
 import { GoalSheet } from './GoalSheet.js';
 
 const toNumber = (v) => { const n = Number(String(v).replace(/[,₪\s]/g, '')); return Number.isFinite(n) ? n : null; };
@@ -24,6 +26,10 @@ export function BudgetGoals({ data, onTrip }) {
   const [sheet, setSheet] = useState(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  // The salary comes on the 10th and the month still starts on the 1st:
+  // offered once, in a tap (not offered again on this device after "no").
+  const noKey = 'start:no:' + (data.hid || '');
+  const [startNo, setStartNo] = useState(() => readLocal(noKey, '') === '1');
   const today = new Date();
   // The household's month: from its start day (1 = the calendar month).
   const startDay = data.monthStartDay || 1;
@@ -42,6 +48,7 @@ export function BudgetGoals({ data, onTrip }) {
   const people = data.people || null;
   const perPerson = (n) => (people && people > 1 ? money(n / people) + ' לנפש' : '');
   const left = averageLeft(data.txs, avg.months);
+  const payday = (data.monthStartDay || 1) === 1 && !startNo ? salaryDay(data.txs, today) : null;
 
   const choosePeople = async (n) => {
     try { await setPeople(n); setPeopleOpen(false); showToast('נשמר: ' + n + ' נפשות בבית'); } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
@@ -72,6 +79,15 @@ export function BudgetGoals({ data, onTrip }) {
       </div>
       <span class="muted" style="font-size:14px">כך נראה גם כמה יוצא לנפש, למשל באוכל.</span>
     </section>` : ''}
+
+    ${payday && !startOpen && html`<section class="card stack month-start-offer" style="gap:8px">
+      <b style="font-size:15px">המשכורת נכנסת אצלכם בדרך כלל ב-${payday} לחודש</b>
+      <span class="muted" style="font-size:14px;line-height:1.55">אפשר לספור את החודש מה-${payday} (עכשיו זה יהיה מ-${dm(periodBounds(periodOf(today, payday), payday).from)} עד ${dm(periodBounds(periodOf(today, payday), payday).until)}). כך "נשאר להוציא" מתחיל מחדש כשהמשכורת נכנסת, ולא ב-1 לחודש כשהיא כבר הוצאה בחלקה.</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn" style="width:auto" onClick=${() => chooseStart(payday)}>לספור מה-${payday}</button>
+        <button type="button" class="btn btn-ghost" style="width:auto" onClick=${() => { writeLocal(noKey, '1'); setStartNo(true); }}>להשאיר מה-1</button>
+      </span>
+    </section>`}
 
     ${startOpen && html`<section class="card stack month-start-card" style="gap:8px">
       <b style="font-size:15px">באיזה יום מתחיל אצלכם החודש?</b>
