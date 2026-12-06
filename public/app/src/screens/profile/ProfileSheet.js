@@ -7,7 +7,7 @@ import { setAiEnabled, autoLearn, setAutoLearn } from '../../lib/settings.js';
 import { useAiSetting } from '../advisor/useAiSetting.js';
 import { InviteButton } from '../../components/InviteButton.js';
 import { useEffect, useState } from 'preact/hooks';
-import { monthlyMailOn, setMonthlyMail } from '../../data/account.js';
+import { monthlyMailOn, setMonthlyMail, weeklyMailOn, setWeeklyMail } from '../../data/account.js';
 import { showToast } from '../../lib/toast.js';
 import { MemoriesView } from './MemoriesView.js';
 import { PushToggle } from '../../components/PushToggle.js';
@@ -40,6 +40,12 @@ export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTh
   const toggleMonthly = async (on) => {
     setMonthly(on);
     try { await setMonthlyMail(userId, on); } catch (_e) { setMonthly(!on); showToast('לא נשמר. נסו שוב.'); }
+  };
+  const [weeklyMail, setWeekly] = useState(null);
+  useEffect(() => { if (userId) weeklyMailOn(userId).then(setWeekly).catch(() => setWeekly(null)); }, [userId]);
+  const toggleWeekly = async (on) => {
+    setWeekly(on);
+    try { await setWeeklyMail(userId, on); } catch (_e) { setWeekly(!on); showToast('לא נשמר. נסו שוב.'); }
   };
   const isAdmin = useOwner(profile.email);
   if (view === 'memories') {
@@ -91,6 +97,11 @@ export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTh
         <span style="flex:1;display:flex;flex-direction:column"><b>סיכום חודשי במייל</b>
           <span class="muted" style="font-size:12px;line-height:1.5">בתחילת כל חודש: כמה נכנס ויצא, מה בלט, ו-3 דברים לחודש הבא.</span></span>
         <input type="checkbox" role="switch" checked=${monthly} onChange=${(e) => toggleMonthly(e.target.checked)} aria-label="סיכום חודשי במייל" />
+      </label>`}
+      ${weeklyMail !== null && html`<label class="check toggle-row">
+        <span style="flex:1;display:flex;flex-direction:column"><b>סיכום שבועי במייל</b>
+          <span class="muted" style="font-size:12px;line-height:1.5">בכל יום ראשון בערב: כמה יצא בשבוע לעומת שבוע רגיל, על מה הכי הרבה, ועד 3 החלטות קטנות לשבוע הקרוב.</span></span>
+        <input type="checkbox" role="switch" checked=${weeklyMail} onChange=${(e) => toggleWeekly(e.target.checked)} aria-label="סיכום שבועי במייל" />
       </label>`}
       <button type="button" class="btn btn-ghost" onClick=${() => setView('security')}><${Icon} name="shield" />האבטחה שלך: כניסה בשני שלבים ומכשירים</button>
       <${InstallCard} always=${true} />

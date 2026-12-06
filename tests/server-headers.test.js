@@ -259,6 +259,9 @@ test('the stop-these-emails link: a wrong one changes nothing', async () => {
   assert.equal(bad.status, 400);
   const post = await fetch(BASE + '/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'u=x&t=y&k=news' });
   assert.equal(post.status, 400);
+  // The weekly summary's own link: a wrong token changes nothing either.
+  const weekly = await fetch(BASE + '/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'u=3f1c2b4a-1111-2222-3333-444455556666&t=' + 'a'.repeat(32) + '&k=weekly' });
+  assert.equal(weekly.status, 400);
 });
 
 test('tell your friends: both endpoints need a signed-in person', async () => {
