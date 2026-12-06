@@ -1261,3 +1261,19 @@ test('emails to users: when nothing went out, the board says so instead of "done
   assert.equal(await c.locator('.mail-steps .st-ok').count() < 3, true, 'no ✓ on "done"');
   await page.close();
 });
+
+test('the weekly summary by email: off at first, one switch turns it on and it is saved', async () => {
+  const { page, db, errors } = await open();
+  await page.click('button[aria-label="פרופיל והגדרות"]');
+  const sw = page.locator('input[aria-label="סיכום שבועי במייל"]');
+  await sw.waitFor();
+  assert.equal(await sw.isChecked(), false);
+  await sw.check();
+  await page.waitForFunction(() => true);
+  await page.waitForTimeout(300);
+  const row = (db.tables.mail_prefs || []).find((r) => r.user_id);
+  assert.equal(row && row.weekly, true);
+  assert.equal(row.monthly, undefined, 'the monthly choice is left as it was');
+  assert.deepEqual(errors, []);
+  await page.close();
+});

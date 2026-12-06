@@ -721,7 +721,7 @@ const mailButton = (href, label) => '<table role="presentation" cellpadding="0" 
 
 // One link per person that turns the monthly email off, without signing in.
 // kind: 'monthly' (the monthly summary) or 'news' (the getting-started emails).
-const UNSUB_KINDS = ['monthly', 'news'];
+const UNSUB_KINDS = ['monthly', 'news', 'weekly'];
 function unsubToken(userId, secret, kind = 'monthly') { return crypto.createHmac('sha256', String(secret || 'x')).update(kind + ':' + String(userId)).digest('hex').slice(0, 32); }
 function unsubOk(userId, token, secret, kind = 'monthly') {
   if (!UNSUB_KINDS.includes(kind)) return false;
