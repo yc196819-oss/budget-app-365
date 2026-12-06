@@ -102,8 +102,10 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
       if (inMonths.size < 2 || group.length > inMonths.size) continue;
       const amounts = group.map((o) => o.a).sort((p, q) => p - q);
       const amount = amounts[Math.floor(amounts.length / 2)];
-      // Already here this month (about the same sum, same category), or already expected as a fixed line.
-      if (list.some((o) => o.k === now && near(o.a, amount))) continue;
+      // Already here this month (about the same sum, same category and payee:
+      // two kindergartens of the same price are two payments), or already
+      // expected as a fixed line.
+      if (list.some((o) => o.k === now && near(o.a, amount) && payee(o))) continue;
       if (skip.some((f) => f.category_id === cat && near(Number(f.amount) || 0, amount))) continue;
       const days = group.map((o) => o.day).sort((p, q) => p - q);
       out.push({ category_id: cat, description: x.t.description || '', amount, day: days[Math.floor(days.length / 2)] });
