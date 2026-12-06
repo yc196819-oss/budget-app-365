@@ -63,10 +63,17 @@ const WEIGHTS = ['ק"ג', 'קג', 'קילו', 'גרם', 'מ"ל', 'ליטר'];
 // "1 ק"ג עגבניות" -> { name, qty }.
 // A line pasted from a message: its bullet, numbering ("1.", "2)"), check
 // marks and emoji are not part of the name.
+// A line copied from a WhatsApp chat keeps its time and sender
+// ("[10:01, 5.12.2026] דנה: שמנת", "5.12.26, 10:01 - דנה: שמנת"), and a
+// note's checkbox ("[ ]", "[x]"): neither is part of the name.
+const CHAT_STAMP = /^\s*(?:\[[^\]]*\d{1,2}:\d{2}[^\]]*\]|(?:\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*)?\d{1,2}:\d{2}(?:\s*[AaPp][Mm])?\s*[-–])\s*(?:[^:\n]{1,30}:\s*)?/;
 export function cleanLine(text) {
   return norm(String(text || '')
+    .replace(CHAT_STAMP, '')
     .replace(/\p{Extended_Pictographic}|[\u2600-\u27BF\uFE0F\u200d]/gu, ' ')
+    .replace(/^\s*\[\s*[xXvV✓]?\s*\]\s*/, '')
     .replace(/^\s*(?:[-–—•*·▪◦●○■□☐✓→>]+\s*|\d{1,2}\s*[.)]\s+)/, '')
+    .replace(/^(\d{1,2})\s*[-–—]\s+/, '$1 ')
     .replace(/[,;.]+\s*$/, ''));
 }
 export function parseItem(text) {
@@ -145,7 +152,10 @@ export function parseItem(text) {
 export function pastedList(text) {
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length < 2) return null;
-  return lines.filter((l) => !/:\s*$/.test(l)).map(cleanLine).filter(Boolean).join(', ');
+  // "1 - חלב", "2 - לחם", "3 - ביצים" is numbering; "3 - קוטג׳" alone is three.
+  const nums = lines.map((l) => (l.match(/^(\d{1,2})\s*[-–—]\s+/) || [])[1]).filter(Boolean).map(Number);
+  const numbered = nums.length >= 2 && nums.every((n, i) => n === i + 1);
+  return lines.filter((l) => !/:\s*$/.test(l)).map((l) => cleanLine(numbered ? l.replace(/^\d{1,2}\s*[-–—]\s+/, '') : l)).filter(Boolean).join(', ');
 }
 
 // "לחם ועגבניות" is two things, but "תה ויסוצקי" is one: a part after "ו"
@@ -165,7 +175,8 @@ function splitAnd(chunk) {
 export function parseItems(text) {
   return String(text || '')
     // A heading line ("רשימה לשבת:") is not an item.
-    .split('\n').filter((l) => !/:\s*$/.test(l.trim())).join('\n')
+    // (nor a WhatsApp time and sender, whose comma would split it)
+    .split('\n').filter((l) => !/:\s*$/.test(l.trim())).map((l) => l.replace(CHAT_STAMP, '')).join('\n')
     .split(/[,\n،;]|\s+וגם\s+/)
     .flatMap(splitAnd)
     .map(parseItem)
