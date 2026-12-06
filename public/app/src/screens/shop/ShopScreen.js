@@ -374,6 +374,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const saveEdit = async (i, name, qty) => {
     setEditing(null);
     if (name === i.name && (qty || null) === (i.qty || null)) return;
+    // Renamed to a thing that is already on the list: said, not saved twice.
+    const twin = name !== i.name ? onListAs(open.filter((x) => x.id !== i.id), name) : null;
+    if (twin) { showToast(twin + ' כבר ברשימה. אפשר לשנות שם אחר או להוריד אחד מהם.'); return; }
     const patch = { name, qty, aisle: name === i.name ? i.aisle : aisleOf(name) };
     shop.patch((all) => all.map((x) => (x.id === i.id ? { ...x, ...patch } : x)));
     try { await updateItem(i.id, patch); track('shop_edit'); } catch (_e) { shop.reload(); showToast('לא נשמר. נסו שוב.'); }
