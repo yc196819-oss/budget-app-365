@@ -131,3 +131,23 @@ test('round 13: the gym is found as a monthly payment; "not fixed" is kept for t
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 15: a yearly insurance can be spread over 12 months from its sheet', async () => {
+  const { page, db, errors } = await openMoneyHousehold(browser, server, { ...HOUSEHOLDS.peretz, today: '2026-10-20', variable: [{ ...HOUSEHOLDS.peretz.variable[0], amount: 180 }] }, '#/money');
+  await page.waitForSelector('.month-nav');
+  await page.locator('.row', { hasText: 'הראל ביטוח רכב שנתי' }).first().click();
+  const box = page.locator('.tx-year input');
+  await box.waitFor();
+  assert.match(await page.locator('.tx-year').innerText(), /₪300 בכל חודש/);
+  await box.check();
+  await page.waitForFunction(() => document.querySelector('.tx-year input').checked);
+  assert.equal(db.tables.transactions.find((t) => t.description === 'הראל ביטוח רכב שנתי').spread, 'year');
+  // A small purchase (180) has no such choice.
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.sheet'));
+  await page.locator('.row', { hasText: 'שופרסל' }).first().click();
+  await page.waitForSelector('.tx-fixed');
+  assert.equal(await page.locator('.tx-year').count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
