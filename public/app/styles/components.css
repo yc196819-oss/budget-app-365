@@ -2671,3 +2671,8 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
   body.pp-on .shell-main { margin-left: min(560px, 46vw); }
 }
 @media (prefers-reduced-motion: reduce) { .price-layer { animation: none; } }
+
+/* money, "fixed charges": every payment that comes once a month */
+.fixed-rises { display: flex; flex-direction: column; gap: 4px; background: var(--warn-tint); font-size: 14px; line-height: 1.5; }
+.fixed-rises b { color: var(--text); }
+.fixed-note { font-size: 12px; line-height: 1.5; }
