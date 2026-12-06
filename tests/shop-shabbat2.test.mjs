@@ -163,3 +163,15 @@ test('round 18 (second Shabbat): − and + step an amount with its unit, the way
   assert.deepEqual(wrong, []);
   assert.equal(stepQty('100 גרם', -1), null);
 });
+
+test('round 19 (second Shabbat): lines copied from a WhatsApp chat or a note lose the time, the sender and the checkbox', async () => {
+  const { pastedList, parseItems } = await import('../public/app/src/domain/shopping.js');
+  const pasted = ['[12/5/26, 10:01] דנה: שמנת', '[10:02, 5.12.2026] יוסי כהן: קפה', '12:03 - יוסי: סוכר', '5.12.26, 10:04 - דנה: 2 חלב', '12/5/26, 9:15 PM - Dana: מלח', '[ ] פסטה', '[x] טונה', '3 - קוטג׳'].join('\n');
+  const names = parseItems(pastedList(pasted)).map((i) => i.name + (i.qty ? ' ' + i.qty : ''));
+  // Before: 0 of these 8 lines came in right (12 items such as "[12/5/26", ":01] דנה: שמנת", "[ ] פסטה", "- קוטג׳").
+  assert.deepEqual(names, ['שמנת', 'קפה', 'סוכר', 'חלב ×2', 'מלח', 'פסטה', 'טונה', 'קוטג׳ ×3']);
+  // One copied message pasted on its own line.
+  assert.deepEqual(parseItems('[10:02, 5.12.2026] יוסי: שמנת, קפה').map((i) => i.name), ['שמנת', 'קפה']);
+  // A numbered list with dashes is numbering, not amounts.
+  assert.equal(pastedList('1 - חלב\n2 - לחם\n3 - ביצים'), 'חלב, לחם, ביצים');
+});
