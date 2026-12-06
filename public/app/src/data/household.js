@@ -1,6 +1,7 @@
 import { withoutSaved } from '../domain/sources.js';
 import { isTransfer, asTransfer, typeBefore } from '../domain/transfers.js';
 import { withPayday } from '../domain/payday.js';
+import { withRecurring } from '../domain/recurring.js';
 import { sb } from '../lib/supabase.js';
 import { track, reportError } from '../lib/telemetry.js';
 import { addMissingCategories } from './onboarding.js';
@@ -61,8 +62,10 @@ export function snapshot() {
     refreshing: state.refreshing,
     // Money moved between the household's own accounts is neither spent nor
     // earned: every screen counts txs, and the transfers are kept apart.
-    // A salary paid a few days early is counted in the month it pays for.
-    txs: withPayday(state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && !ofApartment(t)), startDayOf(state.monthStartDay)),
+    // A salary paid a few days early is counted in the month it pays for;
+    // a payment that comes every month counts as fixed (recurring.js),
+    // unless the household said it is not.
+    txs: withRecurring(withPayday(state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && !ofApartment(t)), startDayOf(state.monthStartDay)), new Date(), new Set(state.dupeOk || [])),
     apartmentTxs: state.aptAccounts.size ? state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && ofApartment(t)) : [],
     transfers: state.txs.filter((t) => !state.hidden.has(t.id) && isTransfer(t)),
     categories: state.categories,
@@ -362,6 +365,14 @@ export async function keepBoth(pair) {
   state.dupeOk = [...new Set([...(state.dupeOk || []), pair])];
   emit();
   const { error } = await sb.from('dupe_ok').upsert({ household_id: state.hid, pair }, { onConflict: 'household_id,pair' });
+  if (error) throw error;
+}
+
+// Takes back a keepBoth (the undo of "this is not a fixed payment").
+export async function forgetOk(pair) {
+  state.dupeOk = (state.dupeOk || []).filter((p) => p !== pair);
+  emit();
+  const { error } = await sb.from('dupe_ok').delete().eq('household_id', state.hid).eq('pair', pair);
   if (error) throw error;
 }
 
