@@ -263,3 +263,23 @@ test('round 16: the salary comes on the 10th: the app offers to start the month 
   // One month of salary is not a habit yet.
   assert.equal(salaryDay(buildTxs({ ...h, months: 1 }), todayOf(h)), null);
 });
+
+test('round 17: "months in the red" counts the household\'s own months', async () => {
+  const { minusStreak } = await import('../public/app/src/domain/home.js');
+  // The Mor family (made up): month from the 10th, salary 10,000 on the 10th,
+  // rent 9,000 on the 12th, and a 3,000 car repair on the 5th of Nov and Dec.
+  const L = (d, amount, type, description) => ({ id: d + description, tx_date: d, amount, type, description, category_id: type === 'income' ? 'c-inc' : 'c-home', household_id: 'h' });
+  const txs = [
+    L('2026-10-10', 10000, 'income', 'משכורת'), L('2026-11-10', 10000, 'income', 'משכורת'), L('2026-12-10', 10000, 'income', 'משכורת'),
+    L('2026-10-12', 9000, 'expense', 'שכר דירה'), L('2026-11-12', 9000, 'expense', 'שכר דירה'),
+    L('2026-11-05', 3000, 'expense', 'מוסך'), L('2026-12-05', 3000, 'expense', 'מוסך'),
+  ];
+  const today = new Date(2026, 11, 12);
+  // Its own months (10.10–9.11 and 10.11–9.12) each spent 12,000 of 10,000:
+  // two months in a row in the red, so home shows the red card (needs 2).
+  assert.equal(minusStreak(txs, today, 10), 2);
+  // Before, it counted calendar months: October looked fine, so only 1 and no card.
+  assert.equal(minusStreak(txs, today), 1);
+  const items = attention({ txs, budgets: [], categories: [], cards: [], today, startDay: 10, plan: monthPlan({ txs, budgets: [], categories: [], today, startDay: 10 }) });
+  assert.ok(items.some((x) => x.kind === 'streak'));
+});
