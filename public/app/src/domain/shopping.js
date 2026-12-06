@@ -2,6 +2,7 @@
 // remembered from one shopping to the next. Pure.
 
 import { plainLetters } from './produce.js';
+import { dayOfPeriod } from './period.js';
 
 // The store's departments, in the order most stores are walked.
 export const AISLES = [
@@ -260,10 +261,12 @@ export function listText(items) {
 
 // How much is left for the supermarket per week until the month ends, so
 // the budget lasts: what is left divided by the weeks left (at least one).
-export function perWeek(left, today = new Date()) {
+// (The household's own month: with a month starting on the 10th, on the 5th
+// there are 5 days left, not 26.)
+export function perWeek(left, today = new Date(), startDay = 1) {
   if (!(left > 0)) return 0;
-  const end = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const daysLeft = end - today.getDate() + 1;
+  const { day, days } = dayOfPeriod(today, startDay);
+  const daysLeft = days - day + 1;
   return Math.floor(left / Math.max(1, daysLeft / 7));
 }
 
