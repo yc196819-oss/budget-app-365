@@ -142,5 +142,15 @@ export const HOUSEHOLDS = {
     fixed: [{ description: 'ארנונה עיריית כרמיאל', amount: 520, day: 5, category_id: 'c-bills' }],
     variable: [{ description: 'שופרסל', amount: 650, days: [4, 14, 24], category_id: 'c-food' }],
     extra: [{ description: 'הראל ביטוח רכב שנתי', amount: 3600, tx_date: '2026-10-07', category_id: 'c-car' }]
+  },
+  // 18. A family in Netanya, the month from the 10th, everything on one card;
+  // a new laptop bought on the 5th of December (still "their November").
+  avraham: {
+    key: 'avraham', today: '2026-12-15', startDay: 10,
+    income: [{ description: 'משכורת', amount: 15000, day: 10 }],
+    fixed: [{ description: 'שכר דירה', amount: 5800, day: 11, category_id: 'c-home' }],
+    variable: [{ description: 'רמי לוי', amount: 1200, days: [3, 6], category_id: 'c-food', card_id: 'm1' }, { description: 'סופר פארם', amount: 300, days: [20], category_id: 'c-health', card_id: 'm1' }],
+    extra: [{ description: 'KSP מחשב נייד', amount: 4000, tx_date: '2026-12-05', category_id: 'c-fun', card_id: 'm1' }],
+    cards: [{ id: 'm1', name: 'מאסטרקארד', billing_day: 2 }]
   }
 };

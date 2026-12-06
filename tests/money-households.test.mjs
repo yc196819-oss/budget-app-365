@@ -283,3 +283,16 @@ test('round 17: "months in the red" counts the household\'s own months', async (
   const items = attention({ txs, budgets: [], categories: [], cards: [], today, startDay: 10, plan: monthPlan({ txs, budgets: [], categories: [], today, startDay: 10 }) });
   assert.ok(items.some((x) => x.kind === 'streak'));
 });
+
+test('round 18: the advisor\'s "how much on the card" uses the same months as everything else', () => {
+  const h = HOUSEHOLDS.avraham;
+  const s = buildSummary({ txs: buildTxs(h), categories: CATEGORIES, budgets: [], cards: h.cards, today: todayOf(h), monthStartDay: h.startDay });
+  const pm = s.spendingByPaymentMethod;
+  // The same month names as last6Months ("נובמבר (10.11 עד 9.12)").
+  assert.deepEqual(pm.months.map((m) => m.replace(' (עד היום)', '')), s.last6Months.map((m) => m.month));
+  // Their November: 300 + 1,200 + 1,200 + the 4,000 laptop = 6,700 on the card
+  // (before: calendar November, 2,700, while last6Months said 12,500 spent).
+  const nov = pm.months.length - 2;
+  assert.equal(pm.allCreditCards.monthly[nov], 6700);
+  assert.equal(s.last6Months[nov].expense, 5800 + 6700);
+});
