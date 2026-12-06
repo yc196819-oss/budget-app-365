@@ -316,9 +316,13 @@ const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כו�
 // product, but the plain one comes first when the list says just "במבה".
 const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
 const FLAVOUR_ALL = new RegExp(FLAVOUR.source, 'g');
+// Tea comes in endless tastes: plain "תה" (or a brand's tea) is the plain
+// black or green one, not Earl Grey, lemon verbena or salted-caramel chai.
+const TEA_TASTE = /ארל גריי|מליסה|לימונית|וניל|צ['׳]?אי|קרמל|מנגו|יסמין|פירות|תות|אפרסק|ליצ['׳]?י|רויבוס|הדרים|קינמון|דבש|תפוז|פטל|חליטה|צמחים|אוכמניות|דובדבן|רימון|פסיפלורה|ורדים|קוקוס/g;
 export function flavoured(name, query) {
-  const found = String(name || '').match(FLAVOUR_ALL);
-  if (!found) return false;
+  const tea = /^תה(\s|$)/.test(String(query || '').trim());
+  const found = [...(String(name || '').match(FLAVOUR_ALL) || []), ...(tea ? String(name || '').match(TEA_TASTE) || [] : [])];
+  if (!found.length) return false;
   // Asked for one of its flavours: it is what they want.
   return !found.some((f) => String(query || '').includes(f.trim()));
 }
