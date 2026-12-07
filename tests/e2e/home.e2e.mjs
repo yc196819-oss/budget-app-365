@@ -224,3 +224,34 @@ test('with reduced motion the finished picture shows at once', async () => {
   assert.equal(await page.locator('.splash-word').evaluate((el) => getComputedStyle(el).opacity), '1');
   await context.close();
 });
+
+test('before the app\'s code arrives, the page already draws the opening picture (not a blinking title), and the app carries on with the same one', async () => {
+  // No service worker: the app's code comes from the (slow) server.
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await mockSupabase(page, makeFakeDb());
+  await signIn(page, server.base);
+  let releaseCode;
+  const code = new Promise((r) => { releaseCode = r; });
+  await page.route('**/app/src/main.js', async (r) => { await code; return r.fallback(); });
+  let releaseData;
+  const data = new Promise((r) => { releaseData = r; });
+  await page.route('**/rest/v1/transactions*', async (r) => { await data; return r.fallback(); });
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cache:')).forEach((k) => localStorage.removeItem(k)));
+  page.goto(server.base + '/app/?boot=1#/home').catch(() => {});
+  await page.waitForSelector('.boot-art.is-on .splash-pic:not([hidden]) svg');
+  const art = await page.locator('.boot-art .splash').getAttribute('data-art');
+  assert.ok(['house', 'plant', 'wallet'].includes(art));
+  assert.equal(await page.locator('.boot-fallback').isVisible(), false, 'the plain title is not shown');
+  assert.equal(await page.locator('.boot-art .splash svg:visible').count(), 1, 'one picture at a time');
+  await page.waitForTimeout(1500);
+  releaseCode();
+  await page.waitForFunction(() => !document.querySelector('.boot-art') && document.querySelector('.splash svg'));
+  assert.equal(await page.locator('.splash').getAttribute('data-art'), art, 'the same picture');
+  // The app's picture runs on the page's clock from the moment the page drew it.
+  const drift = await page.locator('.splash .splash-sub').first().evaluate((el) => Math.abs(el.getAnimations().find((a) => a.animationName === 'sp-breathe').startTime - window.__bootT));
+  assert.ok(drift < 50, 'the drawing carries on, it does not start over: ' + drift);
+  releaseData();
+  await page.waitForSelector('.hero');
+  await context.close();
+});
