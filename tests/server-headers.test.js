@@ -276,6 +276,16 @@ test('installed or not, everyone gets the same version: the service worker is ve
   const sw = await res.text();
   assert.match(sw, /const CACHE = 'budget-app-[0-9a-f]{12}';/);
   assert.doesNotMatch(sw, /budget-app-dev/);
+  // Each module carries a hash of its content, so a deploy refetches only
+  // the files that changed, and a normal open asks the server for none.
+  const files = JSON.parse(sw.match(/const FILES = (\{.*\});/)[1]);
+  const fs = require('fs');
+  const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'public', 'app', 'src', 'main.js'));
+  assert.equal(files['/app/src/main.js'], require('crypto').createHash('sha256').update(main).digest('hex').slice(0, 12));
+  assert.ok(Object.keys(files).some((k) => k.startsWith('/app/styles/')));
+  assert.ok(Object.keys(files).length > 100);
+  assert.ok(!Object.keys(files).some((k) => k.endsWith('index.html')));
 });
 
 test('the advisor is told whether the person is on a phone or a computer', async () => {
