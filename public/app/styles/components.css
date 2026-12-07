@@ -2676,3 +2676,10 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .fixed-rises { display: flex; flex-direction: column; gap: 4px; background: var(--warn-tint); font-size: 14px; line-height: 1.5; }
 .fixed-rises b { color: var(--text); }
 .fixed-note { font-size: 12px; line-height: 1.5; }
+
+/* ═══ the opening picture before the app's code arrives (boot.js) ═══ */
+.boot.boot-art { animation: none; }
+.boot-art .splash { display: none; }
+.boot-art.is-on .splash { display: flex; }
+.boot-art.is-on .boot-fallback { display: none; }
+.boot-art .boot-fallback { animation: pulse 1.4s ease-in-out infinite; }

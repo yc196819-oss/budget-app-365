@@ -159,9 +159,13 @@ function inlineScriptHash(file, type) {
     return '';
   }
 }
+// The opening picture's few lines of script go inside the page itself (no
+// request to wait for behind the app's modules); the policy allows exactly them.
+const BOOT_JS = fs.readFileSync(path.join(NEW_APP_DIR, 'boot.js'), 'utf8');
+const BOOT_JS_HASH = "'sha256-" + crypto.createHash('sha256').update(BOOT_JS).digest('base64') + "'";
 const NEW_APP_CSP = [
   "default-src 'self'",
-  ("script-src 'self' " + inlineScriptHash(path.join(NEW_APP_DIR, 'index.html'), 'importmap')).trim(),
+  ("script-src 'self' " + inlineScriptHash(path.join(NEW_APP_DIR, 'index.html'), 'importmap') + ' ' + BOOT_JS_HASH).replace(/\s+/g, ' ').trim(),
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data: blob: https://images.openfoodfacts.org",
@@ -4550,13 +4554,32 @@ function listModules(dir, base) {
     ? listModules(path.join(dir, e.name), base + e.name + '/')
     : e.name.endsWith('.js') ? [base + e.name] : []));
 }
+// The opening picture, drawn by the page itself before the app's code
+// arrives: the three drawings of the app's own Splash, made into HTML once at
+// start. boot.js shows the one whose turn it is. Until this is ready (or if it
+// fails) the page keeps its plain title.
+let BOOT_HTML = null;
+const BOOT_READY = import(require('url').pathToFileURL(path.join(NEW_APP_DIR, 'src/components/Splash.js')).href)
+  .then(({ ARTS, PICS, LINES }) => {
+    const { renderStatic } = require('./server/static-render');
+    const { h } = require('preact');
+    const pics = ARTS.map((a) => `<div class="splash-pic" data-pic="${a}" hidden>${renderStatic(h(PICS[a], {}))}</div>`).join('');
+    const subs = ARTS.map((a) => `<div class="splash-sub" aria-hidden="true" data-sub="${a}" hidden>${LINES[a]}</div>`).join('');
+    BOOT_HTML = '<div class="boot boot-art" role="status"><div class="splash loading" aria-busy="true"><span class="sr-only">טוען…</span>'
+      + pics + '<div class="splash-word">התקציב שלנו</div>' + subs + '</div>'
+      + '<span class="display boot-word boot-fallback">התקציב שלנו</span></div>';
+    APP_SHELL = null;
+  })
+  .catch((e) => console.warn('opening picture not prerendered:', e.message));
 let APP_SHELL = null;
 function appShell() {
   if (APP_SHELL && process.env.NODE_ENV === 'production') return APP_SHELL;
   const html = fs.readFileSync(path.join(NEW_APP_DIR, 'index.html'), 'utf8');
   const mods = ['/app/vendor/preact.js', '/app/vendor/hooks.js', '/app/vendor/htm.js', ...listModules(path.join(NEW_APP_DIR, 'src'), '/app/src/')];
   const links = mods.map((m) => `<link rel="modulepreload" href="${m}">`).join('\n');
-  APP_SHELL = html.replace('<script type="module"', links + '\n<script type="module"');
+  let shell = html.replace('<script type="module"', links + '\n<script type="module"');
+  if (BOOT_HTML) shell = shell.replace(/<div id="root">[\s\S]*?<\/div><\/div>/, () => '<div id="root">' + BOOT_HTML + '</div>\n<script>' + BOOT_JS + '</script>');
+  APP_SHELL = shell;
   return APP_SHELL;
 }
 
