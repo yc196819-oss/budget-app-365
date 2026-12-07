@@ -1,13 +1,13 @@
 import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
-import { grouped } from '../../domain/shopping.js';
+import { grouped, parseItems } from '../../domain/shopping.js';
 
 // In the store: the list on the whole screen, big tiles department by
 // department, a tap marks a thing as bought (and again to undo), how much is
 // left at the top. The screen is kept on while it is open (where the phone
 // allows it), and lets go when it closes.
-export function StoreMode({ items, onToggle, onFinish, onClose }) {
+export function StoreMode({ items, onToggle, onFinish, onClose, onAdd = null }) {
   const [hide, setHide] = useState(false);
   const lock = useRef(null);
   const box = useRef(null);
@@ -28,7 +28,7 @@ export function StoreMode({ items, onToggle, onFinish, onClose }) {
     const esc = (e) => {
       if (e.key === 'Escape') { onClose(); return; }
       if (e.key !== 'Tab' || !box.current) return;
-      const all = [...box.current.querySelectorAll('button:not([disabled])')];
+      const all = [...box.current.querySelectorAll('button:not([disabled]), input')];
       if (!all.length) return;
       const first = all[0];
       const last = all[all.length - 1];
@@ -58,6 +58,15 @@ export function StoreMode({ items, onToggle, onFinish, onClose }) {
     }
     onToggle(i);
   };
+  // Remembered in the aisle: added to the list without leaving the store screen.
+  const [text, setText] = useState('');
+  const addHere = async (e) => {
+    e.preventDefault();
+    const list = parseItems(text);
+    if (!list.length) return;
+    setText('');
+    await onAdd(list);
+  };
   const at = (i) => String(i.created_at || '');
   const groups = grouped(items).map((g) => ({ ...g, items: [...g.items].sort((x, y) => at(x).localeCompare(at(y)) || String(x.id).localeCompare(String(y.id))) }));
   const open = items.filter((i) => !i.cleared_at);
@@ -83,6 +92,10 @@ export function StoreMode({ items, onToggle, onFinish, onClose }) {
         </section>`;
       })}
       ${done === open.length && open.length > 0 && html`<p class="store-all" role="status">הכל נקנה.</p>`}
+      ${onAdd && html`<form class="store-add" onSubmit=${addHere}>
+        <input class="input" value=${text} onInput=${(e) => setText(e.currentTarget.value)} maxLength="300" aria-label="נזכרתם במשהו? להוסיף לרשימה" placeholder="נזכרתם במשהו? להוסיף" />
+        <button type="submit" class="btn btn-ghost" disabled=${!text.trim()}>להוסיף</button>
+      </form>`}
     </div>
     ${done > 0 && html`<footer class="store-foot"><button type="button" class="btn" onClick=${() => { onFinish(); onClose(); }}>סיימתי לקנות (${done} נקנו)</button></footer>`}
   </div>`;

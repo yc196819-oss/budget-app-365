@@ -65,6 +65,19 @@ test('monthPlan: budget left, pace and the end-of-month forecast', () => {
   assert.equal(p.dayPct, 48);
 });
 
+test('monthPlan: what fits in the next 7 days, and none in the last week', () => {
+  const budgets = [{ category_id: 'food', monthly_amount: 3100 }];
+  const p = monthPlan({ txs: [tx({ amount: 400, tx_date: '2026-10-03' })], budgets, today: TODAY });
+  // 2700 left over 17 days: about 159 a day, 1112 for the week
+  assert.equal(p.weekLeft, Math.round((2700 / 17) * 7));
+  const late = monthPlan({ txs: [tx({ amount: 400, tx_date: '2026-10-03' })], budgets, today: new Date(2026, 9, 26) });
+  assert.equal(late.daysLeft, 6);
+  assert.equal(late.weekLeft, null);
+  const over = monthPlan({ txs: [tx({ amount: 3500, tx_date: '2026-10-03' })], budgets, today: TODAY });
+  assert.equal(over.weekLeft, null);
+  assert.equal(monthPlan({ txs: [], budgets: [], today: TODAY }).weekLeft, null);
+});
+
 test('monthPlan without budgets or income says so instead of inventing numbers', () => {
   const p = monthPlan({ txs: [tx({ tx_date: '2026-10-02' })], budgets: [], today: TODAY });
   assert.equal(p.hasBudget, false);
@@ -98,7 +111,7 @@ test('cashNow: balance minus card charges that did not go out yet', () => {
   const accounts = [{ id: 'a1', balance: 10000, balance_updated_at: '2026-10-14T08:00:00Z' }, { id: 'a2', balance: null }];
   const cards = [{ id: 'c1', bank_account_id: 'a1', billing_day: 10 }, { id: 'c2', bank_account_id: 'a2', billing_day: 2 }];
   const txs = [tx({ card_id: 'c1', amount: 700, tx_date: '2026-10-12' }), tx({ card_id: 'c2', amount: 900, tx_date: '2026-10-12' })];
-  assert.deepEqual(cashNow(accounts, cards, txs, TODAY), { known: true, balance: 10000, pending: 700, toldExtra: 0, free: 9300, updatedAt: '2026-10-14T08:00:00Z' });
+  assert.deepEqual(cashNow(accounts, cards, txs, TODAY), { known: true, balance: 10000, typed: 10000, since: 0, pending: 700, toldExtra: 0, free: 9300, updatedAt: '2026-10-14T08:00:00Z' });
   assert.deepEqual(cashNow([{ id: 'a', balance: null }], [], [], TODAY), { known: false });
 });
 

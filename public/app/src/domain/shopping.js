@@ -2,21 +2,22 @@
 // remembered from one shopping to the next. Pure.
 
 import { plainLetters } from './produce.js';
+import { dayOfPeriod } from './period.js';
 
 // The store's departments, in the order most stores are walked.
 export const AISLES = [
-  { key: 'produce', label: 'ירקות ופירות', words: ['עגבני', 'מלפפון', 'בצל', 'שום', 'תפוח', 'תפוז', 'בננ', 'גזר', 'פלפל', 'חסה', 'כרוב', 'קישוא', 'חציל', 'לימון', 'אבוקדו', 'ענב', 'אגס', 'אפרסק', 'תות', 'פטרוזיליה', 'כוסברה', 'שמיר', 'נענע', 'פטריות', 'בטטה', 'דלעת', 'סלק', 'צנון', 'קלמנטינ', 'אבטיח', 'מלון', 'ירקות', 'פירות', 'תפוא', 'תפו"א', 'תפוחי אדמה', 'ארטישוק', 'ברוקולי', 'כרובית', 'שעועית ירוקה', 'תמרים', 'אננס', 'מנגו', 'קיווי', 'שזיף', 'שזיפים', 'דובדב', 'אוכמני', 'פומלה', 'אשכולית', 'קולרבי', 'סלרי', 'כרישה', 'רוקט', 'תרד', 'נבטים', 'בצל ירוק', 'ג\'ינג\'ר', 'ליים', 'תמר', 'רימון', 'בזיליקום', 'עירית', 'חסות'] },
-  { key: 'bakery', label: 'מאפים', words: ['לחם', 'לחמני', 'פית', 'חלה', 'חלות', 'בגט', 'עוגה', 'עוגיות', 'קרואסון', 'מאפ', 'טורטי', 'בייגל', 'פרוסות', 'לאפה', 'רוגלך', 'קוראסון', 'מצה', 'חלה'] },
-  { key: 'dairy', label: 'מוצרי חלב', words: ['חלב', 'גבינ', 'קוטג', 'יוגורט', 'שמנת', 'חמאה', 'לבן', 'לבנה', 'מעדן', 'ביצ', 'אשל', 'גיל', 'שוקו', 'פודינג', 'מרגרינה', 'טופו', 'דנונה', 'מילקי', 'יופלה', 'אקטיביה', 'קרם קרמל', 'חלב סויה', 'חלב שקדים', 'חלב שיבולת'] },
+  { key: 'produce', label: 'ירקות ופירות', words: ['עגבני', 'מלפפון', 'בצל', 'שום', 'תפוח', 'תפוז', 'בננ', 'גזר', 'פלפל', 'חסה', 'כרוב', 'קישוא', 'חציל', 'לימון', 'אבוקדו', 'ענב', 'אגס', 'אפרסק', 'תות', 'פטרוזיליה', 'כוסברה', 'שמיר', 'נענע', 'פטריות', 'בטטה', 'דלעת', 'סלק', 'צנון', 'קלמנטינ', 'אבטיח', 'מלון', 'ירקות', 'פירות', 'תפוא', 'תפו"א', 'תפוחי אדמה', 'ארטישוק', 'ברוקולי', 'כרובית', 'שעועית ירוקה', 'תמרים', 'אננס', 'מנגו', 'קיווי', 'שזיף', 'שזיפים', 'דובדב', 'אוכמני', 'פומלה', 'אשכולית', 'קולרבי', 'סלרי', 'כרישה', 'רוקט', 'תרד', 'נבטים', 'בצל ירוק', 'ג\'ינג\'ר', 'ליים', 'תמר', 'רימון', 'בזיליקום', 'עירית', 'חסות', 'נקטרינ', 'פפאיה', 'ליצ\'י', 'תאנים', 'תאנה', 'משמש', 'אפרסמון', 'חבוש', 'גויאבה', 'פסיפלורה', 'לפת', 'אנדיב', 'עולש', 'חלמית', 'זוקיני', 'דלורית', 'ערמונים', 'שומר'] },
+  { key: 'bakery', label: 'מאפים', words: ['לחם', 'לחמני', 'פית', 'חלה', 'חלות', 'בגט', 'עוגה', 'עוגיות', 'קרואסון', 'מאפ', 'טורטי', 'בייגל', 'פרוסות', 'לאפה', 'רוגלך', 'קוראסון', 'מצה', 'חלה', 'כעכים', 'בגט'] },
+  { key: 'dairy', label: 'מוצרי חלב', words: ['חלב', 'גבינ', 'קוטג', 'יוגורט', 'שמנת', 'חמאה', 'לבן', 'לבנה', 'מעדן', 'ביצ', 'אשל', 'גיל', 'שוקו', 'פודינג', 'מרגרינה', 'טופו', 'דנונה', 'מילקי', 'יופלה', 'אקטיביה', 'קרם קרמל', 'חלב סויה', 'חלב שקדים', 'חלב שיבולת', 'ברי', 'מוצרלה', 'ריקוטה', 'פטה', 'חלומי', 'מסקרפונה', 'צפתית', 'שייק', 'מילקשייק', 'סייטן', 'טמפה'] },
   { key: 'deli', label: 'סלטים ונקניקים', words: ['סלט', 'מטבוחה', 'חמוצים', 'מלפפונים חמוצים', 'חומוס אחלה', 'חומוס צבר', 'ממרח חומוס', 'באבא גנוש', 'נקניק', 'פסטרמה', 'קבנוס', 'סלמי', 'כבד קצוץ', 'דג מלוח', 'הרינג'] },
-  { key: 'meat', label: 'בשר, עוף ודגים', words: ['עוף', 'בשר', 'שניצל', 'כרעיים', 'חזה', 'טחון', 'דג', 'סלמון', 'טונה', 'פרגית', 'הודו', 'כבד', 'קציצ', 'פילה', 'מושט', 'אמנון', 'דניס', 'לברק', 'בורי', 'מוסר ים', 'שוקיים', 'פרגי', 'כנפיים', 'קבב', 'המבורגר', 'אנטריקוט', 'צלעות', 'כתף', 'שווארמה', 'אסאדו', 'סטייק', 'קורקבנים', 'גפילטע', 'סינטה', 'צלי', 'אונטריב', 'נתחי'] },
-  { key: 'dry', label: 'יבשים ומזווה', words: ['אורז', 'פסטה', 'ספגטי', 'קמח', 'סוכר', 'מלח', 'שמן', 'קטני', 'עדשים', 'חומוס', 'שעועית', 'קוסקוס', 'פתיתים', 'קורנפלקס', 'דגני', 'שיבולת', 'תבלין', 'פפריקה', 'כמון', 'רסק', 'קפה', 'תה', 'דבש', 'ריבה', 'ממרח', 'טחינה', 'שוקולד', 'במבה', 'ביסלי', 'חטיף', 'אגוז', 'שקדים', 'צימוק', 'שימורים', 'תירס', 'זיתים', 'מלפפון חמוץ', 'קטשופ', 'מיונז', 'חרדל', 'רוטב', 'אבקת מרק', 'חלבה', 'חלווה', 'שומשום', 'ביסקוויט', 'קרקר', 'חמאת בוטנים', 'בורגול', 'קינואה', 'גרגירי', 'זעתר', 'ריבת', 'אבקת אפייה', 'שמרים', 'וניל', 'פירורי לחם', 'מצות', 'ופל', 'וופל', 'פלפל שחור', 'פלפל לבן', 'פלפל אנגלי', 'קינמון', 'ציפורן', 'ממתיק', 'סוכרזית', 'קקאו', 'אבקת שוקו', 'פיסטוק', 'גרעינים', 'בוטנים', 'מיובש', 'פריכיות', 'גרנולה', 'דוריטוס', 'צ\'יפס', 'תפוצ\'יפס', 'אטריות', 'נודלס', 'חומץ', 'נוטלה', 'סילאן', 'מייפל', 'קורנפלור', 'ג\'לטין', 'סחוג', 'עמבה', 'חריסה', 'שקדי מרק', 'קוביות מרק', 'מרק', 'פירה', 'סודה לשתייה', 'סרדינים', 'שעועית לבנה', 'מלח לימון', 'אבקת סוכר', 'קמח תופח'] },
-  { key: 'frozen', label: 'קפואים', words: ['קפוא', 'גלידה', 'בורקס', 'אפונה', 'ירקות קפואים', 'פיצה', 'בצק', 'צ\'יפס קפוא', 'מלאווח', 'ג\'חנון', 'נאגטס', 'רביולי', 'שניצל תירס', 'שניצל קפוא', 'בצק עלים'] },
-  { key: 'drinks', label: 'משקאות', words: ['מים', 'סודה', 'מיץ', 'קולה', 'תפוזים', 'בירה', 'יין', 'משקה', 'פטל', 'ספרייט', 'שוופס', 'פריגת', 'תפוזינה', 'פפסי', 'ספרינג', 'נביעות', 'ויסקי', 'וודקה', 'נקטר', 'ערק', 'שמפניה', 'רד בול', 'אייס קפה', 'סיידר', 'ליקר', 'מאלט', 'קפה קר', 'אנרגיה', 'לימונדה', 'תה קר'] },
-  { key: 'clean', label: 'ניקיון', words: ['כביסה', 'מרכך', 'אקונומיקה', 'סבון כלים', 'נוזל כלים', 'ספוג', 'שקיות', 'נייר טואלט', 'מגבות נייר', 'נייר', 'אלומיניום', 'ניילון', 'מטהר', 'מנקה', 'סנו', 'כלים חד', 'נרות', 'פתיליות', 'גפרורים', 'כפפות', 'מטליות', 'שקיות זבל', 'סוללות', 'למדיח', 'טבליות למדיח', 'מלח למדיח', 'נוזל רצפות', 'רצפות', 'חד פעמי', 'כוסות', 'צלחות', 'מפיות', 'נורה', 'קוטל', 'חול לחתולים', 'מגבונים לרצפה'] },
-  { key: 'care', label: 'היגיינה ופארם', words: ['שמפו', 'סבון', 'מברשת', 'משחת שיניים', 'דאודורנט', 'תחבושות', 'צמר גפן', 'קרם', 'גילוח', 'מרכך שיער', 'טמפונים', 'מי פה', 'חוט דנטלי', 'מגבוני לחות', 'ג\'ל רחצה', 'פלסטר', 'אקמול', 'ויטמין', 'תרופ', 'תחבושת', 'קרם ידיים', 'קרם הגנה', 'מסיר איפור', 'דאודורנט'] },
-  { key: 'baby', label: 'תינוקות', words: ['חיתול', 'מגבונים', 'מטרנה', 'סימילאק', 'דייסה', 'דייסת', 'מוצץ', 'טיטולים', 'לתינוק', 'לתינוקות', 'בקבוק לתינוק', 'מוצצים'] },
-  { key: 'other', label: 'אחר', words: [] }
+  { key: 'meat', label: 'בשר, עוף ודגים', words: ['עוף', 'בשר', 'שניצל', 'כרעיים', 'חזה', 'טחון', 'דג', 'סלמון', 'פרגית', 'הודו', 'כבד', 'קציצ', 'פילה', 'מושט', 'אמנון', 'דניס', 'לברק', 'בורי', 'מוסר ים', 'שוקיים', 'פרגי', 'כנפיים', 'קבב', 'המבורגר', 'אנטריקוט', 'צלעות', 'כתף', 'שווארמה', 'אסאדו', 'סטייק', 'קורקבנים', 'גפילטע', 'סינטה', 'צלי', 'אונטריב', 'נתחי'] },
+  { key: 'dry', label: 'יבשים ומזווה', words: ['אורז', 'פסטה', 'ספגטי', 'קמח', 'סוכר', 'מלח', 'שמן', 'קטני', 'עדשים', 'חומוס', 'שעועית', 'קוסקוס', 'פתיתים', 'קורנפלקס', 'דגני', 'שיבולת', 'תבלין', 'פפריקה', 'כמון', 'רסק', 'קפה', 'תה', 'דבש', 'ריבה', 'ממרח', 'טחינה', 'שוקולד', 'במבה', 'ביסלי', 'חטיף', 'אגוז', 'שקדים', 'צימוק', 'שימורים', 'תירס', 'זיתים', 'מלפפון חמוץ', 'קטשופ', 'מיונז', 'חרדל', 'רוטב', 'אבקת מרק', 'חלבה', 'חלווה', 'שומשום', 'ביסקוויט', 'קרקר', 'חמאת בוטנים', 'בורגול', 'קינואה', 'גרגירי', 'זעתר', 'ריבת', 'אבקת אפייה', 'שמרים', 'וניל', 'פירורי לחם', 'מצות', 'ופל', 'וופל', 'פלפל שחור', 'פלפל לבן', 'פלפל אנגלי', 'קינמון', 'ציפורן', 'ממתיק', 'סוכרזית', 'קקאו', 'אבקת שוקו', 'פיסטוק', 'גרעינים', 'בוטנים', 'מיובש', 'פריכיות', 'גרנולה', 'דוריטוס', 'צ\'יפס', 'תפוצ\'יפס', 'אטריות', 'נודלס', 'חומץ', 'נוטלה', 'סילאן', 'מייפל', 'קורנפלור', 'ג\'לטין', 'סחוג', 'עמבה', 'חריסה', 'שקדי מרק', 'קוביות מרק', 'מרק', 'פירה', 'סודה לשתייה', 'סרדינים', 'שעועית לבנה', 'מלח לימון', 'אבקת סוכר', 'קמח תופח', 'טונה', 'פול', 'פולים', 'פריקה', 'סולת', 'מסטיק', 'מרשמלו', 'צנובר', 'זרעי', 'גרעיני', 'דולסה', 'קונפיטורה', 'חרוסת', 'משמש מיובש', 'עלי גפן', 'קוקוס'] },
+  { key: 'frozen', label: 'קפואים', words: ['קפוא', 'גלידה', 'בורקס', 'אפונה', 'ירקות קפואים', 'פיצה', 'בצק', 'צ\'יפס קפוא', 'מלאווח', 'ג\'חנון', 'נאגטס', 'רביולי', 'שניצל תירס', 'שניצל קפוא', 'בצק עלים', 'לביבות', 'אדממה', 'אצבעות דג'] },
+  { key: 'drinks', label: 'משקאות', words: ['מים', 'סודה', 'מיץ', 'קולה', 'תפוזים', 'בירה', 'יין', 'משקה', 'פטל', 'ספרייט', 'שוופס', 'פריגת', 'תפוזינה', 'פפסי', 'ספרינג', 'נביעות', 'ויסקי', 'וודקה', 'נקטר', 'ערק', 'שמפניה', 'רד בול', 'אייס קפה', 'סיידר', 'ליקר', 'מאלט', 'קפה קר', 'אנרגיה', 'לימונדה', 'תה קר', 'קומבוצ', 'מי ורדים', 'מי קוקוס', 'קוניאק', 'גין', 'טקילה', 'רום'] },
+  { key: 'clean', label: 'ניקיון', words: ['כביסה', 'מרכך', 'אקונומיקה', 'סבון כלים', 'נוזל כלים', 'ספוג', 'שקיות', 'נייר טואלט', 'מגבות נייר', 'נייר', 'אלומיניום', 'ניילון', 'מטהר', 'מנקה', 'סנו', 'כלים חד', 'נרות', 'פתיליות', 'גפרורים', 'כפפות', 'מטליות', 'שקיות זבל', 'סוללות', 'למדיח', 'טבליות למדיח', 'מלח למדיח', 'נוזל רצפות', 'רצפות', 'חד פעמי', 'כוסות', 'צלחות', 'מפיות', 'נורה', 'קוטל', 'חול לחתולים', 'מגבונים לרצפה', 'סבון כביסה', 'מסיר כתמים', 'מלבין', 'לאסלה', 'לניקוי', 'מגב', 'מטאטא', 'דלי', 'קופסאות פלסטיק', 'קשים', 'מצית'] },
+  { key: 'care', label: 'היגיינה ופארם', words: ['שמפו', 'סבון', 'מברשת', 'משחת שיניים', 'דאודורנט', 'תחבושות', 'צמר גפן', 'קרם', 'גילוח', 'מרכך שיער', 'טמפונים', 'מי פה', 'חוט דנטלי', 'מגבוני לחות', 'ג\'ל רחצה', 'פלסטר', 'אקמול', 'ויטמין', 'תרופ', 'תחבושת', 'קרם ידיים', 'קרם הגנה', 'מסיר איפור', 'דאודורנט', 'נורופן', 'מדחום', 'אופטלגין', 'קרם לחות', 'שמפו לתינוק'] },
+  { key: 'baby', label: 'תינוקות', words: ['חיתול', 'מגבונים', 'מטרנה', 'סימילאק', 'דייסה', 'דייסת', 'מוצץ', 'טיטולים', 'לתינוק', 'לתינוקות', 'בקבוק לתינוק', 'מוצצים', 'מחית פירות', 'אבקת תינוקות', 'בקבוק האכלה', 'פטמה', 'מגבונים לתינוק'] },
+  { key: 'other', label: 'אחר', words: ['לדגים', 'לכלבים', 'לכלב', 'לחתול', 'לחתולים', 'סיגריות', 'טבק', 'מחבת', 'סיר', 'מטען'] }
 ];
 const AISLE_ORDER = AISLES.map((a) => a.key);
 
@@ -31,7 +32,11 @@ const key = (s) => norm(s).toLowerCase().replace(/["'׳״]/g, '');
 // is hygiene).
 // (Letters at a word's end written plainly: "מלפפונים" is cucumbers too.)
 const PREFIX = 'והבלמשכ';
+// Frozen, whatever it is ("תירס קפוא", "ברוקולי קפוא", "אצבעות דג
+// קפואות"): it is in the freezers.
+const FROZEN = /(^|\s)(קפוא|קפואה|קפואים|קפואות|מוקפא|מוקפאת|מוקפאים|מוקפאות)(\s|$)/;
 export function aisleOf(name) {
+  if (FROZEN.test(key(name))) return 'frozen';
   const n = plainLetters(key(name));
   let best = { key: 'other', pos: Infinity, len: 0 };
   for (const a of AISLES) {
@@ -58,10 +63,17 @@ const WEIGHTS = ['ק"ג', 'קג', 'קילו', 'גרם', 'מ"ל', 'ליטר'];
 // "1 ק"ג עגבניות" -> { name, qty }.
 // A line pasted from a message: its bullet, numbering ("1.", "2)"), check
 // marks and emoji are not part of the name.
+// A line copied from a WhatsApp chat keeps its time and sender
+// ("[10:01, 5.12.2026] דנה: שמנת", "5.12.26, 10:01 - דנה: שמנת"), and a
+// note's checkbox ("[ ]", "[x]"): neither is part of the name.
+const CHAT_STAMP = /^\s*(?:\[[^\]]*\d{1,2}:\d{2}[^\]]*\]|(?:\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*)?\d{1,2}:\d{2}(?:\s*[AaPp][Mm])?\s*[-–])\s*(?:[^:\n]{1,30}:\s*)?/;
 export function cleanLine(text) {
   return norm(String(text || '')
+    .replace(CHAT_STAMP, '')
     .replace(/\p{Extended_Pictographic}|[\u2600-\u27BF\uFE0F\u200d]/gu, ' ')
+    .replace(/^\s*\[\s*[xXvV✓]?\s*\]\s*/, '')
     .replace(/^\s*(?:[-–—•*·▪◦●○■□☐✓→>]+\s*|\d{1,2}\s*[.)]\s+)/, '')
+    .replace(/^(\d{1,2})\s*[-–—]\s+/, '$1 ')
     .replace(/[,;.]+\s*$/, ''));
 }
 export function parseItem(text) {
@@ -140,7 +152,10 @@ export function parseItem(text) {
 export function pastedList(text) {
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length < 2) return null;
-  return lines.filter((l) => !/:\s*$/.test(l)).map(cleanLine).filter(Boolean).join(', ');
+  // "1 - חלב", "2 - לחם", "3 - ביצים" is numbering; "3 - קוטג׳" alone is three.
+  const nums = lines.map((l) => (l.match(/^(\d{1,2})\s*[-–—]\s+/) || [])[1]).filter(Boolean).map(Number);
+  const numbered = nums.length >= 2 && nums.every((n, i) => n === i + 1);
+  return lines.filter((l) => !/:\s*$/.test(l)).map((l) => cleanLine(numbered ? l.replace(/^\d{1,2}\s*[-–—]\s+/, '') : l)).filter(Boolean).join(', ');
 }
 
 // "לחם ועגבניות" is two things, but "תה ויסוצקי" is one: a part after "ו"
@@ -160,7 +175,8 @@ function splitAnd(chunk) {
 export function parseItems(text) {
   return String(text || '')
     // A heading line ("רשימה לשבת:") is not an item.
-    .split('\n').filter((l) => !/:\s*$/.test(l.trim())).join('\n')
+    // (nor a WhatsApp time and sender, whose comma would split it)
+    .split('\n').filter((l) => !/:\s*$/.test(l.trim())).map((l) => l.replace(CHAT_STAMP, '')).join('\n')
     .split(/[,\n،;]|\s+וגם\s+/)
     .flatMap(splitAnd)
     .map(parseItem)
@@ -188,12 +204,12 @@ export function grouped(items) {
 // What this household buys again and again (from finished shoppings), most
 // often first, without what is already on the list.
 export function usual(items, limit = 8) {
-  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
+  const open = items.filter((i) => !i.cleared_at);
   const count = new Map();
   for (const i of items) {
     if (!i.cleared_at || !i.done) continue;
-    const k = key(i.name);
-    if (open.has(k)) continue;
+    if (onList(open, i.name)) continue;
+    const k = twinOf(count, i.name);
     const c = count.get(k) || { name: norm(i.name), n: 0, last: '' };
     c.n++;
     if (String(i.cleared_at) > c.last) { c.last = String(i.cleared_at); c.name = norm(i.name); }
@@ -207,12 +223,11 @@ export function previousList(items) {
   const cleared = items.filter((i) => i.cleared_at);
   if (!cleared.length) return [];
   const last = cleared.reduce((m, i) => (String(i.cleared_at) > m ? String(i.cleared_at) : m), '');
-  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
-  const seen = new Set();
+  const open = items.filter((i) => !i.cleared_at);
+  const seen = [];
   return cleared.filter((i) => String(i.cleared_at) === last).filter((i) => {
-    const k = key(i.name);
-    if (open.has(k) || seen.has(k)) return false;
-    seen.add(k);
+    if (onList(open, i.name) || seen.some((n) => key(n) === key(i.name) || sameThing(n, i.name))) return false;
+    seen.push(i.name);
     return true;
   });
 }
@@ -237,6 +252,23 @@ export function sameThing(a, b) {
   });
 }
 
+// The key a name is counted under in `map`: an entry already there for one
+// or many of the same thing ("ביצה" counts with "ביצים"), else its own.
+// (Only names whose words share stems are compared, so a long history stays
+// quick: `map.twins` files the keys by their stems.)
+function twinOf(map, name) {
+  const k = key(name);
+  if (map.has(k)) return k;
+  const loose = k.split(' ').map((w) => stemOf(w).stem).join(' ');
+  if (!map.twins) map.twins = new Map();
+  const near = map.twins.get(loose) || [];
+  const hit = near.find((o) => sameThing(o, name));
+  if (hit) return hit;
+  near.push(k);
+  map.twins.set(loose, near);
+  return k;
+}
+
 // Already on the open list (so it is not added twice), also as one or many.
 export function onList(items, name) {
   const k = key(name);
@@ -256,10 +288,12 @@ export function listText(items) {
 
 // How much is left for the supermarket per week until the month ends, so
 // the budget lasts: what is left divided by the weeks left (at least one).
-export function perWeek(left, today = new Date()) {
+// (The household's own month: with a month starting on the 10th, on the 5th
+// there are 5 days left, not 26.)
+export function perWeek(left, today = new Date(), startDay = 1) {
   if (!(left > 0)) return 0;
-  const end = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const daysLeft = end - today.getDate() + 1;
+  const { day, days } = dayOfPeriod(today, startDay);
+  const daysLeft = days - day + 1;
   return Math.floor(left / Math.max(1, daysLeft / 7));
 }
 
@@ -307,11 +341,10 @@ export function suggestList({ items = [], people = 2 } = {}) {
 export function suggestNames(items, typed, limit = 5) {
   const words = key(typed).split(' ').filter(Boolean);
   if (!words.length || words.join('').length < 2) return [];
-  const open = new Set(items.filter((i) => !i.cleared_at).map((i) => key(i.name)));
   const seen = new Map();
   for (const i of items) {
-    const k = key(i.name);
-    if (!k) continue;
+    if (!key(i.name)) continue;
+    const k = twinOf(seen, i.name);
     const s = seen.get(k) || { name: norm(i.name), n: 0, last: '' };
     s.n += i.cleared_at ? 1 : 0;
     const at = String(i.cleared_at || i.created_at || '');
@@ -323,7 +356,26 @@ export function suggestNames(items, typed, limit = 5) {
     .filter(([k]) => k !== words.join(' ') && starts(k))
     .sort(([, a], [, b]) => b.n - a.n || b.last.localeCompare(a.last))
     .slice(0, limit)
-    .map(([k, s]) => ({ name: s.name, on: open.has(k) }));
+    .map(([, s]) => ({ name: s.name, on: onList(items, s.name) }));
+}
+
+// What most homes write, for a home with little history yet: "קוט" offers
+// "קוטג׳", "שמנ" offers "שמנת חמוצה". After what this home bought before.
+const COMMON = ['חלב 3%', 'חלב 1%', 'לחם', 'לחם מלא', 'חלה', 'פיתות', 'לחמניות', 'ביצים', 'גבינה לבנה', 'גבינה צהובה', 'קוטג׳', 'יוגורט', 'שמנת חמוצה', 'שמנת מתוקה', 'שמנת לבישול', 'חמאה', 'לבנה', 'מעדנים',
+  'עגבניות', 'מלפפונים', 'בצל', 'שום', 'גזר', 'פלפל אדום', 'חסה', 'כרוב', 'קישואים', 'חצילים', 'תפוחי אדמה', 'בטטה', 'לימון', 'אבוקדו', 'פטרוזיליה', 'כוסברה', 'שמיר', 'נענע', 'פטריות', 'תפוחים', 'בננות', 'תפוזים', 'קלמנטינות', 'ענבים', 'אבטיח', 'מלון', 'תותים',
+  'חזה עוף', 'שניצל', 'כרעיים', 'עוף שלם', 'כנפיים', 'בשר טחון', 'פרגיות', 'נקניקיות', 'פסטרמה', 'סלמון', 'טונה', 'דג אמנון',
+  'אורז', 'פסטה', 'ספגטי', 'קוסקוס', 'פתיתים', 'קמח', 'סוכר', 'מלח', 'שמן קנולה', 'שמן זית', 'קטשופ', 'מיונז', 'חרדל', 'רסק עגבניות', 'רוטב עגבניות', 'טחינה', 'חומוס', 'עדשים', 'שעועית', 'תירס', 'זיתים', 'מלפפונים חמוצים', 'קפה', 'קפה נמס', 'תה', 'דבש', 'ריבה', 'ממרח שוקולד', 'חמאת בוטנים', 'קורנפלקס', 'שיבולת שועל', 'במבה', 'ביסלי', 'עוגיות', 'קרקרים', 'פריכיות', 'שוקולד', 'אבקת מרק', 'פפריקה', 'כמון', 'פלפל שחור', 'שמרים', 'אבקת אפייה',
+  'מים מינרליים', 'סודה', 'קולה', 'מיץ תפוזים', 'יין לקידוש', 'מיץ ענבים', 'בירה',
+  'ירקות קפואים', 'אפונה', 'שעועית ירוקה', 'גלידה', 'בורקס', 'פיצה קפואה', 'בצק עלים',
+  'נייר טואלט', 'מגבות נייר', 'נוזל כלים', 'אבקת כביסה', 'מרכך כביסה', 'אקונומיקה', 'שקיות זבל', 'נייר אפייה', 'נייר כסף', 'ספוגים', 'טבליות למדיח', 'נרות שבת',
+  'שמפו', 'סבון ידיים', 'משחת שיניים', 'מברשת שיניים', 'דאודורנט', 'חיתולים', 'מגבונים', 'מטרנה'];
+export function commonNames(items, typed, have = [], limit = 5) {
+  const words = key(typed).split(' ').filter(Boolean);
+  if (!words.length || words.join('').length < 2) return [];
+  const taken = new Set(have.map((n) => key(n)));
+  const starts = (k) => { const parts = k.split(' '); return words.every((w) => parts.some((p) => p.startsWith(w))); };
+  return COMMON.filter((n) => { const k = key(n); return k !== words.join(' ') && !taken.has(k) && starts(k) && !have.some((h) => sameThing(h, n)); })
+    .slice(0, limit).map((name) => ({ name, on: onList(items, name) }));
 }
 
 // "חלב" typed while "חלב 3%" is on the list (or the other way round): the
@@ -340,13 +392,40 @@ export function similarOnList(items, name) {
 }
 
 // A quantity one step up or down: a plain number ("2", "×3") changes, with
-// nothing becoming 2 and 1 becoming nothing; anything else ("1 ק"ג") is left
-// as it is (null), to be typed.
+// nothing becoming 2 and 1 becoming nothing. A number with its unit steps
+// the way it is bought: kilos and liters by a whole one, or by a half below
+// one or from a half ("0.5 ק"ג" → "1 ק"ג", "1.5 ליטר" → "2 ליטר"), grams
+// and milliliters by 100, bottles or packs by one (down to one: nothing).
+// Anything else ("2-3", "שישייה") is left as it is (null), to be typed.
+const BY_HALF = new Set(['ק"ג', 'ליטר']);
+const BY_100 = new Set(['גרם', 'מ"ל']);
+const COUNTED = new Set(['בקבוקים', 'פחיות', 'חבילות', 'אריזות', 'קופסאות', 'שקיות', 'יחידות', 'מגשים', 'קרטונים']);
 export function stepQty(qty, by) {
   const s = String(qty || '').trim();
   if (!s) return by > 0 ? '2' : '';
   const m = s.match(/^[×x]?\s*(\d+)$/i);
-  if (!m) return null;
-  const n = Number(m[1]) + by;
-  return n <= 1 ? '' : String(Math.min(n, 99));
+  if (m) {
+    const n = Number(m[1]) + by;
+    return n <= 1 ? '' : String(Math.min(n, 99));
+  }
+  const u = s.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+  if (!u) return null;
+  const n = Number(u[1]);
+  const unit = u[2];
+  const round = (x) => String(Math.round(x * 10) / 10);
+  if (BY_HALF.has(unit)) {
+    const half = n < 1 || (by > 0 ? n % 1 !== 0 : n <= 1 || n % 1 !== 0);
+    const next = half ? Math.round((n + by * 0.5) * 2) / 2 : n + by;
+    return next < 0.5 || next > 99 ? null : round(next) + ' ' + unit;
+  }
+  if (BY_100.has(unit)) {
+    const next = n + by * 100;
+    return next < 100 || next > 9900 ? null : round(next) + ' ' + unit;
+  }
+  if (COUNTED.has(unit)) {
+    const next = n + by;
+    if (next > 99) return null;
+    return next <= 1 ? '' : round(next) + ' ' + unit;
+  }
+  return null;
 }

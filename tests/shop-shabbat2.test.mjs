@@ -82,3 +82,111 @@ test('round 8 (second Shabbat): the plain kind first: wipes are not make-up remo
   const juice = [P('1', 'מיץ תפוח ענבים 1 ל', 1, 'ליטר', [8.9, 9.5]), P('2', 'מיץ ענבים 1 ליטר', 1, 'ליטר', [11.9, 12.9])];
   assert.equal(choose('מיץ ענבים', juice, 'any').pick.barcode, '2');
 });
+
+test('round 10 (second Shabbat): two chains far apart on a product with no package size: neither price is trusted', async () => {
+  const { validOffers, bestPrice } = await import('../public/app/src/domain/prices.js');
+  const P = (name, qty, unit, prices) => ({ barcode: 'x' + name, name, qty, unit, offers: prices.map((price, k) => ({ chain: 'c' + k, price })), kosher: {} });
+  // Weighed cold cuts: one chain prices 100 grams, the other a kilo (made-up prices).
+  assert.deepEqual(validOffers(P('פסטרמה הונגרית', 1, 'Unknown', [1.1, 179])), []);
+  assert.equal(bestPrice(P('סלמי פפרוני', null, null, [15.9, 209])), null);
+  // With a package size, the cheaper stays (as before).
+  assert.deepEqual(validOffers(P('בננה 1 ק"ג', 1, 'ק"ג', [55, 7.9])).map((o) => o.price), [7.9]);
+  assert.deepEqual(validOffers(P('חלב', 1, 'ליטר', [6.2, 6.9])).map((o) => o.price), [6.2, 6.9]);
+});
+
+test('round 12 (second Shabbat): frozen is frozen whatever it is, canned tuna is in the pantry, and more households\' words find their place', async () => {
+  const { isFresh } = await import('../public/app/src/domain/prices.js');
+  const cases = [['תירס קפוא', 'frozen'], ['ברוקולי קפוא', 'frozen'], ['גרגירי חומוס קפואים', 'frozen'], ['שניצל מוקפא', 'frozen'], ['אצבעות דג', 'frozen'], ['לביבות', 'frozen'],
+    ['טונה', 'dry'], ['טונה בשמן זית', 'dry'], ['נקטרינות', 'produce'], ['פפאיה', 'produce'], ['זוקיני', 'produce'], ['ברי', 'dairy'], ['מוצרלה', 'dairy'], ['חלומי', 'dairy'],
+    ['סולת', 'dry'], ['פולים', 'dry'], ['גרעיני דלעת', 'dry'], ['משמש מיובש', 'dry'], ['קומבוצ\'ה', 'drinks'], ['גין', 'drinks'], ['סבון כביסה', 'clean'], ['ג\'ל לאסלה', 'clean'], ['מגב', 'clean'],
+    ['נורופן', 'care'], ['בקבוק האכלה', 'baby'], ['מחית פירות לתינוק', 'baby'], ['אוכל לדגים', 'other'], ['מזון לכלבים', 'other']];
+  const wrong = cases.filter(([n, a]) => aisleOf(n) !== a).map(([n, a]) => n + ': ' + aisleOf(n) + ' (not ' + a + ')');
+  assert.deepEqual(wrong, []);
+  assert.equal(isFresh('טונה'), false, 'canned tuna is compared like any packaged food');
+  assert.equal(isFresh('סלמון'), true);
+});
+
+test('round 16 (second Shabbat): "עד X לשבוע" on the shopping tab counts the household\'s own month', async () => {
+  const { perWeek } = await import('../public/app/src/domain/shopping.js');
+  const dec5 = new Date(2026, 11, 5);
+  // A month from the 10th: on 5.12 its last 5 days are left, so all of it is this week's.
+  assert.equal(perWeek(700, dec5, 10), 700);
+  // The calendar month: 27 days left, about 4 weeks.
+  assert.equal(perWeek(700, dec5, 1), 181);
+  assert.equal(perWeek(700, dec5), 181);
+  assert.equal(perWeek(0, dec5, 10), 0);
+});
+
+test('round 17 (second Shabbat): one and many of a thing are one in "what you usually buy", "last time" and the typing suggestions', async () => {
+  const { usual, previousList, suggestNames } = await import('../public/app/src/domain/shopping.js');
+  const t = (d) => `2026-11-${d}T10:00:00Z`;
+  const items = [
+    { name: 'ביצים', done: true, cleared_at: t(10) }, { name: 'ביצה', done: true, cleared_at: t(17) }, { name: 'ביצים', done: true, cleared_at: t(24) },
+    { name: 'עגבניה', done: true, cleared_at: t(24) }, { name: 'עגבניות', done: true, cleared_at: t(17) },
+    { name: 'לימון', done: true, cleared_at: t(24) },
+    { name: 'לימונים', created_at: t(30) },
+  ];
+  // Before: ביצים, עגבניה, לימון, ביצה, עגבניות (twins, and lemons already on the list).
+  assert.deepEqual(usual(items), ['ביצים', 'עגבניה']);
+  assert.deepEqual(previousList(items).map((i) => i.name), ['ביצים', 'עגבניה']);
+  assert.deepEqual(suggestNames(items, 'בי'), [{ name: 'ביצים', on: false }]);
+  assert.deepEqual(suggestNames(items, 'לימ'), [{ name: 'לימונים', on: true }]);
+  // Not twins: milk and halva stay apart.
+  const two = [{ name: 'חלב', done: true, cleared_at: t(3) }, { name: 'חלבה', done: true, cleared_at: t(3) }];
+  assert.deepEqual(usual(two).sort(), ['חלב', 'חלבה'].sort());
+});
+
+test('round 17 (second Shabbat): a long history stays quick', async () => {
+  const { usual, suggestNames } = await import('../public/app/src/domain/shopping.js');
+  const names = ['חלב', 'לחם', 'ביצים', 'גבינה', 'עגבניות', 'מלפפון'];
+  const items = Array.from({ length: 3000 }, (_, n) => ({ name: names[n % 6] + ' ' + (n % 250), done: true, cleared_at: '2026-11-' + String(1 + (n % 28)).padStart(2, '0') }));
+  const t0 = performance.now();
+  usual(items); suggestNames(items, 'חל');
+  assert.ok(performance.now() - t0 < 300);
+});
+
+test('round 18 (second Shabbat): − and + step an amount with its unit, the way it is bought', async () => {
+  const { stepQty, parseItem } = await import('../public/app/src/domain/shopping.js');
+  const cases = [
+    ['2 ק״ג עגבניות', '3 ק"ג', '1 ק"ג'],
+    ['חצי קילו שום', '1 ק"ג', null],
+    ['קילו וחצי עוף', '2 ק"ג', '1 ק"ג'],
+    ['1 ק"ג בשר טחון', '2 ק"ג', '0.5 ק"ג'],
+    ['500 גר גבינה', '600 גרם', '400 גרם'],
+    ['1.5 ליטר חלב', '2 ליטר', '1 ליטר'],
+    ['2 בקבוקי יין', '3 בקבוקים', ''],
+    ['6 פחיות קולה', '7 פחיות', '5 פחיות'],
+    ['3 חבילות מגבונים', '4 חבילות', '2 חבילות'],
+  ];
+  // Before: none of these could be stepped (both buttons greyed out).
+  const wrong = cases.filter(([line, up, down]) => { const { qty } = parseItem(line); return stepQty(qty, 1) !== up || stepQty(qty, -1) !== down; });
+  assert.deepEqual(wrong, []);
+  assert.equal(stepQty('100 גרם', -1), null);
+});
+
+test('round 19 (second Shabbat): lines copied from a WhatsApp chat or a note lose the time, the sender and the checkbox', async () => {
+  const { pastedList, parseItems } = await import('../public/app/src/domain/shopping.js');
+  const pasted = ['[12/5/26, 10:01] דנה: שמנת', '[10:02, 5.12.2026] יוסי כהן: קפה', '12:03 - יוסי: סוכר', '5.12.26, 10:04 - דנה: 2 חלב', '12/5/26, 9:15 PM - Dana: מלח', '[ ] פסטה', '[x] טונה', '3 - קוטג׳'].join('\n');
+  const names = parseItems(pastedList(pasted)).map((i) => i.name + (i.qty ? ' ' + i.qty : ''));
+  // Before: 0 of these 8 lines came in right (12 items such as "[12/5/26", ":01] דנה: שמנת", "[ ] פסטה", "- קוטג׳").
+  assert.deepEqual(names, ['שמנת', 'קפה', 'סוכר', 'חלב ×2', 'מלח', 'פסטה', 'טונה', 'קוטג׳ ×3']);
+  // One copied message pasted on its own line.
+  assert.deepEqual(parseItems('[10:02, 5.12.2026] יוסי: שמנת, קפה').map((i) => i.name), ['שמנת', 'קפה']);
+  // A numbered list with dashes is numbering, not amounts.
+  assert.equal(pastedList('1 - חלב\n2 - לחם\n3 - ביצים'), 'חלב, לחם, ביצים');
+});
+
+test('round 20 (second Shabbat): plain "תה" or "תה ירוק" is the plain tea, not Earl Grey, lemon verbena or chai', async () => {
+  const { flavoured, choose } = await import('../public/app/src/domain/prices.js');
+  for (const n of ['תה ירוק ארל גריי 25', 'תה ירוק מליסה', 'תה שחור צ׳אי קרמל 25 יח׳', 'תה ירוק לימונית']) assert.equal(flavoured(n, 'תה ירוק'), true, n);
+  assert.equal(flavoured('תה ירוק קלאסי 25 שקיקים', 'תה ירוק'), false);
+  assert.equal(flavoured('תה ארל גריי 25', 'תה ארל גריי'), false, 'asked for it: it is it');
+  // Only tea: vanilla or caramel are a plain word elsewhere ("וניל" for vanilla sugar).
+  assert.equal(flavoured('סוכר וניל 10 גרם', 'סוכר וניל'), false);
+  assert.equal(flavoured('גלידה קרמל', 'גלידה'), false);
+  const P = (barcode, name, prices) => ({ barcode, name, qty: 25, unit: 'יחידות', offers: prices.map((price, k) => ({ chain: 'c' + k, price })), kosher: {} });
+  // Made-up prices: the Earl Grey is cheaper at every chain.
+  const teas = [P('1', 'תה ירוק ארל גריי 25', [9.9, 10.9, 11.9, 12.9]), P('2', 'תה ירוק מליסה 25', [10.9, 11.9, 12.9, 13.9]), P('3', 'תה ירוק קלאסי 25', [12.9, 13.9, 14.9, 15.9]), P('4', 'תה ירוק 25 שקיקים', [13.9, 14.9, 15.9, 16.9])];
+  // Before: Earl Grey. After: the classic one.
+  assert.equal(choose('תה ירוק', teas, 'any').pick.barcode, '3');
+});

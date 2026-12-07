@@ -7,6 +7,8 @@ import { pasteList } from '../../lib/pasteList.js';
 import { setGuest, guestCheck, guestCall } from '../../data/prices.js';
 import { AdvisorList } from '../shop/AdvisorList.js';
 import { PricePanel } from '../shop/PricePanel.js';
+import { ToastHost } from '../../components/ToastHost.js';
+import { showToast } from '../../lib/toast.js';
 
 const AISLE_ICON = { deli: 'jar', produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
 // The list kept in this browser; finished shoppings older than 120 days
@@ -93,9 +95,20 @@ export function GuestShop({ token }) {
     save(items.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)));
     if (home) send('/items/' + it.id, { done: !it.done }, 'PATCH').catch(failed);
   };
+  // The X is under the thumb: a moment to take it back (it returns as it was, bought or not).
   const remove = (it) => {
     save(items.filter((x) => x.id !== it.id));
     if (home) send('/items/' + it.id, null, 'DELETE').catch(failed);
+    showToast('הורד מהרשימה: ' + it.name, { undo: () => {
+      const back = { name: it.name, qty: it.qty || null, aisle: it.aisle || 'other' };
+      if (!home) { setItemsState((all) => { const next = [...all, { ...it }]; writeLocal('guest:list', JSON.stringify(next)); return next; }); return; }
+      send('/items', { items: [back] }).then((r) => {
+        const row = (r.items || [])[0];
+        if (!row) return;
+        setItemsState((all) => [...all, { ...row, done: !!it.done }]);
+        if (it.done) send('/items/' + row.id, { done: true }, 'PATCH').catch(failed);
+      }).catch(failed);
+    } });
   };
   const finish = () => {
     const at = new Date().toISOString();
@@ -140,5 +153,6 @@ export function GuestShop({ token }) {
       </div>
     </div>`)}
     ${bought > 0 && html`<button type="button" class="btn shop-finish" onClick=${finish}>סיימתי לקנות (${bought} נקנו)</button>`}
+    <${ToastHost} />
   </main>`;
 }

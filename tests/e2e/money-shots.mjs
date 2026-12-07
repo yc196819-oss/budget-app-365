@@ -17,7 +17,7 @@ export async function openMoneyHousehold(browser, server, h, hash = '#/home', { 
       memberships: [{ household_id: hid, user_id: 'u1', display_name: 'משפחת ' + h.key, role: 'owner', created_at: '2026-01-01' }],
       bank_accounts: (h.accounts || []).map((a) => ({ household_id: hid, ...a })),
       credit_cards: (h.cards || []).map((c) => ({ household_id: hid, ...c })),
-      goals: [], installments: (h.installments || []).map((i) => ({ household_id: hid, ...i })), loans: (h.loans || []).map((l) => ({ household_id: hid, ...l })),
+      dupe_ok: [], goals: [], installments: (h.installments || []).map((i) => ({ household_id: hid, ...i })), loans: (h.loans || []).map((l) => ({ household_id: hid, ...l })),
       households: [{ id: hid, name: 'בית', people: h.people || 3, income_expectations: [], month_start_day: h.startDay || 1 }]
     }
   };

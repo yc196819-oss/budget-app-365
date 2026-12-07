@@ -2,9 +2,10 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Loading } from '../../components/Loading.js';
-import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs } from '../../domain/shopping.js';
+import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
+import { periodOf, periodShare } from '../../domain/period.js';
 import { money } from '../../domain/format.js';
 import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
@@ -35,7 +36,9 @@ function foodBudget(data, today) {
   const b = data.budgets.find((x) => x.category_id === food.id);
   const budget = b ? Number(b.monthly_amount) || 0 : 0;
   if (!budget) return null;
-  const row = categoryRows(data.txs, data.categories, data.budgets, [{ y: today.getFullYear(), m: today.getMonth() }]).find((r) => r.id === food.id);
+  // This month as the household counts it (from its own start day).
+  const start = data.monthStartDay || 1;
+  const row = categoryRows(data.txs, data.categories, data.budgets, [periodOf(today, start)], (t, p) => periodShare(t, p, start)).find((r) => r.id === food.id);
   const spent = row ? row.spent : 0;
   return { name: food.name, budget, spent, left: budget - spent };
 }
@@ -321,7 +324,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
-      track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : 'shop_reuse');
+      track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
       const like = fresh.length === 1 && rows[0] ? similarOnList(items, fresh[0].name) : null;
       if (like) {
@@ -374,6 +377,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const saveEdit = async (i, name, qty) => {
     setEditing(null);
     if (name === i.name && (qty || null) === (i.qty || null)) return;
+    // Renamed to a thing that is already on the list: said, not saved twice.
+    const twin = name !== i.name ? onListAs(open.filter((x) => x.id !== i.id), name) : null;
+    if (twin) { showToast(twin + ' כבר ברשימה. אפשר לשנות שם אחר או להוריד אחד מהם.'); return; }
     const patch = { name, qty, aisle: name === i.name ? i.aisle : aisleOf(name) };
     shop.patch((all) => all.map((x) => (x.id === i.id ? { ...x, ...patch } : x)));
     try { await updateItem(i.id, patch); track('shop_edit'); } catch (_e) { shop.reload(); showToast('לא נשמר. נסו שוב.'); }
@@ -381,7 +387,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // While typing: the last thing typed (after the last comma) is looked up in what this home has bought.
   const parts = text.split(/[,،\n]/);
   const typing = parts[parts.length - 1];
-  const ideas = suggestNames(all, typing);
+  // What this home wrote before first, then what most homes write.
+  const mine = suggestNames(all, typing);
+  const ideas = [...mine, ...commonNames(all, typing, mine.map((s) => s.name), 5 - mine.length)];
   const takeIdea = async (name) => {
     const rest = parts.slice(0, -1).map((x) => x.trim()).filter(Boolean);
     setText(rest.length ? rest.join(', ') + ', ' : '');
@@ -489,7 +497,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${canListen() && html`<button type="button" class=${'icon-btn shop-mic' + (listening ? ' on' : '')} aria-label="להוסיף בקול" onClick=${voice}><${Icon} name="mic" size=${19} /></button>`}
         <button type="submit" class="btn" disabled=${busy || !text.trim()}>להוסיף</button>
       </form>
-      ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="מה שקניתם בעבר">
+      ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="הצעות להוספה">
         ${ideas.map((s) => s.on
           ? html`<span class="chip shop-sug on" key=${s.name}>${s.name} · כבר ברשימה</span>`
           : html`<button type="button" class="chip shop-sug" key=${s.name} onClick=${() => takeIdea(s.name)}>+ ${s.name}</button>`)}
@@ -498,7 +506,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${prev.length > 0 && html`<button type="button" class="chip shop-again" onClick=${() => add(prev.map((i) => ({ name: i.name, qty: i.qty, aisle: i.aisle && i.aisle !== 'other' ? i.aisle : aisleOf(i.name) })), 'reuse')}>↺ כמו בפעם הקודמת (${prev.length})</button>`}
         ${usualList.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'reuse')}>+ ${n}</button>`)}
       </div>`}
-      ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} />`}
+      ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} onAdd=${(list) => add(list, 'store')} />`}
       ${owner && finishing && html`<${FinishSheet} data=${data} items=${items} onClose=${() => setFinishing(false)}
         onDone=${(trip, withReceipt) => { setFinishing(false); setTrips((t) => [trip, ...t]); shop.reload(); if (withReceipt) setHistory(trip.id); }} />`}
       ${owner && history !== null && html`<${TripsSheet} data=${data} trips=${trips} lists=${lists} items=${items} start=${history || null} onClose=${() => setHistory(null)}
@@ -530,7 +538,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${fb && html`<div class="card shop-budget">
         <div class="sec-row"><span>נשאר לסופר החודש</span><b class="num">${money(Math.max(0, fb.left))}</b></div>
         <span class="bar"><span style=${'width:' + Math.min(100, Math.round((fb.spent / fb.budget) * 100)) + '%;background:' + (fb.left < 0 ? 'var(--danger)' : 'var(--accent)')}></span></span>
-        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left)) + ' לשבוע עד סוף החודש' : '')}</small>
+        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left, new Date(), data.monthStartDay || 1)) + ' לשבוע עד סוף החודש' : '')}</small>
       </div>`}
       ${!owner && html`<form class="card stack shop-area" style="gap:8px" onSubmit=${saveArea}>
         <b>איפה אתם קונים?</b>

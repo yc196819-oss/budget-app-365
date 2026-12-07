@@ -27,6 +27,7 @@ const fx = require('./server/fx');
 const account = require('./server/account');
 const cleanup = require('./server/cleanup');
 const weekly = require('./server/weekly');
+const familyWeekly = require('./server/familyWeekly');
 const receipts = require('./server/receipts');
 const demo = require('./server/demo');
 // The chains' price sites: some answer slowly at first (a busy server, or an
@@ -1666,6 +1667,7 @@ app.post('/api/checkin/run', async (req, res) => {
     const ids = all.filter((h) => active.has(h));
     let made = 0;
     let quiet = 0;
+    let mailed = 0;
     for (const hid of ids) {
       const since = addDaysIso(weekStart, -56);
       const [{ data: tx }, { data: cats }, { data: tasks }, { data: goals }] = await Promise.all([
@@ -1706,10 +1708,11 @@ app.post('/api/checkin/run', async (req, res) => {
         .upsert({ household_id: hid, week_start: weekStart, summary, decisions }, { onConflict: 'household_id,week_start', ignoreDuplicates: true }).select('id');
       if (row && row.length) {
         made += 1;
+        try { mailed += (await mailWeekly(hid, weekStart, summary, decisions)).sent; } catch (err) { console.error('weekly mail failed:', err.message); }
         await pushHousehold(hid, { title: '📅 רבע השעה הזוגית שלכם מוכנה', body: `השבוע יצאו ₪${summary.spentWeek.toLocaleString('he-IL')}. ${decisions.length ? decisions.length + ' החלטות קטנות מחכות לכם.' : ''}`.trim(), url: '/app/#/plans/checkin' });
       }
     }
-    return res.json({ ok: true, households: ids.length, skipped: all.length - ids.length, quiet, created: made });
+    return res.json({ ok: true, households: ids.length, skipped: all.length - ids.length, quiet, created: made, mailed });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
   }
@@ -4043,6 +4046,37 @@ async function mailMonthly(hid, data, { only = null, origin = publicOrigin(null)
   }
   return { sent };
 }
+// The weekly summary by email: Sunday evening, with the check-in. Only for
+// members who turned it on (mail_prefs.weekly); before that column exists the
+// select fails and nobody is mailed.
+async function mailWeekly(hid, weekStart, summary, decisions, { origin = publicOrigin(null) } = {}) {
+  if (!mailStatus().ready) return { sent: 0 };
+  const ids = await householdMembers(hid);
+  const { data: prefs, error } = await supabaseAdmin.from('mail_prefs').select('user_id,weekly').in('user_id', ids);
+  if (error) return { sent: 0 };
+  const yes = new Set((prefs || []).filter((p) => p.weekly === true).map((p) => p.user_id));
+  let sent = 0;
+  for (const uid of ids) {
+    if (!yes.has(uid)) continue;
+    const { data: u } = await supabaseAdmin.auth.admin.getUserById(uid);
+    const to = u && u.user && u.user.email;
+    if (!to) continue;
+    const key = 'weekly-' + weekStart;
+    // Marked first, so a person never gets the same week twice; a failed send is unmarked.
+    const { error: dup } = await supabaseAdmin.from('mail_sent').insert({ user_id: uid, campaign: key });
+    if (dup) continue;
+    const unsub = unsubLinkFor(uid, origin, 'weekly');
+    try {
+      await sendMailWithFallback({ to, ...familyWeekly.familyWeeklyMail(summary, decisions, { link: origin + '/app/#/plans/checkin', unsubLink: unsub, origin }), headers: unsubHeaders(unsub) });
+      sent++;
+    } catch (err) {
+      await supabaseAdmin.from('mail_sent').delete().eq('user_id', uid).eq('campaign', key);
+      throw err;
+    }
+    await delay(400);
+  }
+  return { sent };
+}
 async function latestReport(hid) {
   const { data } = await supabaseAdmin.from('monthly_reports').select('month,data').eq('household_id', hid).order('month', { ascending: false }).limit(1).maybeSingle();
   if (!data) return null;
@@ -4085,13 +4119,14 @@ function unsubPage(title, body) {
     + '<link rel="icon" href="/wallet.svg" type="image/svg+xml"><link rel="stylesheet" href="/app/pages/pages.css"></head><body><main class="page"><section class="hero"><img src="/wallet-512.png" alt=""><h1>' + title + '</h1></section>' + body + '</main></body></html>';
 }
 const unsubForm = (u, t, on, label, ghost, k = 'monthly') => '<form method="post" action="/unsubscribe"><input type="hidden" name="u" value="' + ops.escHtml(u) + '"><input type="hidden" name="t" value="' + ops.escHtml(t) + '">'
-  + (k === 'news' ? '<input type="hidden" name="k" value="news">' : '')
+  + (k !== 'monthly' ? '<input type="hidden" name="k" value="' + ops.escHtml(k) + '">' : '')
   + (on ? '<input type="hidden" name="on" value="1">' : '') + '<button class="btn' + (ghost ? ' btn-ghost' : '') + '" type="submit">' + label + '</button></form>';
 const UNSUB_TEXT = {
   monthly: { title: 'הסיכום החודשי במייל', ask: 'להפסיק לקבל את הסיכום החודשי במייל?', off: 'הוסרתם מהסיכום החודשי', offText: 'לא נשלח לכם יותר את הסיכום החודשי.', on: 'הסיכום החודשי חזר', onText: 'נשלח לכם סיכום בתחילת כל חודש.' },
+  weekly: { title: 'הסיכום השבועי במייל', ask: 'להפסיק לקבל את הסיכום השבועי במייל?', off: 'הוסרתם מהסיכום השבועי', offText: 'לא נשלח לכם יותר את הסיכום השבועי.', on: 'הסיכום השבועי חזר', onText: 'נשלח לכם סיכום קצר בכל יום ראשון בערב.' },
   news: { title: 'מיילים מ"התקציב שלנו"', ask: 'להפסיק לקבל מאיתנו מיילים עם טיפים ותזכורות?', off: 'לא נשלח לכם יותר מיילים כאלה', offText: 'הסרנו אתכם מהמיילים עם הטיפים והתזכורות.', on: 'חזרתם לרשימה', onText: 'נשלח לכם מדי פעם טיפ או תזכורת.' }
 };
-const unsubKind = (req) => (String((req.body && req.body.k) || req.query.k || 'monthly') === 'news' ? 'news' : 'monthly');
+const unsubKind = (req) => { const k = String((req.body && req.body.k) || req.query.k || 'monthly'); return k === 'news' || k === 'weekly' ? k : 'monthly'; };
 app.get('/unsubscribe', (req, res) => {
   res.setHeader('Content-Security-Policy', NEW_APP_CSP);
   const u = String(req.query.u || ''), t = String(req.query.t || ''), k = unsubKind(req), w = UNSUB_TEXT[k];

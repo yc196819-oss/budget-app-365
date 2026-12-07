@@ -120,6 +120,8 @@ export function detectHeader(row) {
   const credit = findCol(header, CREDIT_WORDS);
   if (date < 0 || desc < 0 || date === desc) return null;
   if (amount < 0 && debit < 0) return null;
+  // One bank column for both ("זכות/חובה"): a signed amount, minus = money out.
+  if (debit >= 0 && debit === credit) return { date, desc, amount: -1, debit: -1, credit: -1, signed: debit, card: findCol(header, CARD_COL_WORDS) };
   return { date, desc, amount, debit, credit, card: findCol(header, CARD_COL_WORDS) };
 }
 
@@ -140,7 +142,8 @@ export function rowsToTransactions(rows) {
     const date = normalizeDate(row[cols.date]);
     if (!date || !description || SKIP_ROW.test(description)) continue;
     let value;
-    if (cols.debit >= 0 || cols.credit >= 0) {
+    if (cols.signed >= 0) { const v = parseAmount(row[cols.signed]); value = v ? -v : null; }
+    else if (cols.debit >= 0 || cols.credit >= 0) {
       const debit = cols.debit >= 0 ? parseAmount(row[cols.debit]) : null;
       const credit = cols.credit >= 0 ? parseAmount(row[cols.credit]) : null;
       if (debit) value = Math.abs(debit);
@@ -288,6 +291,14 @@ export function categorizeFromHistory(items, history) {
     const g = guessCategory(t.description, byType[t.type]);
     return g ? { ...t, category_id: g.category_id, subcategory_id: g.subcategory_id, auto: 'history' } : t;
   });
+}
+
+// A business the household marked as a fixed payment (rent, a loan): its
+// new lines come in fixed too.
+export function fixedFromHistory(items, history) {
+  const fixed = (history || []).filter((t) => t.nature === 'fixed');
+  if (!fixed.length) return items;
+  return items.map((t) => (t.nature !== 'fixed' && fixed.some((h) => (h.type === 'income') === (t.type === 'income') && sameMerchant(h.description, t.description)) ? { ...t, nature: 'fixed' } : t));
 }
 
 // Choosing a category for one line also fills the other lines of the same
@@ -495,7 +506,7 @@ export function toRows(items, { cardId = null, cards = [], fromCard = false } = 
       tx_date: t.date,
       category_id: t.category_id || null,
       subcategory_id: t.subcategory_id || null,
-      nature: 'variable',
+      nature: t.nature === 'fixed' ? 'fixed' : 'variable',
       spread: 'month',
       source: 'pdf',
       // A card's purchases are marked as such even when no card was chosen,

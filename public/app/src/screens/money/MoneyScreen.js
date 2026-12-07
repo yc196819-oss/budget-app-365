@@ -6,6 +6,7 @@ import { PeriodBar } from './PeriodBar.js';
 import { ListView } from './ListView.js';
 import { CategoriesView } from './CategoriesView.js';
 import { ReportView } from './ReportView.js';
+import { FixedView } from './FixedView.js';
 import { TxSheet } from './TxSheet.js';
 import { Icon } from '../../components/Icon.js';
 import { TransferSheet } from '../home/TransferSheet.js';
@@ -14,7 +15,7 @@ import { ManageCategories } from './ManageCategories.js';
 import { monthsBack } from '../../domain/money.js';
 import { routeView } from '../../domain/routes.js';
 
-const VIEWS = [{ key: 'list', label: 'תנועות' }, { key: 'cats', label: 'קטגוריות' }, { key: 'report', label: 'דוח' }];
+const VIEWS = [{ key: 'list', label: 'תנועות' }, { key: 'cats', label: 'קטגוריות' }, { key: 'fixed', label: 'קבועים' }, { key: 'report', label: 'דוח' }];
 
 export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
   // The household's months (from the day its month starts).
@@ -44,13 +45,14 @@ export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
   const common = { txs: data.txs, categories: data.categories, budgets: data.budgets, periodMonths, period };
 
   return html`<div class="stack">
-    <${PeriodBar} months=${months} period=${period} index=${index} onPeriod=${setPeriod} onIndex=${pickIndex} txs=${data.txs} />
+    ${view !== 'fixed' && html`<${PeriodBar} months=${months} period=${period} index=${index} onPeriod=${setPeriod} onIndex=${pickIndex} txs=${data.txs} />`}
     <${Segmented} variant="tabs" label="תצוגה" value=${view} onChange=${setView} options=${VIEWS} />
     ${view === 'list' && (data.transfers || []).length > 0 && html`<button type="button" class="btn-text tr-money-link" onClick=${() => setSheet({ kind: 'transfers' })}><${Icon} name="swap" size=${15} />${(data.transfers || []).length === 1 ? 'תנועה אחת היא העברה בין החשבונות שלכם' : (data.transfers || []).length + ' תנועות הן העברות בין החשבונות שלכם'}, ולא נספרות ›</button>`}
     ${view === 'list' && html`<${ListView} txs=${data.txs} months=${months} period=${period} index=${index} categoriesById=${categoriesById} onOpen=${openTx} onAdd=${onAdd} onImport=${onImport} query=${query} onQuery=${setQuery}
       noIncome=${!data.txs.some((t) => t.type === 'income')} onAddIncome=${onAddIncome} onImportBank=${() => onImport((data.accounts || []).find((a) => !a.cards_only) || null)} />`}
     ${view === 'cats' && html`<${CategoriesView} ...${common} onOpenCategory=${(id) => setSheet({ kind: 'cat', id })} onManage=${() => setSheet({ kind: 'manage' })} />`}
     ${view === 'report' && html`<${ReportView} ...${common} />`}
+    ${view === 'fixed' && html`<${FixedView} txs=${data.txs} categoriesById=${categoriesById} startDay=${data.monthStartDay || 1} dupeOk=${data.dupeOk} onPayee=${(q) => { setView('list'); setPeriod('year'); setQuery(q); }} />`}
     ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)}
       waiting=${waiting.filter((t) => t.id !== sheetTx.id)} onNext=${(id) => setSheet({ kind: 'tx', id })}
       onMerchant=${(q) => { setSheet(null); setView('list'); setPeriod('year'); setQuery(q); }} />`}

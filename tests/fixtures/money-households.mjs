@@ -33,6 +33,7 @@ export function buildTxs(p) {
     for (const f of p.fixed || []) add({ type: 'expense', amount: f.amount, tx_date: iso(y, m, f.day), description: f.description, category_id: f.category_id, nature: f.marked === false ? 'variable' : 'fixed', account_id: f.account_id || null, card_id: f.card_id || null });
     for (const v of p.variable || []) for (const d of v.days) add({ type: 'expense', amount: v.amount, tx_date: iso(y, m, d), description: v.description, category_id: v.category_id, card_id: v.card_id || null, account_id: v.account_id || null });
   }
+  for (const e of p.extra || []) add({ type: 'expense', ...e });
   for (const mv of p.moved || []) for (const t of txs) if (t.description === mv.description && t.tx_date === mv.from) t.tx_date = mv.to;
   return txs.sort((a, b) => (a.tx_date < b.tx_date ? -1 : 1));
 }
@@ -84,5 +85,72 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'שופרסל', amount: 1100, days: [5, 12, 19, 26], category_id: 'c-food' }, { description: 'דלק', amount: 400, days: [8, 22], category_id: 'c-car' }],
     // The hospital's salary of November, paid on Friday 30.10.
     moved: [{ description: 'משכורת בית חולים מאיר', from: '2026-11-01', to: '2026-10-30' }]
+  },
+  // 9. A couple in Rishon LeZion, each with a bank of their own.
+  golan: {
+    key: 'golan', today: '2026-11-22', startDay: 1,
+    income: [{ description: 'משכורת אינטל', amount: 21000, day: 9, account_id: 'a1' }, { description: 'משכורת קופת חולים', amount: 8800, day: 10, account_id: 'a2' }],
+    fixed: [{ description: 'משכנתא', amount: 7200, day: 15, category_id: 'c-home', account_id: 'a1' }],
+    variable: [{ description: 'רמי לוי', amount: 950, days: [4, 11, 18], category_id: 'c-food', card_id: 'c1' }],
+    accounts: [{ id: 'a1', name: 'לאומי של אורי', balance: 14200, balance_updated_at: '2026-11-21T08:00:00Z' }, { id: 'a2', name: 'הפועלים של נועה', balance: 6100, balance_updated_at: '2026-11-21T08:00:00Z' }],
+    cards: [{ id: 'c1', name: 'מקס', billing_day: 2, bank_account_id: 'a1' }]
+  },
+  // 10. A single mother in Netanya who typed her balance on 1.11 and uploads
+  // the bank's lines every week; the card is charged on the 10th.
+  ohana: {
+    key: 'ohana', today: '2026-11-20', startDay: 1,
+    income: [{ description: 'משכורת', amount: 12000, day: 9, account_id: 'a1' }],
+    fixed: [{ description: 'שכר דירה', amount: 4000, day: 5, category_id: 'c-home', account_id: 'a1' }],
+    variable: [{ description: 'ויקטורי', amount: 750, days: [3, 12, 21, 27], category_id: 'c-food', card_id: 'v1' }],
+    accounts: [{ id: 'a1', name: 'עו"ש', balance: 9000, balance_updated_at: '2026-11-01T07:30:00Z' }],
+    cards: [{ id: 'v1', name: 'ויזה', billing_day: 10, bank_account_id: 'a1' }]
+  },
+  // 12. A family in Dimona that only uploads bank files: nothing was ever
+  // marked as fixed (imported lines come in "variable").
+  biton: {
+    key: 'biton', today: '2026-11-24', startDay: 1,
+    income: [{ description: 'משכורת', amount: 10500, day: 1 }],
+    fixed: [{ description: 'שכר דירה אבי מימון', amount: 3600, day: 1, category_id: 'c-home', marked: false }, { description: 'הוט מובייל', amount: 59, day: 28, category_id: 'c-bills', marked: false }],
+    variable: [{ description: 'שופרסל', amount: 600, days: [6, 16], category_id: 'c-food' }],
+    // The rent goes out by hand, when they remember: on the 9th and the 8th in
+    // September and October, so it does not look like a standing payment.
+    moved: [{ description: 'שכר דירה אבי מימון', from: '2026-09-01', to: '2026-09-09' }, { description: 'שכר דירה אבי מימון', from: '2026-10-01', to: '2026-10-08' }]
+  },
+  // 13. A couple in Jerusalem who never marked anything: rent, a phone bill
+  // that moves a little, a gym, a monthly dinner out at changing prices.
+  amar: {
+    key: 'amar', today: '2026-11-26', startDay: 1,
+    income: [{ description: 'משכורת', amount: 15800, day: 2 }],
+    fixed: [
+      { description: 'שכר דירה רחוב הרצל', amount: 5900, day: 1, category_id: 'c-home', marked: false },
+      { description: 'פרטנר תקשורת', amount: 99, day: 12, category_id: 'c-bills', marked: false },
+      { description: 'הולמס פלייס', amount: 249, day: 20, category_id: 'c-fun', marked: false }
+    ],
+    variable: [{ description: 'מחנה יהודה', amount: 420, days: [3, 10, 17, 24], category_id: 'c-food' }],
+    // A dinner out once a month, a different sum each time.
+    extra: [
+      { description: 'מסעדת הדסון', amount: 380, tx_date: '2026-08-14', category_id: 'c-fun' },
+      { description: 'מסעדת הדסון', amount: 610, tx_date: '2026-09-11', category_id: 'c-fun' },
+      { description: 'מסעדת הדסון', amount: 240, tx_date: '2026-10-16', category_id: 'c-fun' },
+      { description: 'מסעדת הדסון', amount: 455, tx_date: '2026-11-13', category_id: 'c-fun' }
+    ]
+  },
+  // 15. Pensioners in Karmiel; the car's insurance for the year, 3,600 in one go.
+  peretz: {
+    key: 'peretz', today: '2026-11-18', startDay: 1,
+    income: [{ description: 'קצבת זקנה', amount: 4300, day: 20, category_id: 'c-other-in' }, { description: 'פנסיה מגדל', amount: 6900, day: 1 }],
+    fixed: [{ description: 'ארנונה עיריית כרמיאל', amount: 520, day: 5, category_id: 'c-bills' }],
+    variable: [{ description: 'שופרסל', amount: 650, days: [4, 14, 24], category_id: 'c-food' }],
+    extra: [{ description: 'הראל ביטוח רכב שנתי', amount: 3600, tx_date: '2026-10-07', category_id: 'c-car' }]
+  },
+  // 18. A family in Netanya, the month from the 10th, everything on one card;
+  // a new laptop bought on the 5th of December (still "their November").
+  avraham: {
+    key: 'avraham', today: '2026-12-15', startDay: 10,
+    income: [{ description: 'משכורת', amount: 15000, day: 10 }],
+    fixed: [{ description: 'שכר דירה', amount: 5800, day: 11, category_id: 'c-home' }],
+    variable: [{ description: 'רמי לוי', amount: 1200, days: [3, 6], category_id: 'c-food', card_id: 'm1' }, { description: 'סופר פארם', amount: 300, days: [20], category_id: 'c-health', card_id: 'm1' }],
+    extra: [{ description: 'KSP מחשב נייד', amount: 4000, tx_date: '2026-12-05', category_id: 'c-fun', card_id: 'm1' }],
+    cards: [{ id: 'm1', name: 'מאסטרקארד', billing_day: 2 }]
   }
 };

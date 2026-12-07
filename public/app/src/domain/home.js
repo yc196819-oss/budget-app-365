@@ -102,8 +102,10 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
       if (inMonths.size < 2 || group.length > inMonths.size) continue;
       const amounts = group.map((o) => o.a).sort((p, q) => p - q);
       const amount = amounts[Math.floor(amounts.length / 2)];
-      // Already here this month (about the same sum, same category), or already expected as a fixed line.
-      if (list.some((o) => o.k === now && near(o.a, amount))) continue;
+      // Already here this month (about the same sum, same category and payee:
+      // two kindergartens of the same price are two payments), or already
+      // expected as a fixed line.
+      if (list.some((o) => o.k === now && near(o.a, amount) && payee(o))) continue;
       if (skip.some((f) => f.category_id === cat && near(Number(f.amount) || 0, amount))) continue;
       const days = group.map((o) => o.day).sort((p, q) => p - q);
       out.push({ category_id: cat, description: x.t.description || '', amount, day: days[Math.floor(days.length / 2)] });
@@ -205,6 +207,10 @@ export function monthPlan({ txs, budgets, today, smart = false, startDay = 1, ac
     remaining,
     daysLeft,
     perDayLeft: budget > 0 ? Math.max(0, remaining - (smart ? 0 : fixedExpenseLeft)) / daysLeft : 0,
+    // What fits in the next 7 days (today included) to end the month within
+    // the budget: the daily amount times 7. Null when a week or less is left
+    // (then it is just "left to spend") or nothing is left.
+    weekLeft: budget > 0 && daysLeft > 7 && remaining > 0 ? Math.round((Math.max(0, remaining - (smart ? 0 : fixedExpenseLeft)) / daysLeft) * 7) : null,
     spentPct: budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0,
     dayPct: Math.round((day / dim) * 100),
     avgVariable: avg,
@@ -266,13 +272,46 @@ export function unassignedCharges(said = [], today) {
   return (said || []).filter((p) => !p.card_id && String(p.said_at || '').slice(0, 10) >= from);
 }
 
+// What moved in an account after its balance was typed in: the account's
+// own lines dated after that day (income in, expenses out), and a card
+// charged from it since then whose charge line is not uploaded yet (the
+// purchases of the month before the billing day). The balance plus moved
+// is the estimate of the balance today.
+function movedSince(a, linked, txs, today) {
+  const upd = String(a.balance_updated_at || '').slice(0, 10);
+  if (!upd) return { net: 0, charged: 0 };
+  const lines = txs.filter((t) => t.account_id === a.id && !t.card_id && t.tx_date > upd && t.tx_date <= isoDate(today));
+  const net = sum(lines, (t) => (t.type === 'income' ? 1 : -1) * (Number(t.amount) || 0));
+  let charged = 0;
+  for (const c of linked) {
+    const cyc = cardCycle(c, txs, today);
+    if (cyc.last <= upd) continue;
+    const [ly, lm, ld] = cyc.last.split('-').map(Number);
+    const near = (t) => Math.abs((new Date(ly, lm - 1, ld) - parseDateObj(t.tx_date)) / 86400000) <= 4;
+    if (lines.some((t) => t.type !== 'income' && isCardCharge(t) && near(t))) continue;
+    const from = isoDate(new Date(ly, lm - 2, 1)), to = isoDate(new Date(ly, lm - 1, 0));
+    charged += sum(txs.filter((t) => t.card_id === c.id && isExpense(t) && t.tx_date >= from && t.tx_date <= to), (t) => Number(t.amount) || 0);
+  }
+  return { net, charged };
+}
+const parseDateObj = (iso) => { const d = parseDate(iso); return new Date(d.y, d.m, d.d); };
+
 export function cashNow(accounts, cards, txs, today, said = []) {
   const withBalance = accounts.filter((a) => a.balance !== null && a.balance !== undefined && a.balance !== '');
   if (!withBalance.length) return { known: false };
-  const balance = sum(withBalance, (a) => Number(a.balance) || 0);
+  const typed = sum(withBalance, (a) => Number(a.balance) || 0);
   const ids = new Set(withBalance.map((a) => a.id));
   // Cards that are not linked to any account are assumed to be paid from these accounts.
   const linked = cards.filter((c) => !c.bank_account_id || ids.has(c.bank_account_id));
+  // A balance typed in days ago: what moved in the account since then.
+  let since = 0;
+  withBalance.forEach((a, i) => {
+    const mine = linked.filter((c) => c.bank_account_id === a.id || (!c.bank_account_id && i === 0));
+    const m = movedSince(a, mine, txs, today);
+    since += m.net - m.charged;
+  });
+  since = Math.round(since * 100) / 100;
+  const balance = typed + since;
   const cycles = linked.map((c) => cardCycle(c, txs, today, said));
   const loose = sum(unassignedCharges(said, today), (p) => Number(p.amount) || 0);
   const pending = sum(cycles, (c) => c.pending) + loose;
@@ -280,7 +319,7 @@ export function cashNow(accounts, cards, txs, today, said = []) {
   // forecast must not expect this money to be spent again this month.
   const toldExtra = sum(cycles, (c) => (c.told ? c.told.amount - c.fromTxs : 0)) + loose;
   const updated = withBalance.map((a) => a.balance_updated_at).filter(Boolean).sort()[0] || null;
-  return { known: true, balance, pending, toldExtra, free: balance - pending, updatedAt: updated };
+  return { known: true, balance, typed, since, pending, toldExtra, free: balance - pending, updatedAt: updated };
 }
 
 // ── upcoming and attention ─────────────────────────────────────────────
@@ -320,11 +359,13 @@ export function upcoming({ txs, cards, today, days = 14 }) {
 }
 
 // Months before this one that ended in the red, counted back from last month.
-export function minusStreak(txs, today) {
+// startDay: the household's months (period.js), as everywhere else.
+export function minusStreak(txs, today, startDay = 1) {
   let n = 0;
+  const cur = periodOf(today, startDay);
   for (let i = 1; i <= 12; i++) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    const mo = { y: d.getFullYear(), m: d.getMonth() };
+    const p = periodAdd(cur, -i);
+    const mo = startDay > 1 ? { ...p, s: startDay } : p;
     const tot = totalsFor(txs, [mo]);
     if (tot.income === 0 && tot.expense === 0) break;
     if (tot.net < 0) n++; else break;
@@ -412,7 +453,7 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
   const mo = periodOf(today, startDay);
   const share = (t, p) => periodShare(t, p, startDay);
 
-  const streak = minusStreak(txs, today);
+  const streak = minusStreak(txs, today, startDay);
   if (streak >= 2) {
     items.push({ kind: 'streak', tone: 'danger', title: MONTH_WORDS[Math.min(streak, 6) - 1] + ' ברציפות במינוס', detail: plan.canForecast && plan.projectedEnd < 0 ? 'ובקצב הנוכחי גם החודש ייגמר במינוס של כ-' + money(-plan.projectedEnd) + '.' : 'כדאי לראות איפה אפשר לצמצם.', action: { label: 'לאן הלך הכסף', to: 'money-cats' } });
   } else if (plan.canForecast && plan.projectedEnd < 0) {

@@ -48,3 +48,25 @@ export function withPayday(txs, startDay = 1) {
 
 // The date a line is counted by.
 export const countDate = (t) => t.count_date || t.tx_date;
+
+// The day the household's main salary comes in, to offer "start the month on
+// that day": the income payer with the most money over the last 3 full
+// months, paid in at least 2 of them; the middle of its days. Only a day
+// from 5 to 28 (around the 1st, the calendar month already fits). null
+// otherwise.
+export function salaryDay(txs, today = new Date()) {
+  const from = new Date(today.getFullYear(), today.getMonth() - 3, 1);
+  const to = new Date(today.getFullYear(), today.getMonth(), 1);
+  const inc = (txs || []).filter((t) => t.type === 'income' && t.nature !== 'refund' && String(t.description || '').trim() && Number(t.amount) > 0)
+    .filter((t) => { const d = at(t.tx_date); return d >= from && d < to; });
+  const groups = [];
+  for (const t of inc) {
+    const g = groups.find((x) => samePayeeStrict(x.desc, t.description));
+    if (g) { g.lines.push(t); g.total += Number(t.amount); } else groups.push({ desc: t.description, lines: [t], total: Number(t.amount) });
+  }
+  const main = groups.filter((g) => new Set(g.lines.map((t) => String(t.tx_date).slice(0, 7))).size >= 2).sort((a, b) => b.total - a.total)[0];
+  if (!main) return null;
+  const days = main.lines.map((t) => parseDate(t.tx_date).d).sort((a, b) => a - b);
+  const d = days[Math.floor(days.length / 2)];
+  return d >= 5 && d <= 28 ? d : null;
+}

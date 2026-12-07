@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOUSEHOLDS, CATEGORIES, buildTxs, todayOf } from './fixtures/money-households.mjs';
-import { upcoming, monthPlan, attention } from '../public/app/src/domain/home.js';
+import { upcoming, monthPlan, attention, cashNow } from '../public/app/src/domain/home.js';
 import { paceOf } from '../public/app/src/domain/goals.js';
 import { buildSummary } from '../public/app/src/domain/advisor.js';
 import { householdForecast } from '../public/app/src/domain/forecast.js';
@@ -147,4 +147,180 @@ test('round 8: a salary paid early (Friday 30.10 for 1.11) counts in November, n
   // A payer who always pays on the 9th is not early (the 9th is its day).
   const nine = buildTxs({ key: 'n', today: '2026-11-20', income: [{ description: 'קצבת ילדים', amount: 300, day: 9 }] });
   assert.equal(earlyIncome(nine, 10).size, 0);
+});
+
+test('round 10: a balance typed 3 weeks ago moves with the lines uploaded since, and the card charged since', () => {
+  const h = HOUSEHOLDS.ohana;
+  const cash = cashNow(h.accounts, h.cards, buildTxs(h), todayOf(h));
+  // Since 1.11: rent −4,000 (5.11), salary +12,000 (9.11), and the card's
+  // charge of 10.11 for October's purchases, 4 × 750 = −3,000 (not uploaded).
+  assert.equal(cash.typed, 9000);
+  assert.equal(cash.since, 5000);
+  assert.equal(cash.balance, 14000);
+  // Still to go out: November's purchases (3.11, 12.11).
+  assert.equal(cash.pending, 1500);
+  assert.equal(cash.free, 12500);
+  // Before: 9,000 − 1,500 = 7,500, three weeks old. Once the charge line is
+  // uploaded it is not taken off twice.
+  const withCharge = [...buildTxs(h), { id: 'ch', type: 'expense', amount: 3000, tx_date: '2026-11-10', description: 'כרטיסי אשראי לישראל ויזה', account_id: 'a1', nature: 'variable' }];
+  assert.equal(cashNow(h.accounts, h.cards, withCharge, todayOf(h)).balance, 14000);
+  // A balance typed today: nothing moved.
+  assert.equal(cashNow([{ ...h.accounts[0], balance_updated_at: '2026-11-20T07:00:00Z' }], h.cards, buildTxs(h), todayOf(h)).since, 0);
+});
+
+test('round 11: the year report counts only full months with lines, and marks this month', async () => {
+  const { yearStrip, monthsBack } = await import('../public/app/src/domain/money.js');
+  const h = HOUSEHOLDS.katz; // lines from July; today 20.11
+  const strip = yearStrip(buildTxs(h), monthsBack(todayOf(h), 12));
+  assert.equal(strip.rows.filter((r) => r.empty).length, 6);
+  assert.equal(strip.rows[11].current, true);
+  // Before: "0 מתוך 12 חודשים במינוס", with "+0" on 6 empty months.
+  assert.equal(strip.full, 5);
+  assert.equal(strip.red, 0);
+});
+
+test('round 12: a business marked as a fixed payment: its new imported lines come in fixed', async () => {
+  const { fixedFromHistory, toRows } = await import('../public/app/src/domain/statement.js');
+  const h = HOUSEHOLDS.biton;
+  // Before: no payment is marked fixed, so "the next two weeks" on 24.11 has only the salary.
+  const raw = buildTxs(h);
+  assert.deepEqual(upcoming({ txs: raw, cards: [], today: todayOf(h) }).map((u) => u.title), ['משכורת']);
+  // The household marks the rent (every line of it) as fixed in the line's sheet.
+  const marked = raw.map((t) => (t.description === 'שכר דירה אבי מימון' ? { ...t, nature: 'fixed' } : t));
+  assert.deepEqual(upcoming({ txs: marked, cards: [], today: todayOf(h) }).map((u) => [u.label, u.title]), [['1.12', 'שכר דירה אבי מימון'], ['1.12', 'משכורת']]);
+  // December's bank file: the rent comes in fixed, the supermarket does not.
+  const items = [
+    { key: 'i0', date: '2026-12-01', description: 'שכר דירה אבי מימון', amount: 3600, type: 'expense', include: true },
+    { key: 'i1', date: '2026-12-06', description: 'שופרסל', amount: 580, type: 'expense', include: true }
+  ];
+  const rows = toRows(fixedFromHistory(items, marked));
+  assert.deepEqual(rows.map((r) => [r.description, r.nature]), [['שכר דירה אבי מימון', 'fixed'], ['שופרסל', 'variable']]);
+});
+
+test('round 13: payments that come every month are found as fixed without marking them', async () => {
+  const { recurringKeys, withRecurring } = await import('../public/app/src/domain/recurring.js');
+  const h = HOUSEHOLDS.amar;
+  // The phone bill moves a little: 99, 104, 97...
+  const raw = buildTxs(h).map((t, i) => (t.description === 'פרטנר תקשורת' ? { ...t, amount: [99, 104, 97, 101, 99][i % 5] } : t));
+  assert.ok(raw.every((t) => t.type === 'income' || t.nature !== 'fixed'));
+  const keys = [...recurringKeys(raw, todayOf(h))].sort();
+  // Rent, phone, gym (and the salary): not the market four times a month, not the dinner.
+  assert.deepEqual(keys, ['nf:הולמס פלייס', 'nf:פרטנר תקשורת', 'nf:שכר דירה'].sort());
+  const txs = withRecurring(raw, todayOf(h));
+  // Before: "the next two weeks" on 26.11 had only the salary; after: the rent too.
+  assert.deepEqual(upcoming({ txs: raw, cards: [], today: todayOf(h) }).map((u) => u.title), ['משכורת']);
+  assert.deepEqual(upcoming({ txs, cards: [], today: todayOf(h) }).map((u) => u.title), ['שכר דירה רחוב הרצל', 'משכורת']);
+  // The household said the gym is not fixed: it stays variable.
+  const no = withRecurring(raw, todayOf(h), new Set(['nf:הולמס פלייס']));
+  assert.ok(no.filter((t) => t.description === 'הולמס פלייס').every((t) => t.nature === 'variable' && !t.auto_fixed));
+  assert.ok(no.filter((t) => t.description === 'פרטנר תקשורת').every((t) => t.nature === 'fixed' && t.auto_fixed));
+});
+
+test('round 14: "every purchase at this place" is the place, not every restaurant or "שכר"', async () => {
+  const { chainQuery } = await import('../public/app/src/domain/spend.js');
+  const { filterTxs } = await import('../public/app/src/domain/money.js');
+  // Before: "מסעדת הדסון" -> "מסעדת" (every restaurant), "שכר דירה ..." -> "שכר".
+  assert.equal(chainQuery('מסעדת הדסון'), 'מסעדת הדסון');
+  assert.equal(chainQuery('שכר דירה אבי מימון'), 'שכר דירה');
+  assert.equal(chainQuery('עיריית ירושלים ארנונה'), 'עיריית ירושלים');
+  assert.equal(chainQuery('חברת החשמל'), 'חברת החשמל');
+  assert.equal(chainQuery('מסעדת'), '');
+  // Chains as before.
+  assert.equal(chainQuery('שופרסל דיל 1234'), 'שופרסל');
+  assert.equal(chainQuery('רמי לוי שיווק השקמה'), 'רמי');
+  const txs = buildTxs(HOUSEHOLDS.amar).concat([{ id: 'x', type: 'expense', amount: 300, description: 'מסעדת שושנה', tx_date: '2026-11-20' }]);
+  const hudson = filterTxs(txs, { query: chainQuery('מסעדת הדסון') });
+  assert.equal(hudson.length, 4);
+  assert.ok(hudson.every((t) => t.description === 'מסעדת הדסון'));
+});
+
+test('round 15: a yearly payment spread over 12 months: October is not a disaster', async () => {
+  const { totalsFor } = await import('../public/app/src/domain/money.js');
+  const { forecast } = await import('../public/app/src/domain/forecast.js');
+  const h = HOUSEHOLDS.peretz;
+  const raw = buildTxs(h);
+  const spread = raw.map((t) => (t.description === 'הראל ביטוח רכב שנתי' ? { ...t, spread: 'year' } : t));
+  // Before: October 6,070 out, 3,600 of it one line; after: 2,770 (300 a month of it).
+  assert.equal(totalsFor(raw, [{ y: 2026, m: 9 }]).expense, 6070);
+  assert.equal(totalsFor(spread, [{ y: 2026, m: 9 }]).expense, 2770);
+  // November so far: arnona, two trips and its 300.
+  assert.equal(totalsFor(spread, [{ y: 2026, m: 10 }]).expense, 2120);
+  // The forecast does not count it in the regular month.
+  const fc = forecast({ txs: spread, today: todayOf(h) });
+  assert.ok(fc.base.variable < 2000);
+  assert.equal(fc.skipped.length, 0);
+  // Before, it was a "big one-time expense" left out of the forecast.
+  assert.deepEqual(forecast({ txs: raw, today: todayOf(h) }).skipped.map((t) => t.description), ['הראל ביטוח רכב שנתי']);
+});
+
+test('round 16: the salary comes on the 10th: the app offers to start the month on the 10th', async () => {
+  const { salaryDay } = await import('../public/app/src/domain/payday.js');
+  // Calendar month, main salary on the 10th (and a small one on the 1st).
+  const h = { ...HOUSEHOLDS.mizrahi, startDay: 1, today: '2026-12-05' };
+  assert.equal(salaryDay(buildTxs(h), todayOf(h)), 10);
+  // Salaries on the 1st: the calendar month fits, nothing offered.
+  assert.equal(salaryDay(buildTxs(HOUSEHOLDS.katz), todayOf(HOUSEHOLDS.katz)), null);
+  // One month of salary is not a habit yet.
+  assert.equal(salaryDay(buildTxs({ ...h, months: 1 }), todayOf(h)), null);
+});
+
+test('round 17: "months in the red" counts the household\'s own months', async () => {
+  const { minusStreak } = await import('../public/app/src/domain/home.js');
+  // The Mor family (made up): month from the 10th, salary 10,000 on the 10th,
+  // rent 9,000 on the 12th, and a 3,000 car repair on the 5th of Nov and Dec.
+  const L = (d, amount, type, description) => ({ id: d + description, tx_date: d, amount, type, description, category_id: type === 'income' ? 'c-inc' : 'c-home', household_id: 'h' });
+  const txs = [
+    L('2026-10-10', 10000, 'income', 'משכורת'), L('2026-11-10', 10000, 'income', 'משכורת'), L('2026-12-10', 10000, 'income', 'משכורת'),
+    L('2026-10-12', 9000, 'expense', 'שכר דירה'), L('2026-11-12', 9000, 'expense', 'שכר דירה'),
+    L('2026-11-05', 3000, 'expense', 'מוסך'), L('2026-12-05', 3000, 'expense', 'מוסך'),
+  ];
+  const today = new Date(2026, 11, 12);
+  // Its own months (10.10–9.11 and 10.11–9.12) each spent 12,000 of 10,000:
+  // two months in a row in the red, so home shows the red card (needs 2).
+  assert.equal(minusStreak(txs, today, 10), 2);
+  // Before, it counted calendar months: October looked fine, so only 1 and no card.
+  assert.equal(minusStreak(txs, today), 1);
+  const items = attention({ txs, budgets: [], categories: [], cards: [], today, startDay: 10, plan: monthPlan({ txs, budgets: [], categories: [], today, startDay: 10 }) });
+  assert.ok(items.some((x) => x.kind === 'streak'));
+});
+
+test('round 18: the advisor\'s "how much on the card" uses the same months as everything else', () => {
+  const h = HOUSEHOLDS.avraham;
+  const s = buildSummary({ txs: buildTxs(h), categories: CATEGORIES, budgets: [], cards: h.cards, today: todayOf(h), monthStartDay: h.startDay });
+  const pm = s.spendingByPaymentMethod;
+  // The same month names as last6Months ("נובמבר (10.11 עד 9.12)").
+  assert.deepEqual(pm.months.map((m) => m.replace(' (עד היום)', '')), s.last6Months.map((m) => m.month));
+  // Their November: 300 + 1,200 + 1,200 + the 4,000 laptop = 6,700 on the card
+  // (before: calendar November, 2,700, while last6Months said 12,500 spent).
+  const nov = pm.months.length - 2;
+  assert.equal(pm.allCreditCards.monthly[nov], 6700);
+  assert.equal(s.last6Months[nov].expense, 5800 + 6700);
+});
+
+test('round 19: a bank file with one "זכות/חובה" column: the salary is income, not an expense', () => {
+  // The Ben-David family (made up) exports from a bank whose file has one
+  // signed column for money in and out.
+  const csv = [
+    'תאריך,יום ערך,תיאור התנועה,₪ זכות/חובה,₪ יתרה,אסמכתה',
+    '01/11/2026,01/11/2026,משכורת חברת הדר,"11,500.00","14,200.00",1001',
+    '03/11/2026,03/11/2026,הוראת קבע ועד בית,-250.00,"13,950.00",1002',
+    '05/11/2026,05/11/2026,העברה לבעל הדירה,"-4,800.00","9,150.00",1003',
+  ].join('\n');
+  const out = rowsToTransactions(parseCsv(csv));
+  assert.equal(out.length, 3);
+  // Before: all 3 were expenses (11,500 of salary counted as spending).
+  assert.deepEqual(out.map((t) => [t.type, t.amount]), [['income', 11500], ['expense', 250], ['expense', 4800]]);
+});
+
+test('round 20: two kindergartens of the same price: paying one does not hide the other', async () => {
+  const { recurringComing } = await import('../public/app/src/domain/home.js');
+  // The Malka family (made up): twins in two kindergartens, 2,300 each,
+  // one paid on the 3rd and the other on the 15th.
+  const h = { key: 'malka', today: '2026-11-10', months: 3, income: [{ description: 'משכורת', amount: 21000, day: 1 }],
+    fixed: [{ description: 'גן שושנים', amount: 2300, day: 3, category_id: 'c-kids', marked: false },
+      { description: 'גן הדקל', amount: 2300, day: 15, category_id: 'c-kids', marked: false }] };
+  const coming = recurringComing(buildTxs(h), todayOf(h));
+  // Before: גן שושנים was paid on 3.11, "about the same sum in the same
+  // category", so גן הדקל was taken as paid too: 0 still coming.
+  assert.deepEqual(coming.map((r) => [r.description, r.amount, r.day]), [['גן הדקל', 2300, 15]]);
 });

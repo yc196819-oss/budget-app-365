@@ -25,11 +25,16 @@ export function spendStats(series, months) {
 
 // The words to search for "every purchase at this place": the chain's name
 // (its first word), so "שופרסל דיל" and "שופרסל אקספרס" both count.
+// A first word that says what kind of place it is, not which one ("מסעדת
+// הדסון" and "מסעדת שושנה" are two restaurants; "שכר דירה" is not a shop
+// called "שכר"): then the first two words.
+const KIND_FIRST = new Set(['שכר', 'מסעדת', 'מסעדה', 'מסעדות', 'קפה', 'בית', 'חברת', 'חברה', 'עיריית', 'מועצה', 'מועצת', 'תשלום', 'תשלומי', 'ביטוח', 'דמי', 'ועד', 'קופת', 'מרכז', 'חנות', 'מכולת', 'סופר', 'מספרת', 'פיצה', 'פיצריה', 'גן', 'מעון', 'צהרון', 'מרפאת', 'מרפאה', 'משכורת', 'הוראת', 'החזר', 'מנוי', 'אגרת', 'קניון', 'תחנת']);
 export function chainQuery(description) {
   // (All "Bit" payments are not one shop.)
   if (isGeneric(description)) return '';
   const key = merchantKey(description);
-  const first = key.split(' ')[0] || '';
+  const [first = '', second = ''] = key.split(' ');
+  if (KIND_FIRST.has(first)) return second ? first + ' ' + second : '';
   return first.length >= 3 ? first : key;
 }
 
