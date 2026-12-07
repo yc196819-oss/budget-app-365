@@ -249,8 +249,9 @@ test('before the app\'s code arrives, the page already draws the opening picture
   await page.waitForFunction(() => !document.querySelector('.boot-art') && document.querySelector('.splash svg'));
   assert.equal(await page.locator('.splash').getAttribute('data-art'), art, 'the same picture');
   // The app's picture runs on the page's clock from the moment the page drew it.
-  const drift = await page.locator('.splash .splash-sub').first().evaluate((el) => Math.abs(el.getAnimations().find((a) => a.animationName === 'sp-breathe').startTime - window.__bootT));
-  assert.ok(drift < 50, 'the drawing carries on, it does not start over: ' + drift);
+  const starts = await page.locator('.splash').first().evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations === Infinity).map((a) => Math.round(a.startTime - window.__bootT)));
+  assert.ok(starts.length > 0, 'the picture is still moving');
+  assert.ok(starts.every((d) => Math.abs(d) < 50), 'the drawing carries on, it does not start over: ' + starts);
   releaseData();
   await page.waitForSelector('.hero');
   await context.close();
