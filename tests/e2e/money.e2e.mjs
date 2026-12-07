@@ -424,6 +424,22 @@ test('before the database has the note column: no note button', async () => {
   await page.close();
 });
 
+test('alone in the household: no note button (a note is a question to the other member)', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const db = makeFakeDb();
+  db.tables.transactions.forEach((t) => Object.assign(t, { note: null, note_by: null, note_at: null }));
+  db.tables.memberships = db.tables.memberships.filter((m) => m.household_id !== db.hid || m.user_id === 'u1');
+  await mockSupabase(page, db);
+  await signIn(page, server.base);
+  await page.goto(server.base + '/app/#/money');
+  await page.waitForSelector('.month-nav');
+  await page.click('text=12 החודשים האחרונים');
+  await page.locator('.list .row', { hasText: 'סונול' }).first().click();
+  await page.waitForSelector('.tx-edit-go');
+  assert.equal(await page.locator('.tx-note-go').count(), 0);
+  await page.close();
+});
+
 test('fixed charges: every monthly payment in one list, with the totals, and a row opens its lines', async () => {
   const { page, errors } = await openMoney();
   await page.getByText('קבועים', { exact: true }).click();

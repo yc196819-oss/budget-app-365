@@ -31,7 +31,9 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
   const { hid, userId } = snapshot();
   // A note for the other member ("what is this?"): only once the database
   // has the column (then every line carries a note key, empty or not).
-  const canNote = Object.prototype.hasOwnProperty.call(tx, 'note');
+  // A note is a question to the other member: only when someone else is in
+  // the household (a note already written stays visible).
+  const canNote = Object.prototype.hasOwnProperty.call(tx, 'note') && (Object.keys(members || {}).length > 1 || !!tx.note);
   const [note, setNote] = useState(null);
   useEffect(() => { if (hid) listRules(hid).then(setRules).catch(() => setRules([])); }, [hid]);
   const byId = new Map(categories.map((c) => [c.id, c]));
