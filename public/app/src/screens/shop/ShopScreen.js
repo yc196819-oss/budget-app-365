@@ -93,7 +93,7 @@ const STARTERS = ['חלב', 'לחם', 'ביצים', 'עגבניות', 'מלפפ�
 // The list's "⋯" menu: everything that is not adding or buying, in one place
 // (share, the advisor, a receipt, past shopping, delete), so the screen itself
 // is the list. Closes on a choice, Escape or a tap outside.
-function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onReceipt, onTrips, onWhat, onRename = null, onDelete }) {
+function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onReceipt, onTrips, onWhat, onRename = null, onDelete }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const isOpen = useRef(false);
@@ -117,7 +117,6 @@ function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onRece
       <button type="button" class="btn-text" disabled=${off} onClick=${pick(() => window.print())}><${Icon} name="receipt" size=${17} />להדפיס</button>
       <hr />
       ${onAsk && html`<button type="button" class="btn-text shop-menu-ask" onClick=${pick(onAsk)}><${Icon} name="chat" size=${17} />לשאול את היועץ</button>`}
-      ${onAdvisor && html`<button type="button" class="btn-text shop-menu-adv" onClick=${pick(onAdvisor)}><${Icon} name="spark" size=${17} />היועץ ממלא את הרשימה</button>`}
       ${onReceipt && html`<button type="button" class="btn-text shop-menu-receipt" onClick=${pick(onReceipt)}><${Icon} name="camera" size=${17} />לצלם קבלה מהסופר</button>`}
       ${onTrips && html`<button type="button" class="btn-text shop-menu-trips" onClick=${pick(onTrips)}><${Icon} name="clock" size=${17} />הקניות שלי</button>`}
       ${onRename && html`<button type="button" class="btn-text shop-rename" onClick=${pick(onRename)}><${Icon} name="edit" size=${17} />לשנות את שם הרשימה</button>`}
@@ -463,7 +462,6 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         <small class="muted num">${open.length ? (bought ? bought + ' מתוך ' + open.length + ' נקנו' : (open.length === 1 ? 'מוצר אחד' : open.length + ' מוצרים')) : 'ריקה'}</small></span>
       ${owner && data.hid && html`<button type="button" class="btn btn-ghost shop-invite" onClick=${() => { setInviting(true); track('shop_invite_open'); }}><${Icon} name="together" size=${17} />להזמין</button>`}
       <${ListMenu} canShare=${left > 0} mailHref=${mailHref} waHref=${waHref} onCopy=${copy} onAsk=${onAsk ? () => { onAsk(); track('shop_ask'); } : null}
-        onAdvisor=${owner ? () => { setAdvisor(true); track('shop_advisor_open'); } : null}
         onReceipt=${owner ? () => { setReceiptOpen(true); window.scrollTo(0, 0); } : null}
         onTrips=${owner && trips.length ? () => { setHistory(''); track('shop_trips_open'); } : null}
         onWhat=${() => setIntro(true)}
@@ -490,9 +488,10 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
           onSaved=${(out) => { if (out.saved) setReceipts((r) => [out.saved, ...r]); if (out.history.length) shop.patch((all) => [...all, ...out.history.filter((h) => !all.some((a) => a.id === h.id))]); }}
           onAddToList=${(list) => add(list, 'receipt')} />
       </div>`}
-      ${owner && left > 0 && html`<div class="shop-do">
-        <button type="button" class="btn store-go" onClick=${() => { setStore(true); track('shop_store'); }}><${Icon} name="cart" size=${17} />מצב בחנות</button>
-        ${html`<button type="button" class="btn btn-ghost shop-cost" onClick=${() => { setPrices(true); track('price_open'); }}><${Icon} name="tag" size=${17} />כמה זה יעלה?</button>`}
+      ${owner && html`<div class="shop-do">
+        ${left > 0 && html`<button type="button" class="btn store-go" onClick=${() => { setStore(true); track('shop_store'); }}><${Icon} name="cart" size=${17} />מצב בחנות</button>`}
+        ${left > 0 && html`<button type="button" class="btn btn-ghost shop-cost" onClick=${() => { setPrices(true); track('price_open'); }}><${Icon} name="tag" size=${17} />כמה זה יעלה?</button>`}
+        <button type="button" class="btn btn-ghost shop-adv-go" onClick=${() => { setAdvisor(true); track('shop_advisor_open'); }}><${Icon} name="spark" size=${17} />למלא עגלה עם היועץ</button>
       </div>`}
       ${owner && left > 0 && lp && lp.best && html`<button type="button" class="shop-cost-line" onClick=${() => { setPrices(true); track('price_open_line'); }}>
         <${Icon} name="tag" size=${16} /><span>הכי משתלם ב<b>${lp.best.name}</b>: <b class="num">${lp.sure ? '' : 'בערך '}${money2(lp.sure ? lp.best.total : lp.best.fair)}</b>${lp.priced < lp.total ? html`<small> · מחיר ל-${lp.priced} מתוך ${lp.total}</small>` : ''}</span><span class="shop-cost-go" aria-hidden="true">‹</span>

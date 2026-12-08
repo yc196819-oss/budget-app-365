@@ -2573,6 +2573,8 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .shop-do { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .shop-do .btn { min-height: 46px; gap: 6px; padding-inline: 10px; }
 .shop-do .btn:only-child { grid-column: 1 / -1; }
+.shop-do .shop-adv-go { grid-column: 1 / -1; }
+.shop-adv-go svg { color: var(--accent); }
 /* Add quickly: last time, and what you usually buy, in one scrolling row. */
 .shop-ideas { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 2px; }
 .shop-ideas::-webkit-scrollbar { display: none; }

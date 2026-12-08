@@ -134,7 +134,7 @@ test('round 6: readable for everyone, light and dark: the list, the store, "save
     await axe(page, h.name + ' save the shopping, ' + scheme);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.trip-finish'));
-    await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
+    await page.click('.shop-adv-go');
     await page.waitForSelector('.cart-builder');
     await axe(page, h.name + ' cart, ' + scheme);
     await page.keyboard.press('Escape');
@@ -195,7 +195,7 @@ test('round 8: a very long name (one long word too) stays inside its tile in the
 
 test('round 10: the advisor\'s cart for 0, 45 or no people says so instead of quietly making a cart for another number', async () => {
   const { page, errors } = await openHousehold(HOUSEHOLDS[10]);
-  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
+  await page.click('.shop-adv-go');
   await page.waitForSelector('.cart-builder');
   await page.locator('.cb-kind', { hasText: 'אורחים' }).click();
   await page.locator('.cb-meal button', { hasText: 'חלבית' }).click();
