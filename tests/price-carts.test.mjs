@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chooseAll, basket, count, searchTerm, looser, nearby, withoutChains, hiddenChains, chainNote } from '../public/app/src/domain/prices.js';
+import { chooseAll, basket, count, searchTerm, looser, nearby, withoutChains, hiddenChains, chainNote, plainName, notIt } from '../public/app/src/domain/prices.js';
 import { fromTemplate } from '../public/app/src/domain/shopTemplates.js';
 import { toItems } from '../public/app/src/domain/shopList.js';
 
@@ -82,4 +82,31 @@ test('meat or fish asked by weight, filed without a weight, is priced per kilo',
   assert.equal(count('1.5 ק"ג', prod('פילה אמנון ללא עור', 1, 'Unknown'), 'פילה אמנון'), 1.5);
   // (a made product with no weight stays one package)
   assert.equal(count('1 ק"ג', prod('עוגת שיש', 1, 'יחידה'), 'עוגת שיש'), 1);
+});
+
+// What people write on their own lists (not the ready carts).
+test('a list line is searched as a product is named: no brackets, the first of a slash, kinds of food as a product', () => {
+  assert.equal(searchTerm('נייר טואלט (גלילים)'), 'נייר טואלט');
+  assert.equal(searchTerm('אסאדו (בשר בקר חתוך לקוביות)'), 'אסאדו');
+  assert.equal(searchTerm('רוטב דגים/רוטב סויה'), 'רוטב דגים');
+  for (const [typed, as] of [['עוף (חלקים)', 'כרעי עוף'], ['דג לשבת', 'פילה אמנון'], ['סלטים מוכנים', 'סלט חומוס'], ['שתייה קלה', 'קולה 1.5 ליטר'],
+    ['פירות', 'תפוח'], ['ירקות לסלט', 'עגבני'], ['חומוס', 'סלט חומוס'], ['טוסט', 'לחם טוסט'], ['סבון', 'סבון ידיים'], ['בשר טחון', 'בשר בקר טחון']]) assert.equal(searchTerm(typed), as, typed);
+  assert.equal(plainName('עוף (חלקים)'), 'כרעיים עוף');
+  // (still as written when it is a product's name)
+  assert.equal(searchTerm('חומוס גרגרים'), 'חומוס גרגרים');
+  assert.equal(searchTerm('עוף שלם'), searchTerm('עוף שלם'));
+});
+test('words a product name never says are dropped when nothing is found ("חסה רגילה" is lettuce)', () => {
+  assert.equal(looser('חסה רגילה'), 'חסה');
+  assert.equal(looser('ציפורן להבדלה'), 'ציפורן');
+  assert.equal(looser('גבינה מעניינת'), 'גבינה');
+});
+test('margarine is not butter, a toaster is not toast', () => {
+  assert.ok(notIt('מחמאה בלו בנד 200 גר', 'חמאה'));
+  assert.ok(notIt('טוסטעים פת קלויה 100', 'טוסט'));
+  assert.ok(!notIt('חמאה רגילה 200 גרם', 'חמאה'));
+});
+test('nuts sold loose by the kilo, with no amount: a bag of about 250 grams', () => {
+  assert.equal(count('', prod('פיצוחים מעורב קלוי', 1, 'קילוגרם'), 'פיצוחים'), 0.25);
+  assert.equal(count('1 ק"ג', prod('פיצוחים מעורב קלוי', 1, 'קילוגרם'), 'פיצוחים'), 1);
 });
