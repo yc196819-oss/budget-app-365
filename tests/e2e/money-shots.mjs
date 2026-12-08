@@ -3,8 +3,9 @@
 import { mockSupabase, signIn, collectErrors } from './helpers.mjs';
 import { CATEGORIES, buildTxs, todayOf } from '../fixtures/money-households.mjs';
 
-export async function openMoneyHousehold(browser, server, h, hash = '#/home', { width = 390, height = 900, dark = false, setup = () => {} } = {}) {
-  const page = await browser.newPage({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light' });
+export async function openMoneyHousehold(browser, server, h, hash = '#/home', { width = 390, height = 900, dark = false, setup = () => {}, axe = false } = {}) {
+  // axe: the accessibility check is a script added to the page, so the page's CSP is skipped.
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', ...(axe ? { bypassCSP: true, reducedMotion: 'reduce' } : {}) });
   const today = todayOf(h);
   await page.clock.setFixedTime(new Date(today.getFullYear(), today.getMonth(), today.getDate(), 10));
   const hid = 'h1';

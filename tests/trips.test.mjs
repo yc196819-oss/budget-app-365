@@ -167,3 +167,36 @@ test('an older trip goal (no plan kept) opens from its name, date and notes', ()
   assert.deepEqual([p.dest, p.month, p.days, p.people, p.base_id, p.msgs.length], ['ניו יורק', '2027-03', 7, 4, undefined, 0]);
   assert.equal(tripPlanOf({ name: 'חופשה בחו״ל', notes: '' }).dest, '');
 });
+
+test('whyAbroad says in a few words why a line counts as abroad', async () => {
+  const { whyAbroad } = await import('../public/app/src/domain/trips.js');
+  assert.equal(whyAbroad({ description: 'CAFE NERO LIMASSOL' }), 'כתוב LIMASSOL (קפריסין)');
+  assert.equal(whyAbroad({ description: 'SOME SHOP LTD CY' }), 'סיומת CY (קפריסין)');
+  assert.equal(whyAbroad({ description: 'SHOP 12', currency: 'EUR' }), 'במטבע EUR');
+  assert.equal(whyAbroad({ description: 'WIZZ AIR HU' }), 'הזמנה או הוצאה בדרך');
+  assert.equal(whyAbroad({ description: 'PEPCO CORBEANCA' }), 'שם באנגלית, באותם ימים');
+});
+
+test('monthly subscriptions billed from abroad are not a trip; a real trip next to them still is', async () => {
+  const { detectTrips, recurringIds } = await import('../public/app/src/domain/trips.js');
+  let n = 0;
+  const t = (date, description, amount) => ({ id: 'm' + (++n), date, description, amount, currency: 'ILS' });
+  // Four sites that bill from Cyprus, every month on about the same days.
+  const subs = [];
+  for (const m of ['09', '10', '11']) {
+    subs.push(t(`2026-${m}-26`, 'GAMEZONE LTD LIMASSOL CY', 39.9), t(`2026-${m}-27`, 'FITAPP SUBSCR LIMASSOL', 54),
+      t(`2026-${m}-27`, 'STREAMBOX EU LIMASSOL CY', 29.9), t(`2026-${m}-28`, 'PHOTOEDIT PRO NICOSIA CY', 18.5));
+  }
+  assert.equal(recurringIds(subs).size, 12);
+  assert.deepEqual(detectTrips(subs), []);
+  // Only one month in the data yet: still offered (nothing to tell it apart).
+  assert.equal(detectTrips(subs.slice(0, 4)).length, 1);
+  // A café visited twice at different sums is not a subscription.
+  assert.equal(recurringIds([t('2026-09-03', 'CAFE NERO LIMASSOL', 30), t('2026-10-04', 'CAFE NERO LIMASSOL', 80)]).size, 0);
+  // With a real trip to Romania in the same data, the trip is found and the subscriptions stay out of it.
+  const trip = SAMPLE.map((x) => ({ ...x }));
+  const found = detectTrips([...subs, ...trip]);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].country, 'רומניה');
+  assert.ok(found[0].items.every((x) => !/LIMASSOL|NICOSIA/.test(x.description)));
+});
