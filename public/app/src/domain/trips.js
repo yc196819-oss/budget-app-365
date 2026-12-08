@@ -83,6 +83,21 @@ export function placeOf(tx) {
   return null;
 }
 
+// Why a line counts as abroad, in a few words, so the person can judge the
+// offer: the city or country code in the name, the currency, or "booked for
+// the trip" / "a day abroad" for lines that are in only by their neighbours.
+export function whyAbroad(tx) {
+  const d = String(tx.description || '').trim();
+  if (isPrep(d)) return 'הזמנה או הוצאה בדרך';
+  for (const [re, country] of CITIES) { const m = d.match(re); if (m) return 'כתוב ' + m[0].trim().toUpperCase() + ' (' + country + ')'; }
+  const code = d.match(/(?:\s|,)([A-Z]{2})\s*$/);
+  if (code && COUNTRY_CODES[code[1]] && latin(d)) return 'סיומת ' + code[1] + ' (' + COUNTRY_CODES[code[1]] + ')';
+  const cur = String(tx.currency || '').toUpperCase();
+  if (cur && cur !== 'ILS' && cur !== '₪' && cur !== 'NIS') return 'במטבע ' + cur;
+  if (/חו"?ל|חו״ל/.test(d)) return 'כתוב חו״ל';
+  return 'שם באנגלית, באותם ימים';
+}
+
 const dateOf = (t) => t.tx_date || t.date;
 const day = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
 const iso = (n) => new Date(n * 86400000).toISOString().slice(0, 10);

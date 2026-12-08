@@ -167,3 +167,12 @@ test('an older trip goal (no plan kept) opens from its name, date and notes', ()
   assert.deepEqual([p.dest, p.month, p.days, p.people, p.base_id, p.msgs.length], ['ניו יורק', '2027-03', 7, 4, undefined, 0]);
   assert.equal(tripPlanOf({ name: 'חופשה בחו״ל', notes: '' }).dest, '');
 });
+
+test('whyAbroad says in a few words why a line counts as abroad', async () => {
+  const { whyAbroad } = await import('../public/app/src/domain/trips.js');
+  assert.equal(whyAbroad({ description: 'CAFE NERO LIMASSOL' }), 'כתוב LIMASSOL (קפריסין)');
+  assert.equal(whyAbroad({ description: 'SOME SHOP LTD CY' }), 'סיומת CY (קפריסין)');
+  assert.equal(whyAbroad({ description: 'SHOP 12', currency: 'EUR' }), 'במטבע EUR');
+  assert.equal(whyAbroad({ description: 'WIZZ AIR HU' }), 'הזמנה או הוצאה בדרך');
+  assert.equal(whyAbroad({ description: 'PEPCO CORBEANCA' }), 'שם באנגלית, באותם ימים');
+});
