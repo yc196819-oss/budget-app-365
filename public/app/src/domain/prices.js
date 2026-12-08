@@ -250,7 +250,16 @@ function validOffersOf(product) {
   const all = (product.offers || []).filter((o) => o.price >= 0.3);
   if (all.length < 2) return all;
   const sorted = all.map((o) => o.price).sort((a, b) => a - b);
-  if (all.length === 2) return sorted[1] > sorted[0] * 3 ? all.filter((o) => o.price === sorted[0]) : all;
+  // Two chains, one asking over three times the other: with a known package
+  // size the cheaper is the price (the other is a typo or a pack of many).
+  // Without one (weighed cold cuts and salads under a shop's own code, one
+  // chain pricing 100 grams and the other a kilo), neither can be trusted:
+  // "פסטרמה ₪1.10" is not a price.
+  if (all.length === 2 && sorted[1] > sorted[0] * 3) {
+    const z = sizeOfProduct(product);
+    return !z || (z.unit === 'unit' && z.qty <= 1) ? [] : all.filter((o) => o.price === sorted[0]);
+  }
+  if (all.length === 2) return all;
   const median = sorted[Math.floor(sorted.length / 2)];
   const low = sorted[Math.floor((sorted.length - 1) / 2)];
   return all.filter((o) => o.price >= median * 0.2 && o.price <= low * 2.5);
@@ -305,11 +314,15 @@ export function allowed(product, pref) {
 const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים/i;
 // A flavour or an addition ("חמוץ חריף", "עם לימון", "נוגט"): still the
 // product, but the plain one comes first when the list says just "במבה".
-const FLAVOUR = /נענע|קמומיל|לואיזה|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
+const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
 const FLAVOUR_ALL = new RegExp(FLAVOUR.source, 'g');
+// Tea comes in endless tastes: plain "תה" (or a brand's tea) is the plain
+// black or green one, not Earl Grey, lemon verbena or salted-caramel chai.
+const TEA_TASTE = /ארל גריי|מליסה|לימונית|וניל|צ['׳]?אי|קרמל|מנגו|יסמין|פירות|תות|אפרסק|ליצ['׳]?י|רויבוס|הדרים|קינמון|דבש|תפוז|פטל|חליטה|צמחים|אוכמניות|דובדבן|רימון|פסיפלורה|ורדים|קוקוס/g;
 export function flavoured(name, query) {
-  const found = String(name || '').match(FLAVOUR_ALL);
-  if (!found) return false;
+  const tea = /^תה(\s|$)/.test(String(query || '').trim());
+  const found = [...(String(name || '').match(FLAVOUR_ALL) || []), ...(tea ? String(name || '').match(TEA_TASTE) || [] : [])];
+  if (!found.length) return false;
   // Asked for one of its flavours: it is what they want.
   return !found.some((f) => String(query || '').includes(f.trim()));
 }
@@ -348,13 +361,13 @@ export function processed(name, query) {
 // What a person who writes just "מלח", "שמן זית" or "קמח" never means: a
 // different thing that shares the name (dishwasher salt, olive oil for
 // lamps). Never priced for the item unless asked.
-const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור/;
+const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער/;
 // A fancier kind of the same thing (a jar or a shaker, refined olive oil,
 // challah flour, basmati rice, Himalayan or sea salt): still it, but each
 // chain's plain one comes first, and only the plain ones stand in for each
 // other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
 // "שמן זית" each chain's cheapest olive oil).
-const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה/;
+const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה|עזים|כבשים|איפור|לפנים|אנטי קאלק|לניקוי|לחיטוי|לרצפ|לאסלה|לרהיטים|לשירותים|לקידוש|שניצל דג|שניצלוני|גן חיות/;
 // Any of the words found that the list did not ask for (every one counts:
 // "אורז פרסי" for "אורז" is Persian rice, though "אורז" was asked).
 const NOT_IT_ALL = new RegExp(NOT_IT.source, 'g');
@@ -947,7 +960,7 @@ export function saving(rows) {
 // How many packages a list line asks for: "×2" → 2, "3 יח'" or "2 חבילות"
 // → that many; "2 ליטר" of a liter carton → 2, "1.5 ק"ג" of a 500 gram
 // pack → 3 (with the product picked, so its size is known); else 1.
-const PIECES = /^(יח'?|יחידות|יחידה|קרטונים|קרטון|חבילות|חבילה|בקבוקים|בקבוק|שקיות|שקית|קופסאות|קופסה|מגשים|מגש|תבניות|תבנית)$/;
+const PIECES = /^(יח'?|יחידות|יחידה|קרטונים|קרטון|חבילות|חבילה|בקבוקים|בקבוק|שקיות|שקית|קופסאות|קופסה|פחיות|פחית|אריזות|אריזה|מגשים|מגש|תבניות|תבנית)$/;
 // A pack written as a word: a six-pack of single bottles is six of them (a
 // product that is itself a six-pack is one).
 const PACKS = { 'שישייה': 6, 'שישיה': 6, 'שישיות': 6, 'זוג': 2, 'זוגות': 2, 'רביעייה': 4, 'רביעיה': 4, 'רביעיות': 4 };
@@ -999,6 +1012,8 @@ export function count(qtyText, product = null, name = null) {
     const isPack = product && new RegExp('(שישי|רביעי|' + each + '\\s*(יח|\\*|×|x|ב-?)|\\b' + each + 'X)', 'i').test(product.name || '');
     return Math.max(1, Math.min(99, times * (isPack ? 1 : each)));
   }
+  // "2-3" (as many as written, the most of them).
+  t = t.replace(/^(\d{1,2})\s*[-–]\s*(\d{1,2})$/, '$2');
   // "חצי קילו" is half a kilo.
   t = t.replace(/^חצי\s+/, '0.5 ').replace(/^(קילו|ק"ג)$/, '1 ק"ג');
   let m = /^×\s*(\d+)$/.exec(t);

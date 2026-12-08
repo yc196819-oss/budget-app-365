@@ -2,13 +2,14 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Loading } from '../../components/Loading.js';
-import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty } from '../../domain/shopping.js';
+import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
+import { periodOf, periodShare } from '../../domain/period.js';
 import { money } from '../../domain/format.js';
-import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem } from '../../data/shopping.js';
+import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
-import { listOf } from '../../domain/shopLists.js';
+import { listOf, cleanName, listRows } from '../../domain/shopLists.js';
 import { canListen, listen } from '../../lib/speech.js';
 import { showToast } from '../../lib/toast.js';
 import { pasteList } from '../../lib/pasteList.js';
@@ -35,7 +36,9 @@ function foodBudget(data, today) {
   const b = data.budgets.find((x) => x.category_id === food.id);
   const budget = b ? Number(b.monthly_amount) || 0 : 0;
   if (!budget) return null;
-  const row = categoryRows(data.txs, data.categories, data.budgets, [{ y: today.getFullYear(), m: today.getMonth() }]).find((r) => r.id === food.id);
+  // This month as the household counts it (from its own start day).
+  const start = data.monthStartDay || 1;
+  const row = categoryRows(data.txs, data.categories, data.budgets, [periodOf(today, start)], (t, p) => periodShare(t, p, start)).find((r) => r.id === food.id);
   const spent = row ? row.spent : 0;
   return { name: food.name, budget, spent, left: budget - spent };
 }
@@ -44,7 +47,7 @@ function foodBudget(data, today) {
 // A price on the list: agorot shown (₪6.20).
 const money2 = (n) => '₪' + (Math.round(n * 100) / 100).toFixed(2);
 
-const AISLE_ICON = { produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
+const AISLE_ICON = { deli: 'jar', produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
 
 // What this tab is for, the first time (and again from "מה זה?"): not just a
 // list, help to spend less at the supermarket.
@@ -89,7 +92,7 @@ const STARTERS = ['חלב', 'לחם', 'ביצים', 'עגבניות', 'מלפפ�
 // The list's "⋯" menu: everything that is not adding or buying, in one place
 // (share, the advisor, a receipt, past shopping, delete), so the screen itself
 // is the list. Closes on a choice, Escape or a tap outside.
-function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onReceipt, onTrips, onWhat, onDelete }) {
+function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onReceipt, onTrips, onWhat, onRename = null, onDelete }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const isOpen = useRef(false);
@@ -116,10 +119,32 @@ function ListMenu({ canShare, mailHref, waHref, onCopy, onAsk, onAdvisor, onRece
       ${onAdvisor && html`<button type="button" class="btn-text shop-menu-adv" onClick=${pick(onAdvisor)}><${Icon} name="spark" size=${17} />היועץ ממלא את הרשימה</button>`}
       ${onReceipt && html`<button type="button" class="btn-text shop-menu-receipt" onClick=${pick(onReceipt)}><${Icon} name="camera" size=${17} />לצלם קבלה מהסופר</button>`}
       ${onTrips && html`<button type="button" class="btn-text shop-menu-trips" onClick=${pick(onTrips)}><${Icon} name="clock" size=${17} />הקניות שלי</button>`}
+      ${onRename && html`<button type="button" class="btn-text shop-rename" onClick=${pick(onRename)}><${Icon} name="edit" size=${17} />לשנות את שם הרשימה</button>`}
       <button type="button" class="btn-text shop-what" onClick=${pick(onWhat)}><${Icon} name="bulb" size=${17} />מה הטאב הזה עושה?</button>
       ${onDelete && html`<hr /><button type="button" class="btn-text danger shop-archive" onClick=${pick(onDelete)}><${Icon} name="trash" size=${17} />למחוק את הרשימה</button>`}
     </span>`}
   </span>`;
+}
+
+// Two names for the same list: the same letters, whatever the spaces,
+// quotes or case.
+const sameName = (a, b) => String(a || '').replace(/[\s"'׳״]+/g, '').toLowerCase() === String(b || '').replace(/[\s"'׳״]+/g, '').toLowerCase();
+
+// The list's name, corrected in place of the title. Enter saves, Escape
+// leaves; a name another open list has is not taken twice.
+function ListName({ name, taken, onSave, onCancel }) {
+  const [v, setV] = useState(name);
+  const box = useRef(null);
+  useEffect(() => { if (box.current) { box.current.focus(); box.current.select(); } }, []);
+  const n = cleanName(v);
+  const dup = !!n && n !== name && taken(n);
+  const save = (e) => { e.preventDefault(); if (n && !dup) onSave(n); };
+  return html`<form class="shop-rename-form" onSubmit=${save} onKeyDown=${(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } }}>
+    <input ref=${box} class="input" value=${v} maxLength="60" aria-label="שם הרשימה" aria-invalid=${String(dup)} aria-describedby=${dup ? 'shop-rename-dup' : null} onInput=${(e) => setV(e.currentTarget.value)} />
+    <button type="submit" class="btn" disabled=${!n || dup}>לשמור</button>
+    <button type="button" class="btn btn-ghost" onClick=${onCancel}>ביטול</button>
+    ${dup && html`<small id="shop-rename-dup" class="shop-rename-dup" role="alert">כבר יש רשימה בשם הזה</small>`}
+  </form>`;
 }
 
 // A thing on the list, corrected in place: its name and how many. A plain
@@ -188,6 +213,15 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const [editing, setEditing] = useState(null);
   const [cartOpen, setCartOpen] = useState(true);
   const [inviting, setInviting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  // Just marked bought: it stays in its place, crossed out, for a moment, so
+  // the next thing does not slide under the finger (a quick second tap would
+  // mark it instead). Ids, each leaving to "בעגלה" after a second and a half.
+  const [settling, setSettling] = useState([]);
+  const settle = (id) => {
+    setSettling((s) => [...s.filter((x) => x !== id), id]);
+    setTimeout(() => setSettling((s) => s.filter((x) => x !== id)), 1500);
+  };
   // Once, until the first correction: where to tap to change a name or an amount.
   const [editTip, setEditTip] = useState(() => !readLocal('shop:edit-tip', ''));
   const seenEdit = () => { if (editTip) { writeLocal('shop:edit-tip', '1'); setEditTip(false); } };
@@ -208,6 +242,34 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     if (!owner || !data.hid || !Array.isArray(lists) || lists.length) return;
     createList(data.hid, 'הרשימה שלי').then((l) => gotLists(Array.isArray(lists) && lists.length ? lists : [l])).catch(() => setLists(null));
   }, [lists, data.hid, owner]);
+  // The "+" of the bottom bar on this tab: the add box, ready to type in
+  // (on "הרשימות שלי", the list touched last opens first).
+  const wantAdd = useRef(false);
+  const listsNow = useRef(null);
+  listsNow.current = { lists, openList, items: shop.items };
+  useEffect(() => {
+    const onAdd = (e) => {
+      const { lists: ls, openList: at, items: its } = listsNow.current;
+      if (Array.isArray(ls) && !at) {
+        const first = listRows(ls, its || [])[0];
+        if (!first) return;
+        setOpenList(first.id);
+      } else if (!input.current) return;
+      e.preventDefault();
+      wantAdd.current = true;
+      focusAdd();
+    };
+    window.addEventListener('shop-add', onAdd);
+    return () => window.removeEventListener('shop-add', onAdd);
+  }, []);
+  const focusAdd = () => requestAnimationFrame(() => {
+    const box = input.current;
+    if (!box || !wantAdd.current) return;
+    wantAdd.current = false;
+    box.scrollIntoView({ block: 'center' });
+    box.focus({ preventScroll: true });
+  });
+  useEffect(() => { if (wantAdd.current) focusAdd(); }, [openList]);
   const closeIntro = () => { writeLocal(INTRO_KEY, '1'); setIntro(false); };
   useEffect(() => { if (owner && data.hid) loadReceipts(data.hid).then(setReceipts).catch(() => setReceipts([])); }, [data.hid, owner]);
   useEffect(() => { if (data.hid) getArea(data.hid).then((a) => setAreaText(a)).catch(() => setAreaText('')); }, [data.hid]);
@@ -255,13 +317,14 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const many = Object.keys(data.members || {}).length > 1;
 
   const add = async (list, from = 'typed') => {
-    const fresh = list.filter((i) => !onList(items, i.name));
-    if (!fresh.length) { showToast(list.length === 1 ? list[0].name + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
+    // (Typed twice in one line, "חלב, ביצים, חלב" or "ביצים, ביצה": once.)
+    const fresh = list.filter((i, n) => !onList(items, i.name) && !list.slice(0, n).some((y) => onList([y], i.name)));
+    if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
     setBusy(true);
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
-      track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : 'shop_reuse');
+      track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
       const like = fresh.length === 1 && rows[0] ? similarOnList(items, fresh[0].name) : null;
       if (like) {
@@ -283,6 +346,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     if (input.current) input.current.focus();
   };
   const toggle = async (i) => {
+    if (!i.done) settle(i.id); else setSettling((s) => s.filter((x) => x !== i.id));
     shop.patch((all) => all.map((x) => (x.id === i.id ? { ...x, done: !i.done } : x)));
     try { await setDone(i.id, !i.done); } catch (_e) { shop.reload(); showToast('לא נשמר. נסו שוב.'); }
   };
@@ -313,6 +377,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const saveEdit = async (i, name, qty) => {
     setEditing(null);
     if (name === i.name && (qty || null) === (i.qty || null)) return;
+    // Renamed to a thing that is already on the list: said, not saved twice.
+    const twin = name !== i.name ? onListAs(open.filter((x) => x.id !== i.id), name) : null;
+    if (twin) { showToast(twin + ' כבר ברשימה. אפשר לשנות שם אחר או להוריד אחד מהם.'); return; }
     const patch = { name, qty, aisle: name === i.name ? i.aisle : aisleOf(name) };
     shop.patch((all) => all.map((x) => (x.id === i.id ? { ...x, ...patch } : x)));
     try { await updateItem(i.id, patch); track('shop_edit'); } catch (_e) { shop.reload(); showToast('לא נשמר. נסו שוב.'); }
@@ -320,14 +387,18 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // While typing: the last thing typed (after the last comma) is looked up in what this home has bought.
   const parts = text.split(/[,،\n]/);
   const typing = parts[parts.length - 1];
-  const ideas = suggestNames(all, typing);
+  // What this home wrote before first, then what most homes write.
+  const mine = suggestNames(all, typing);
+  const ideas = [...mine, ...commonNames(all, typing, mine.map((s) => s.name), 5 - mine.length)];
   const takeIdea = async (name) => {
     const rest = parts.slice(0, -1).map((x) => x.trim()).filter(Boolean);
     setText(rest.length ? rest.join(', ') + ', ' : '');
     await add([{ name, qty: null, aisle: aisleOf(name) }], 'suggest');
     if (input.current) input.current.focus();
   };
-  const inCart = open.filter((i) => i.done);
+  // The order things were added in (a thing just bought keeps its place).
+  const inPlace = (x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')) || String(x.id).localeCompare(String(y.id));
+  const inCart = open.filter((i) => i.done && !settling.includes(i.id));
   const mailHref = 'mailto:?subject=' + encodeURIComponent('רשימת קניות') + '&body=' + encodeURIComponent(listText(items) + '\n\nמ"התקציב שלנו"');
   const waHref = 'https://wa.me/?text=' + encodeURIComponent('רשימת קניות\n\n' + listText(items));
   // "למחוק את הרשימה": gone with what is still on it, back to "הרשימות שלי",
@@ -352,6 +423,17 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       } catch (_e) { showToast('לא הוחזרה. אפשר ליצור אותה שוב.'); }
     } });
   };
+  // A new name for the open list ("הרשימה שלי" becomes "קנייה שבועית").
+  const saveName = async (name) => {
+    const list = current;
+    setRenaming(false);
+    if (!list || name === list.name) return;
+    setLists((ls) => ls.map((l) => (l.id === list.id ? { ...l, name } : l)));
+    try { await renameList(list.id, name); track('shop_list_rename'); } catch (_e) {
+      setLists((ls) => ls.map((l) => (l.id === list.id ? { ...l, name: list.name } : l)));
+      showToast('השם לא נשמר. נסו שוב.');
+    }
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(listText(items)); showToast('הרשימה הועתקה. אפשר להדביק בכל מקום.'); } catch (_e) { showToast('לא הצלחנו להעתיק.'); } };
 
   // One thing on the list: a tap marks it bought (and back); its amount (or
@@ -369,7 +451,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${onOwnerView && html`<button type="button" class="btn btn-ghost" onClick=${onOwnerView}>לחזור לתצוגת הבעלים</button>`}</div>`}
     <div class="shop-listhead">
       ${current && html`<button type="button" class="back-btn" aria-label="לכל הרשימות" onClick=${() => { setOpenList(null); setPrices(false); }}>→</button>`}
-      <span class="shop-title"><h2>${current ? current.name : 'רשימת הקניות'}</h2>
+      <span class="shop-title">${renaming && current
+        ? html`<${ListName} name=${current.name} taken=${(n) => lists.some((l) => l.id !== current.id && sameName(l.name, n))} onSave=${saveName} onCancel=${() => setRenaming(false)} />`
+        : html`<h2>${current ? current.name : 'רשימת הקניות'}</h2>`}
         <small class="muted num">${open.length ? (bought ? bought + ' מתוך ' + open.length + ' נקנו' : (open.length === 1 ? 'מוצר אחד' : open.length + ' מוצרים')) : 'ריקה'}</small></span>
       ${owner && data.hid && html`<button type="button" class="btn btn-ghost shop-invite" onClick=${() => { setInviting(true); track('shop_invite_open'); }}><${Icon} name="together" size=${17} />להזמין</button>`}
       <${ListMenu} canShare=${left > 0} mailHref=${mailHref} waHref=${waHref} onCopy=${copy} onAsk=${onAsk ? () => { onAsk(); track('shop_ask'); } : null}
@@ -377,6 +461,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         onReceipt=${owner ? () => { setReceiptOpen(true); window.scrollTo(0, 0); } : null}
         onTrips=${owner && trips.length ? () => { setHistory(''); track('shop_trips_open'); } : null}
         onWhat=${() => setIntro(true)}
+        onRename=${current ? () => setRenaming(true) : null}
         onDelete=${current ? () => (open.length ? setDeleting(true) : dropList()) : null} />
     </div>
     ${inviting && html`<${InviteSheet} hid=${data.hid} onClose=${() => setInviting(false)} />`}
@@ -412,7 +497,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${canListen() && html`<button type="button" class=${'icon-btn shop-mic' + (listening ? ' on' : '')} aria-label="להוסיף בקול" onClick=${voice}><${Icon} name="mic" size=${19} /></button>`}
         <button type="submit" class="btn" disabled=${busy || !text.trim()}>להוסיף</button>
       </form>
-      ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="מה שקניתם בעבר">
+      ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="הצעות להוספה">
         ${ideas.map((s) => s.on
           ? html`<span class="chip shop-sug on" key=${s.name}>${s.name} · כבר ברשימה</span>`
           : html`<button type="button" class="chip shop-sug" key=${s.name} onClick=${() => takeIdea(s.name)}>+ ${s.name}</button>`)}
@@ -421,7 +506,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${prev.length > 0 && html`<button type="button" class="chip shop-again" onClick=${() => add(prev.map((i) => ({ name: i.name, qty: i.qty, aisle: i.aisle && i.aisle !== 'other' ? i.aisle : aisleOf(i.name) })), 'reuse')}>↺ כמו בפעם הקודמת (${prev.length})</button>`}
         ${usualList.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'reuse')}>+ ${n}</button>`)}
       </div>`}
-      ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} />`}
+      ${owner && store && html`<${StoreMode} items=${items} onToggle=${toggle} onFinish=${() => setFinishing(true)} onClose=${() => setStore(false)} onAdd=${(list) => add(list, 'store')} />`}
       ${owner && finishing && html`<${FinishSheet} data=${data} items=${items} onClose=${() => setFinishing(false)}
         onDone=${(trip, withReceipt) => { setFinishing(false); setTrips((t) => [trip, ...t]); shop.reload(); if (withReceipt) setHistory(trip.id); }} />`}
       ${owner && history !== null && html`<${TripsSheet} data=${data} trips=${trips} lists=${lists} items=${items} start=${history || null} onClose=${() => setHistory(null)}
@@ -433,7 +518,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
           <small class="muted">או להתחיל עם מה שרוב הבתים קונים:</small>
           <span>${STARTERS.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} disabled=${busy} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'starter')}>+ ${n}</button>`)}</span></div>`}</div>`}
       ${editTip && open.some((i) => !i.done) && html`<p class="shop-tip" role="note"><${Icon} name="edit" size=${15} /><span>לשנות שם או כמות? נוגעים בעיפרון שליד המוצר.</span><button type="button" class="icon-btn shop-tip-x" aria-label="הבנתי, לסגור" onClick=${seenEdit}><${Icon} name="x" size=${14} /></button></p>`}
-      <div class="shop-groups">${groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done) })).filter((g) => g.items.length).map((g) => html`<div class="shop-group" key=${g.aisle}>
+      <div class="shop-groups">${groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done || settling.includes(i.id)).sort(inPlace) })).filter((g) => g.items.length).map((g) => html`<div class="shop-group" key=${g.aisle}>
         <h2 class="shop-aisle"><${Icon} name=${AISLE_ICON[g.aisle] || 'cart'} size=${15} stroke=${1.8} />${g.label}<span class="shop-aisle-n">${g.items.length}</span></h2>
         <div class="card shop-items">${g.items.map(row)}</div>
       </div>`)}</div>
@@ -453,7 +538,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${fb && html`<div class="card shop-budget">
         <div class="sec-row"><span>נשאר לסופר החודש</span><b class="num">${money(Math.max(0, fb.left))}</b></div>
         <span class="bar"><span style=${'width:' + Math.min(100, Math.round((fb.spent / fb.budget) * 100)) + '%;background:' + (fb.left < 0 ? 'var(--danger)' : 'var(--accent)')}></span></span>
-        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left)) + ' לשבוע עד סוף החודש' : '')}</small>
+        <small class="muted">${fb.left < 0 ? 'עברתם את התקציב ל' + fb.name + ' ב-' + money(-fb.left) : 'מתוך ' + money(fb.budget) + ' ל' + fb.name + (fb.left > 0 ? ' · עד ' + money(perWeek(fb.left, new Date(), data.monthStartDay || 1)) + ' לשבוע עד סוף החודש' : '')}</small>
       </div>`}
       ${!owner && html`<form class="card stack shop-area" style="gap:8px" onSubmit=${saveArea}>
         <b>איפה אתם קונים?</b>

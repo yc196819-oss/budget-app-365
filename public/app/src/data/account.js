@@ -115,6 +115,17 @@ export async function setMonthlyMail(userId, on) {
   const { error } = await sb.from('mail_prefs').upsert({ user_id: userId, monthly: !!on, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) throw error;
 }
+// The weekly summary by email (Sunday evening): only for whoever turned it on.
+// Throws before the database has the column, so the switch stays hidden.
+export async function weeklyMailOn(userId) {
+  const { data, error } = await sb.from('mail_prefs').select('weekly').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return !!(data && data.weekly === true);
+}
+export async function setWeeklyMail(userId, on) {
+  const { error } = await sb.from('mail_prefs').upsert({ user_id: userId, weekly: !!on, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
 // The owner: the monthly email to themselves, or to everyone who has not had it.
 export const priceReach = () => api('/api/admin/prices/reach');
 export const priceService = () => api('/api/admin/prices/service');

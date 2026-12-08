@@ -1,5 +1,7 @@
 import { withoutSaved } from '../domain/sources.js';
 import { isTransfer, asTransfer, typeBefore } from '../domain/transfers.js';
+import { withPayday } from '../domain/payday.js';
+import { withRecurring } from '../domain/recurring.js';
 import { sb } from '../lib/supabase.js';
 import { track, reportError } from '../lib/telemetry.js';
 import { addMissingCategories } from './onboarding.js';
@@ -60,7 +62,10 @@ export function snapshot() {
     refreshing: state.refreshing,
     // Money moved between the household's own accounts is neither spent nor
     // earned: every screen counts txs, and the transfers are kept apart.
-    txs: state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && !ofApartment(t)),
+    // A salary paid a few days early is counted in the month it pays for;
+    // a payment that comes every month counts as fixed (recurring.js),
+    // unless the household said it is not.
+    txs: withRecurring(withPayday(state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && !ofApartment(t)), startDayOf(state.monthStartDay)), new Date(), new Set(state.dupeOk || [])),
     apartmentTxs: state.aptAccounts.size ? state.txs.filter((t) => !state.hidden.has(t.id) && !isTransfer(t) && ofApartment(t)) : [],
     transfers: state.txs.filter((t) => !state.hidden.has(t.id) && isTransfer(t)),
     categories: state.categories,
@@ -363,6 +368,14 @@ export async function keepBoth(pair) {
   if (error) throw error;
 }
 
+// Takes back a keepBoth (the undo of "this is not a fixed payment").
+export async function forgetOk(pair) {
+  state.dupeOk = (state.dupeOk || []).filter((p) => p !== pair);
+  emit();
+  const { error } = await sb.from('dupe_ok').delete().eq('household_id', state.hid).eq('pair', pair);
+  if (error) throw error;
+}
+
 // Lines marked as money moved between the household's own accounts (both
 // sides of each pair), or back to what they were. Only on the household's
 // say-so: the screens ask first.
@@ -386,6 +399,29 @@ export async function markTransfer(ids, on = true) {
     throw err;
   }
   track(on ? 'transfer_mark' : 'transfer_undo');
+}
+
+// Lines marked as a fixed payment that comes every month (rent, a loan, a
+// subscription), or back to variable. Returns what they were, for undo.
+export async function setNature(ids, nature) {
+  const set = new Set(ids);
+  const before = state.txs.filter((t) => set.has(t.id)).map((t) => ({ id: t.id, nature: t.nature || 'variable' }));
+  state.txs = state.txs.map((t) => (set.has(t.id) ? { ...t, nature } : t));
+  emit();
+  const { error } = await sb.from('transactions').update({ nature }).in('id', [...set]).eq('household_id', state.hid);
+  if (error) {
+    const was = new Map(before.map((b) => [b.id, b.nature]));
+    state.txs = state.txs.map((t) => (was.has(t.id) ? { ...t, nature: was.get(t.id) } : t));
+    emit();
+    throw error;
+  }
+  track(nature === 'fixed' ? 'fixed_mark' : 'fixed_unmark');
+  return before;
+}
+
+// Puts lines back to what they were (the undo of setNature).
+export async function restoreNature(before) {
+  for (const n of new Set(before.map((b) => b.nature))) await setNature(before.filter((b) => b.nature === n).map((b) => b.id), n);
 }
 
 // Changes one transaction (a Bit refund, or back); undone on failure.

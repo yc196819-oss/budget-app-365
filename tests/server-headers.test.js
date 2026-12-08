@@ -259,6 +259,9 @@ test('the stop-these-emails link: a wrong one changes nothing', async () => {
   assert.equal(bad.status, 400);
   const post = await fetch(BASE + '/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'u=x&t=y&k=news' });
   assert.equal(post.status, 400);
+  // The weekly summary's own link: a wrong token changes nothing either.
+  const weekly = await fetch(BASE + '/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'u=3f1c2b4a-1111-2222-3333-444455556666&t=' + 'a'.repeat(32) + '&k=weekly' });
+  assert.equal(weekly.status, 400);
 });
 
 test('tell your friends: both endpoints need a signed-in person', async () => {
@@ -273,6 +276,16 @@ test('installed or not, everyone gets the same version: the service worker is ve
   const sw = await res.text();
   assert.match(sw, /const CACHE = 'budget-app-[0-9a-f]{12}';/);
   assert.doesNotMatch(sw, /budget-app-dev/);
+  // Each module carries a hash of its content, so a deploy refetches only
+  // the files that changed, and a normal open asks the server for none.
+  const files = JSON.parse(sw.match(/const FILES = (\{.*\});/)[1]);
+  const fs = require('fs');
+  const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'public', 'app', 'src', 'main.js'));
+  assert.equal(files['/app/src/main.js'], require('crypto').createHash('sha256').update(main).digest('hex').slice(0, 12));
+  assert.ok(Object.keys(files).some((k) => k.startsWith('/app/styles/')));
+  assert.ok(Object.keys(files).length > 100);
+  assert.ok(!Object.keys(files).some((k) => k.endsWith('index.html')));
 });
 
 test('the advisor is told whether the person is on a phone or a computer', async () => {

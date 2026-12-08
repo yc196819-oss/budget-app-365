@@ -7,8 +7,10 @@ import { pasteList } from '../../lib/pasteList.js';
 import { setGuest, guestCheck, guestCall } from '../../data/prices.js';
 import { AdvisorList } from '../shop/AdvisorList.js';
 import { PricePanel } from '../shop/PricePanel.js';
+import { ToastHost } from '../../components/ToastHost.js';
+import { showToast } from '../../lib/toast.js';
 
-const AISLE_ICON = { produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
+const AISLE_ICON = { deli: 'jar', produce: 'leaf', bakery: 'bread', dairy: 'milk', meat: 'fish', dry: 'jar', frozen: 'snow', drinks: 'cup', clean: 'drop', care: 'drop', baby: 'baby', other: 'cart' };
 // The list kept in this browser; finished shoppings older than 120 days
 // leave it (as on the home's list), so it does not grow for ever.
 const KEEP = 120 * 86400000;
@@ -48,7 +50,25 @@ export function GuestShop({ token }) {
   }, [token]);
   // The home's list: read now and every 8 seconds while the page is open.
   const [err, setErr] = useState('');
-  const pull = () => guestCall('/items').then((r) => { setItemsState(r.items || []); setErr(''); }).catch(() => setErr('לא הצלחנו לרענן את הרשימה.'));
+  // A refresh that was on its way while something was marked, added or
+  // removed here brings the list from before it: it is not used (the next
+  // one, after the change is saved, is). Otherwise a thing just marked in
+  // the store came back unmarked for a few seconds.
+  const changes = useRef(0);
+  const pending = useRef(0);
+  const pull = () => {
+    const at = changes.current;
+    return guestCall('/items').then((r) => {
+      if (at !== changes.current || pending.current > 0) return;
+      setItemsState(r.items || []); setErr('');
+    }).catch(() => setErr('לא הצלחנו לרענן את הרשימה.'));
+  };
+  // A change sent to the home's list, counted while it is on its way.
+  const send = (path, body, method) => {
+    changes.current++;
+    pending.current++;
+    return guestCall(path, body, method).finally(() => { pending.current--; changes.current++; });
+  };
   useEffect(() => {
     if (state !== 'ok' || !home) return undefined;
     pull();
@@ -63,7 +83,7 @@ export function GuestShop({ token }) {
     const wanted = list.filter((x, n) => x.name && !onList(items, x.name) && !list.slice(0, n).some((y) => onList([y], x.name)));
     if (!wanted.length && list.length) setErr(list.length === 1 ? list[0].name + ' כבר ברשימה' : 'הכול כבר ברשימה');
     if (home) {
-      if (wanted.length) guestCall('/items', { items: wanted.map((x) => ({ name: x.name, qty: x.qty || null, aisle: x.aisle || 'other' })) }).then((r) => setItemsState((all) => [...all, ...(r.items || [])])).catch(failed);
+      if (wanted.length) send('/items', { items: wanted.map((x) => ({ name: x.name, qty: x.qty || null, aisle: x.aisle || 'other' })) }).then((r) => setItemsState((all) => [...all, ...(r.items || [])])).catch(failed);
       return wanted.length;
     }
     const fresh = wanted.map((x, n) => ({ id: 'g' + Date.now().toString(36) + n, name: x.name, qty: x.qty || null, aisle: x.aisle || 'other', done: false, created_at: now, cleared_at: null }));
@@ -73,16 +93,27 @@ export function GuestShop({ token }) {
   const submit = (e) => { e.preventDefault(); if (!text.trim()) return; setErr(''); add(parseItems(text)); setText(''); if (input.current) input.current.focus(); };
   const toggle = (it) => {
     save(items.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)));
-    if (home) guestCall('/items/' + it.id, { done: !it.done }, 'PATCH').catch(failed);
+    if (home) send('/items/' + it.id, { done: !it.done }, 'PATCH').catch(failed);
   };
+  // The X is under the thumb: a moment to take it back (it returns as it was, bought or not).
   const remove = (it) => {
     save(items.filter((x) => x.id !== it.id));
-    if (home) guestCall('/items/' + it.id, null, 'DELETE').catch(failed);
+    if (home) send('/items/' + it.id, null, 'DELETE').catch(failed);
+    showToast('הורד מהרשימה: ' + it.name, { undo: () => {
+      const back = { name: it.name, qty: it.qty || null, aisle: it.aisle || 'other' };
+      if (!home) { setItemsState((all) => { const next = [...all, { ...it }]; writeLocal('guest:list', JSON.stringify(next)); return next; }); return; }
+      send('/items', { items: [back] }).then((r) => {
+        const row = (r.items || [])[0];
+        if (!row) return;
+        setItemsState((all) => [...all, { ...row, done: !!it.done }]);
+        if (it.done) send('/items/' + row.id, { done: true }, 'PATCH').catch(failed);
+      }).catch(failed);
+    } });
   };
   const finish = () => {
     const at = new Date().toISOString();
     save(items.map((x) => (x.done && !x.cleared_at ? { ...x, cleared_at: at } : x)));
-    if (home) guestCall('/finish', {}).catch(failed);
+    if (home) send('/finish', {}).catch(failed);
   };
   const setPeople = (n) => { setPeopleState(n); writeLocal('guest:people', String(n)); };
 
@@ -92,7 +123,10 @@ export function GuestShop({ token }) {
       <span>ייתכן שהקישור בוטל. אפשר לבקש קישור חדש ממי ששלח אותו.</span></div></main>`;
   }
   const open = items.filter((i) => !i.cleared_at);
-  const groups = grouped(items);
+  // In the order they were added: a thing marked bought keeps its place, so
+  // the next one does not slide under the finger.
+  const at = (i) => String(i.created_at || '');
+  const groups = grouped(items).map((g) => ({ ...g, items: [...g.items].sort((x, y) => at(x).localeCompare(at(y)) || String(x.id).localeCompare(String(y.id))) }));
   const bought = open.filter((i) => i.done).length;
   return html`<main class="guest-shop stack">
     <header class="guest-head"><h1>רשימת קניות</h1><span class="muted">${label ? 'קישור אישי: ' + label + ' · ' : ''}${home ? 'רשימה משותפת של הבית: מה שמוסיפים כאן מופיע גם אצל השני' : 'הרשימה נשמרת רק בדפדפן הזה'}</span></header>
@@ -119,5 +153,6 @@ export function GuestShop({ token }) {
       </div>
     </div>`)}
     ${bought > 0 && html`<button type="button" class="btn shop-finish" onClick=${finish}>סיימתי לקנות (${bought} נקנו)</button>`}
+    <${ToastHost} />
   </main>`;
 }

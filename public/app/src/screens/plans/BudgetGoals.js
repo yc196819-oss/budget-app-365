@@ -9,6 +9,8 @@ import { periodOf, periodBounds, dayOfPeriod, periodShare } from '../../domain/p
 import { showToast } from '../../lib/toast.js';
 import { Icon } from '../../components/Icon.js';
 import { SuggestSheet } from './SuggestSheet.js';
+import { salaryDay } from '../../domain/payday.js';
+import { readLocal, writeLocal } from '../../lib/storage.js';
 import { GoalSheet } from './GoalSheet.js';
 
 const toNumber = (v) => { const n = Number(String(v).replace(/[,₪\s]/g, '')); return Number.isFinite(n) ? n : null; };
@@ -24,16 +26,20 @@ export function BudgetGoals({ data, onTrip }) {
   const [sheet, setSheet] = useState(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  // The salary comes on the 10th and the month still starts on the 1st:
+  // offered once, in a tap (not offered again on this device after "no").
+  const noKey = 'start:no:' + (data.hid || '');
+  const [startNo, setStartNo] = useState(() => readLocal(noKey, '') === '1');
   const today = new Date();
   // The household's month: from its start day (1 = the calendar month).
   const startDay = data.monthStartDay || 1;
   const mo = periodOf(today, startDay);
   const span = periodBounds(mo, startDay);
-  const avg = averages({ txs: data.txs, categories: data.categories, today });
+  const avg = averages({ txs: data.txs, categories: data.categories, today, startDay });
   const spent = new Map(categoryRows(data.txs, data.categories, data.budgets, [mo], (t, p) => periodShare(t, p, startDay)).map((r) => [r.id, r.spent]));
   const budgetOf = new Map(data.budgets.map((b) => [b.category_id, Number(b.monthly_amount) || 0]));
   const tops = data.categories.filter((c) => !c.parent_id && c.kind !== 'income')
-    .map((c) => ({ ...c, spent: spent.get(c.id) || 0, budget: budgetOf.get(c.id) || 0, avg: avg.byCat.get(c.id) || 0 }))
+    .map((c) => ({ ...c, spent: spent.get(c.id) || 0, budget: budgetOf.get(c.id) || 0, avg: avg.byCat.get(c.id) || 0, fixed: avg.byFixed.get(c.id) || 0 }))
     .filter((c) => c.budget > 0 || c.spent > 0 || c.avg > 0)
     .sort((a, b) => b.budget - a.budget || b.avg - a.avg || b.spent - a.spent);
   const total = tops.reduce((s, c) => s + c.budget, 0);
@@ -42,6 +48,7 @@ export function BudgetGoals({ data, onTrip }) {
   const people = data.people || null;
   const perPerson = (n) => (people && people > 1 ? money(n / people) + ' לנפש' : '');
   const left = averageLeft(data.txs, avg.months);
+  const payday = (data.monthStartDay || 1) === 1 && !startNo ? salaryDay(data.txs, today) : null;
 
   const choosePeople = async (n) => {
     try { await setPeople(n); setPeopleOpen(false); showToast('נשמר: ' + n + ' נפשות בבית'); } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
@@ -61,7 +68,7 @@ export function BudgetGoals({ data, onTrip }) {
 
     ${avg.months.length > 0 && missing > 0 && html`<section class="card stack suggest-card" style="gap:8px">
       <b class="suggest-title"><${Icon} name="bulb" size=${19} />הצעה לפי מה שאתם מוציאים באמת</b>
-      <span style="font-size:15px;line-height:1.55">בממוצע של ${avg.months.length === 1 ? 'החודש האחרון' : avg.months.length + ' החודשים האחרונים'} הוצאתם <b class="num">${money(avg.total)}</b> בחודש. הצענו תקציב ${missing === 1 ? 'לקטגוריה אחת' : 'ל-' + missing + ' קטגוריות'}: הממוצע שלה, פחות 5%. אפשר לשנות כל שורה.</span>
+      <span style="font-size:15px;line-height:1.55">בממוצע של ${avg.months.length === 1 ? 'החודש האחרון' : avg.months.length + ' החודשים האחרונים'} הוצאתם <b class="num">${money(avg.total)}</b> בחודש. הצענו תקציב ${missing === 1 ? 'לקטגוריה אחת' : 'ל-' + missing + ' קטגוריות'}: הממוצע שלה, פחות 5% (תשלומים קבועים כמו שכר דירה נשארים כמו שהם). אפשר לשנות כל שורה.</span>
       <button type="button" class="btn" onClick=${() => setSheet({ kind: 'suggest' })}>לראות את ההצעה ולשמור</button>
     </section>`}
 
@@ -72,6 +79,15 @@ export function BudgetGoals({ data, onTrip }) {
       </div>
       <span class="muted" style="font-size:14px">כך נראה גם כמה יוצא לנפש, למשל באוכל.</span>
     </section>` : ''}
+
+    ${payday && !startOpen && html`<section class="card stack month-start-offer" style="gap:8px">
+      <b style="font-size:15px">המשכורת נכנסת אצלכם בדרך כלל ב-${payday} לחודש</b>
+      <span class="muted" style="font-size:14px;line-height:1.55">אפשר לספור את החודש מה-${payday} (עכשיו זה יהיה מ-${dm(periodBounds(periodOf(today, payday), payday).from)} עד ${dm(periodBounds(periodOf(today, payday), payday).until)}). כך "נשאר להוציא" מתחיל מחדש כשהמשכורת נכנסת, ולא ב-1 לחודש כשהיא כבר הוצאה בחלקה.</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn" style="width:auto" onClick=${() => chooseStart(payday)}>לספור מה-${payday}</button>
+        <button type="button" class="btn btn-ghost" style="width:auto" onClick=${() => { writeLocal(noKey, '1'); setStartNo(true); }}>להשאיר מה-1</button>
+      </span>
+    </section>`}
 
     ${startOpen && html`<section class="card stack month-start-card" style="gap:8px">
       <b style="font-size:15px">באיזה יום מתחיל אצלכם החודש?</b>
@@ -136,7 +152,7 @@ export function BudgetGoals({ data, onTrip }) {
 }
 
 function BudgetEdit({ cat, onDone }) {
-  const [value, setValue] = useState(cat.budget ? String(cat.budget) : String(suggestBudget(cat.avg) || ''));
+  const [value, setValue] = useState(cat.budget ? String(cat.budget) : String(suggestBudget(cat.avg, 0.05, cat.fixed) || ''));
   const [busy, setBusy] = useState(false);
   const save = async (amount) => {
     if (busy) return;
@@ -146,7 +162,7 @@ function BudgetEdit({ cat, onDone }) {
     setBusy(false);
   };
   const submit = (e) => { e.preventDefault(); const n = toNumber(value); if (n !== null && n >= 0) save(Math.round(n)); };
-  const chips = cat.avg > 0 ? [{ label: 'הממוצע', amount: suggestBudget(cat.avg, 0) }, { label: 'הממוצע פחות 10%', amount: suggestBudget(cat.avg, 0.1) }] : [];
+  const chips = cat.avg > 0 ? [{ label: 'הממוצע', amount: suggestBudget(cat.avg, 0) }, { label: cat.fixed > 0 ? 'פחות 10% מהמשתנות' : 'הממוצע פחות 10%', amount: suggestBudget(cat.avg, 0.1, cat.fixed) }] : [];
   return html`<form class="budget-edit2 rise" onSubmit=${submit}>
     <span style="display:flex;gap:8px">
       <input class="input num" inputmode="numeric" aria-label=${'תקציב חודשי ל' + cat.name} value=${value} onInput=${(e) => setValue(e.target.value)} style="flex:1;width:auto;min-width:0" />

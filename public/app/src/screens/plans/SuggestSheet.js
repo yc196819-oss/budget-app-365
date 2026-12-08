@@ -11,7 +11,7 @@ const toNumber = (v) => { const n = Number(String(v).replace(/[,₪\s]/g, '')); 
 // A budget for every category that has none: the household's own average
 // less 5%. Each line can be changed or left out before saving.
 export function SuggestSheet({ rows, months, onClose }) {
-  const [lines, setLines] = useState(() => rows.map((c) => ({ id: c.id, name: c.name, icon: c.icon, avg: c.avg, amount: String(suggestBudget(c.avg)), on: true })));
+  const [lines, setLines] = useState(() => rows.map((c) => ({ id: c.id, name: c.name, icon: c.icon, avg: c.avg, fixed: c.fixed || 0, amount: String(suggestBudget(c.avg, 0.05, c.fixed)), on: true })));
   const [busy, setBusy] = useState(false);
   const chosen = lines.filter((l) => l.on && toNumber(l.amount) > 0);
   const total = chosen.reduce((s, l) => s + toNumber(l.amount), 0);
@@ -30,7 +30,7 @@ export function SuggestSheet({ rows, months, onClose }) {
     <div class="list suggest-list">
       ${lines.map((l) => html`<div class="suggest-line" key=${l.id}>
         <label class="check" style="flex:1;min-width:0"><input type="checkbox" checked=${l.on} onChange=${(e) => set(l.id, { on: e.target.checked })} />
-          <span style="display:flex;flex-direction:column;min-width:0"><b>${l.icon ? l.icon + ' ' : ''}${l.name}</b><span class="faint" style="font-size:13px">ממוצע ${money(l.avg)}</span></span></label>
+          <span style="display:flex;flex-direction:column;min-width:0"><b>${l.icon ? l.icon + ' ' : ''}${l.name}</b><span class="faint" style="font-size:13px">ממוצע ${money(l.avg)}${l.fixed > 0 ? (l.fixed >= l.avg * 0.99 ? ' · קבוע' : ' · ' + money(l.fixed) + ' קבוע') : ''}</span></span></label>
         <input class="input num" inputmode="numeric" aria-label=${'תקציב ל' + l.name} value=${l.amount} disabled=${!l.on} onInput=${(e) => set(l.id, { amount: e.target.value })} style="width:110px" />
       </div>`)}
     </div>

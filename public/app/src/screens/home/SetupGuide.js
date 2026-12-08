@@ -1,6 +1,6 @@
 import { html } from '../../lib/html.js';
 import { useState } from 'preact/hooks';
-import { guideSteps, guideProgress, looseTxs } from '../../domain/guide.js';
+import { guideSteps, guideProgress, looseTxs, incomeHint } from '../../domain/guide.js';
 import { askedKey } from '../../data/advisor.js';
 import { setIncome } from '../../data/household.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
@@ -35,7 +35,11 @@ export function SetupGuide({ data, userId, onImport, onAdd, onAsk, onPicture = n
   const [later, setLater] = useState(() => Number(readLocal(laterKey(data.hid), '0')) > Date.now());
   const [open, setOpen] = useState(null);
   const [sheet, setSheet] = useState(null);
-  const [income, setIncomeText] = useState('');
+  // What came in lately, from the lines: filled in, so one tap saves it.
+  // (Until the person types: the lines may load after the guide shows.)
+  const hint = incomeHint(data.txs, new Date(), data.monthStartDay || 1);
+  const [typed, setIncomeText] = useState(null);
+  const income = typed ?? (hint ? hint.toLocaleString('en-US') : '');
   const [busy, setBusy] = useState(false);
   let asked = false;
   try { asked = localStorage.getItem(askedKey) === '1'; } catch (_e) { /* private mode */ }
@@ -87,6 +91,7 @@ export function SetupGuide({ data, userId, onImport, onAdd, onAsk, onPicture = n
           <input class="input num" inputmode="numeric" placeholder="למשל 18,000" aria-label="הכנסה חודשית נטו" value=${income} onInput=${(e) => setIncomeText(e.target.value)} style="flex:1;width:auto;min-width:0" />
           <button type="submit" class="btn" style="width:auto" disabled=${busy || !(toNumber(income) > 0)}>${s.cta}</button></form>`
         : html`<button type="button" class="btn" onClick=${() => go(s)}>${label(s)}</button>`}
+      ${s.key === 'income' && hint && html`<span class="faint guide-income-note" style="font-size:13px;line-height:1.5">מילאנו לפי מה שנכנס אצלכם ב-3 החודשים האחרונים. אפשר לתקן.</span>`}
       <div class="next-foot">
         ${s.key !== 'import' ? html`<button type="button" class="btn-text faint" style="font-size:13px" onClick=${() => skip(s.key)}>${s.optional ? 'לא עכשיו' : 'לא רלוונטי לי'}</button>` : html`<span></span>`}
         ${onMore && html`<button type="button" class="btn-text" onClick=${onMore}>עוד דברים לסדר ›</button>`}
@@ -118,6 +123,7 @@ export function SetupGuide({ data, userId, onImport, onAdd, onAsk, onPicture = n
                 <input class="input num" inputmode="numeric" placeholder="למשל 18,000" aria-label="הכנסה חודשית נטו" value=${income} onInput=${(e) => setIncomeText(e.target.value)} style="flex:1;width:auto;min-width:0" />
                 <button type="submit" class="btn" style="width:auto" disabled=${busy || !(toNumber(income) > 0)}>${s.cta}</button></form>`
               : html`<button type="button" class="btn" onClick=${() => go(s)}>${label(s)}</button>`}
+            ${s.key === 'income' && hint && html`<span class="faint guide-income-note" style="font-size:13px;line-height:1.5">מילאנו לפי מה שנכנס אצלכם ב-3 החודשים האחרונים. אפשר לתקן.</span>`}
             ${s.key === 'import' && html`<span style="font-size:14px;line-height:1.55;color:var(--income);font-weight:700">יש לכם כמה כרטיסים או כמה חשבונות בנק? מכניסים את כולם, והכל מסודר במקום אחד.</span>`}
             ${s.key === 'import' && html`<button type="button" class="btn-text" style="align-self:flex-start" onClick=${onAdd}>או להוסיף הוצאה ידנית / בקול</button>`}
             ${s.key !== 'import' && html`<button type="button" class="btn-text faint" style="align-self:flex-start;font-size:13px" onClick=${() => skip(s.key)}>${s.optional ? 'לא עכשיו' : 'לא רלוונטי לי'}</button>`}
