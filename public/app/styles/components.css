@@ -2324,6 +2324,7 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .cart-sum b { font-size: 21px; font-weight: 900; letter-spacing: -.02em; line-height: 1.15; }
 .cart-card .cart-sum small { font-size: 12.5px; font-weight: 500; color: color-mix(in srgb, var(--bg) 70%, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cart-card .cart-sum .cart-open { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; opacity: .9; }
+.cart-sum b.cart-nosum { font-size: 16px; font-weight: 800; letter-spacing: 0; }
 .cart-add { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 48px; padding: 0 18px; border: 0; border-radius: 15px; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
   background: var(--accent); color: var(--accent-ink); transition: transform .12s; }
 .cart-add:active { transform: scale(.97); }

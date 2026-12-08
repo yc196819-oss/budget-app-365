@@ -65,12 +65,19 @@ export function ShopListCard({ list, hid, people: homePeople, onList = [], build
     if (!prices || typeof prices !== 'object' || !items.length) return [];
     const lines = items.map((it, n) => ({ id: 'l' + n, name: it.name, qty: it.qty }));
     const cat = withoutChains(nearby(prices.catalog, !!prices.area, prices.area ? prices.area.stores : null), hiddenChains(prices.pref));
-    const rows = basket(chooseAll(lines, cat, prices.pref || 'any'), (c) => count((lines.find((l) => l.id === c.id) || {}).qty, c.pick, c.query));
+    const choices = chooseAll(lines, cat, prices.pref || 'any');
+    const rows = basket(choices, (c) => count((lines.find((l) => l.id === c.id) || {}).qty, c.pick, c.query));
     // Cheapest first, the ones open every day before the rest; three at most.
+    // found: the lines with a price there (a line no chain has a price for
+    // is not found anywhere: it never made a chain look cheaper unseen).
     return [...rows.filter((r) => !chainNote(r.chain)), ...rows.filter((r) => chainNote(r.chain))].slice(0, 3)
-      .map((r) => ({ ...r, found: items.length - r.missing, byName: Object.fromEntries((r.lines || []).map((l) => [items[Number(String(l.id).slice(1))].name, l])) }));
+      .map((r) => ({ ...r, found: (r.lines || []).filter((l) => l.product).length, byName: Object.fromEntries((r.lines || []).map((l) => [items[Number(String(l.id).slice(1))].name, l])) }));
   }, [prices, people, out.size, extra.length]);
   const best = chains[0] || null;
+  // An honest number: the whole cart (what is missing there at about its
+  // usual price), and none when too much of it has no price at all.
+  const sure = !!best && best.found * 3 >= items.length * 2;
+  const short = best ? items.length - best.found : 0;
   const shownChain = open && chains.find((c) => c.chain === open);
 
   const type = (v) => { setTyped(v); const n = Math.round(Number(v)); if (n >= 1 && n <= 30) setPeople(n); };
@@ -117,13 +124,14 @@ export function ShopListCard({ list, hid, people: homePeople, onList = [], build
       : html`<button type="button" class="cart-more" onClick=${() => setAdding(true)}><${Icon} name="plus" size=${15} /> להוסיף מתכון לעגלה</button>`)}
     ${!filling && have.length > 0 && html`<span class="cart-have">כבר ברשימה שלכם: ${have.join(', ')}. לא יתווספו שוב.</span>`}
     ${!filling && shownChain && html`<div class="cart-chains" role="tablist" aria-label="מחירים לפי רשת">${chains.map((c) => html`<button type="button" role="tab" key=${c.chain} aria-selected=${String(c.chain === open)} onClick=${() => setOpen(c.chain)}>
-      <b>${c.name}</b><span class="num">${money(c.total)}</span>${c.found < items.length ? html`<small>${c.found} מתוך ${items.length}</small>` : ''}</button>`)}</div>`}
+      <b>${c.name}</b><span class="num">${money(c.fair)}</span>${c.found < items.length ? html`<small>${c.found} מתוך ${items.length}</small>` : ''}</button>`)}</div>`}
     ${!filling && (state && state.added != null
       ? html`<div class="cart-done" role="status"><${Icon} name="check" size=${18} /> נוספו ${state.added === 1 ? 'פריט אחד' : state.added + ' פריטים'} ל"קניות"</div>`
       : html`<div class="cart-pay">
         <button type="button" class="cart-sum" disabled=${!best} aria-expanded=${String(!!shownChain)} onClick=${() => { setOpen(shownChain ? null : best.chain); if (!shownChain) track('advisor_list_prices'); }}>
           ${prices === 'loading' ? html`<small>בודק מחירים ברשתות…</small>`
-            : best ? html`<small>הכי זול: ${best.name}</small><b class="num">≈ ${money(best.total)}</b><small class="cart-open">${shownChain ? 'להסתיר מחירים' : 'לראות מחירים ›'}</small>`
+            : best && sure ? html`<small>הכי זול: ${best.name}</small><b class="num">≈ ${money(best.fair)}</b>${short > 0 ? html`<small class="cart-short">חסר מחיר ל-${short}</small>` : ''}<small class="cart-open">${shownChain ? 'להסתיר מחירים' : 'לראות מחירים ›'}</small>`
+            : best ? html`<small>הכי זול: ${best.name}</small><b class="cart-nosum">מחיר ל-${best.found} מתוך ${items.length}</b><small>חסרים מחירים, אין סכום</small><small class="cart-open">${shownChain ? 'להסתיר מחירים' : 'לראות מחירים ›'}</small>`
             : html`<b class="num">${items.length} מוצרים</b><small>${items.length ? 'לא מצאנו מחירים' : 'העגלה ריקה'}</small>`}
         </button>
         <button type="button" class="cart-add" disabled=${!items.length || state === 'adding'} onClick=${add}>${state === 'adding' ? 'מוסיף…' : html`להוסיף ל"קניות" (${items.length})`}</button>
