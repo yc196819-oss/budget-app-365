@@ -55,6 +55,28 @@ test('a trip in the card lines is offered on the home screen; opening it makes a
   await page.close();
 });
 
+test('"which expenses?" opens the lines behind the offer, with date, card and why; "not a trip" there dismisses it', async () => {
+  const db = withTrip(makeFakeDb());
+  db.tables.credit_cards = [{ id: 'c1', household_id: 'h1', name: 'ויזה', last4: '1234', is_active: true }];
+  db.tables.transactions.find((t) => t.id === 'r1').card_id = 'c1';
+  const { page, errors } = await open('#/home', db);
+  await page.locator('.trip-found >> text=אילו הוצאות?').click();
+  const sheet = page.locator('.sheet');
+  await sheet.waitFor();
+  assert.equal(await sheet.locator('.trip-line').count(), 6);
+  const kaufland = await sheet.locator('.trip-line', { hasText: 'KAUFLAND' }).textContent();
+  assert.match(kaufland, /BRASOV \(רומניה\)/);
+  assert.match(kaufland, /1234/);
+  assert.match(kaufland, /₪210/);
+  await sheet.locator('button', { hasText: 'זה לא טיול' }).click();
+  await page.waitForTimeout(150);
+  assert.equal(db.tables.trips[0].status, 'dismissed');
+  assert.equal(await page.locator('.sheet').count(), 0);
+  assert.equal(await page.locator('.trip-found').count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('"not a trip" is remembered and not offered again', async () => {
   const { page, db } = await open('#/home');
   await page.locator('.trip-found >> text=זה לא טיול').click();
