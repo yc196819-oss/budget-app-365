@@ -25,15 +25,19 @@ for (const h of [HOUSEHOLDS[12], HOUSEHOLDS[0]]) {
   test('on my way (' + h.width + 'px): one tap tells the others in the home, and says who got it', async () => {
     const { page, db, errors } = await openHousehold(h, withPartner);
     const sent = await onWay(page, { body: { reached: ['דנה'], others: 1 } });
-    const btn = page.locator('.shop-onway');
-    assert.equal((await btn.textContent()).trim(), 'יוצאים לקנות? להודיע בבית');
+    const btn = page.locator('.onway-go');
+    assert.equal((await btn.locator('b').textContent()).trim(), 'יוצאים לקנות? להודיע בבית');
     const box = await btn.boundingBox();
     const add = await page.locator('.shop-add').boundingBox();
     assert.ok(box.y < add.y, 'above the box to add');
     await btn.click();
-    await page.waitForSelector('.shop-onway.done');
-    assert.equal((await page.locator('.shop-onway.done').textContent()).trim(), 'הודענו לדנה. מה שיוסיפו יופיע כאן מיד.');
+    await page.waitForSelector('.onway-sent');
+    assert.equal((await page.locator('.onway-sent b').textContent()).trim(), 'הודענו לדנה');
     assert.deepEqual(sent, [{ hid: db.hid }]);
+    // No limit: tell again.
+    await page.locator('.onway-again').click();
+    for (let i = 0; i < 20 && sent.length < 2; i++) await page.waitForTimeout(100);
+    assert.equal(sent.length, 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     assert.deepEqual(errors, []);
     await page.close();
@@ -46,31 +50,44 @@ test('on my way: nobody has notifications on, so the same message goes by WhatsA
   await page.locator('.shop-add .input').fill('לחם, חלב');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.shop-name');
-  await page.locator('.shop-onway').click();
-  await page.waitForSelector('.shop-onway.none');
-  assert.match(await page.locator('.shop-onway.none').textContent(), /אצל אף אחד בבית ההתראות לא פתוחות/);
-  const wa = decodeURIComponent((await page.locator('.shop-onway-wa').getAttribute('href')).replace('https://wa.me/?text=', ''));
+  await page.locator('.onway-go').click();
+  await page.waitForSelector('.onway-none');
+  assert.match(await page.locator('.onway-none').textContent(), /אצל אף אחד בבית ההתראות לא פתוחות/);
+  const wa = decodeURIComponent((await page.locator('.onway-wa').getAttribute('href')).replace('https://wa.me/?text=', ''));
   assert.match(wa, /יוצא\/ת לסופר/);
   assert.match(wa, /לחם/);
   assert.deepEqual(errors, []);
   await page.close();
 });
 
-test('on my way: alone in the home, WhatsApp at once (no notification to send); a second tap too soon is explained', async () => {
+test('on my way: alone in the home, WhatsApp at once (no notification to send); an error is said', async () => {
   const alone = await openHousehold(HOUSEHOLDS[12]);
   const none = await onWay(alone.page, { body: { reached: [], others: 0 } });
-  await alone.page.locator('.shop-onway').click();
-  await alone.page.waitForSelector('.shop-onway.none');
-  assert.match(await alone.page.locator('.shop-onway.none').textContent(), /אין עוד מישהו בבית באפליקציה/);
+  await alone.page.locator('.onway-go').click();
+  await alone.page.waitForSelector('.onway-none');
+  assert.match(await alone.page.locator('.onway-none').textContent(), /אין עוד מישהו בבית באפליקציה/);
   assert.equal(none.length, 0);
   await alone.page.close();
 
   const { page, errors } = await openHousehold(HOUSEHOLDS[12], withPartner);
-  await onWay(page, { status: 429, body: { error: 'כבר הודעתם. אפשר להודיע שוב בעוד 12 דקות.' } });
-  await page.locator('.shop-onway').click();
-  await page.waitForSelector('.shop-onway-err');
-  assert.equal(await page.locator('.shop-onway-err').textContent(), 'כבר הודעתם. אפשר להודיע שוב בעוד 12 דקות.');
-  assert.deepEqual(errors.filter((e) => !/429/.test(e)), []);
+  await onWay(page, { status: 502, body: { error: 'לא הצלחנו להודיע. נסו שוב.' } });
+  await page.locator('.onway-go').click();
+  await page.waitForSelector('.onway-err');
+  assert.equal(await page.locator('.onway-err').textContent(), 'לא הצלחנו להודיע. נסו שוב.');
+  assert.deepEqual(errors.filter((e) => !/502/.test(e)), []);
+  await page.close();
+});
+
+test('someone at home adds to the list: the server is told, so the one on the way gets a notification', async () => {
+  const { page, db, errors } = await openHousehold(HOUSEHOLDS[0], withPartner);
+  const told = [];
+  await page.route('**/api/shop/added', (r) => { told.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.locator('.shop-add .input').fill('חלב, לחם');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.shop-name').length === 2);
+  for (let i = 0; i < 20 && !told.length; i++) await page.waitForTimeout(100);
+  assert.deepEqual(told, [{ hid: db.hid, names: ['חלב', 'לחם'] }]);
+  assert.deepEqual(errors, []);
   await page.close();
 });
 

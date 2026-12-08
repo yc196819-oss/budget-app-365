@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { spokenList, parseItems } from '../public/app/src/domain/shopping.js';
 
 const require = createRequire(import.meta.url);
-const { onWayMessage, onWayGate, WAIT_MS } = require('../server/shopOnWay.js');
+const { onWayMessage, addedMessage, onWayTrips, TRIP_MS } = require('../server/shopOnWay.js');
 
 const said = (t) => parseItems(spokenList(t)).map((i) => [i.name, i.qty]);
 
@@ -42,15 +42,24 @@ test('the "on my way" message names who is on the way, and opens the list', () =
   assert.equal(onWayMessage('').title, 'מישהו מהבית בדרך לסופר 🛒');
 });
 
-test('one "on my way" in 15 minutes per person; a tap that reached nobody does not count', () => {
+test('what the others add while someone is on the way: who added and what', () => {
+  assert.deepEqual(addedMessage('דנה', ['חלב', 'לחם']), { title: 'נוסף לרשימה 🛒', body: 'דנה: חלב, לחם', url: '/app/#/shop' });
+  assert.equal(addedMessage('', ['א', 'ב', 'ג', 'ד', 'ה', 'ו']).body, 'א, ב, ג, ד ועוד 2');
+  assert.equal(addedMessage('דנה', []), null);
+});
+
+test('on the way for an hour and a half; tapping again starts it again; no limit on taps', () => {
   let now = 1000;
-  const gate = onWayGate(() => now);
-  assert.equal(gate.take('a'), 0);
-  assert.equal(gate.take('b'), 0);
-  now += 60 * 1000;
-  assert.equal(gate.take('a'), 14);
-  now += WAIT_MS;
-  assert.equal(gate.take('a'), 0);
-  gate.undo('a');
-  assert.equal(gate.take('a'), 0);
+  const trips = onWayTrips(() => now);
+  assert.equal(trips.who('h1'), null);
+  trips.start('h1', 'u1');
+  trips.start('h1', 'u1');
+  assert.equal(trips.who('h1'), 'u1');
+  assert.equal(trips.who('h2'), null);
+  now += TRIP_MS - 1;
+  assert.equal(trips.who('h1'), 'u1');
+  now += 2;
+  assert.equal(trips.who('h1'), null);
+  trips.start('h1', 'u2');
+  assert.equal(trips.who('h1'), 'u2');
 });

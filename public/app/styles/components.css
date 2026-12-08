@@ -788,15 +788,23 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .shop-cost-line > span:first-of-type { flex: 1; }
 .shop-cost-line small { color: var(--muted); font-size: 13px; }
 .shop-cost-go { color: var(--muted); font-size: 18px; }
-.shop-onway-wrap { display: flex; flex-direction: column; gap: 4px; }
-.shop-onway { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 14px; border: 1px dashed var(--line); border-radius: var(--radius-m); background: transparent; color: var(--text); font: inherit; font-size: 15px; text-align: start; cursor: pointer; }
-.shop-onway:disabled { opacity: .6; cursor: default; }
-.shop-onway.done { border-style: solid; background: var(--surface); cursor: default; }
-.shop-onway.done svg { color: var(--accent); flex: none; }
-.shop-onway.none { flex-wrap: wrap; border-style: solid; background: var(--surface); cursor: default; font-size: 14px; }
-.shop-onway.none > span { flex: 1 1 180px; color: var(--muted); }
-.shop-onway-wa { width: auto; min-height: 40px; padding: 0 12px; gap: 6px; flex: none; text-decoration: none; }
-.shop-onway-err { color: var(--danger); font-size: 13px; }
+.onway-wrap { display: flex; flex-direction: column; gap: 4px; }
+.onway { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: var(--radius-m); background: var(--accent-tint); color: var(--text); font: inherit; text-align: start; }
+.onway-go { cursor: pointer; transition: transform .15s ease; }
+.onway-go:active { transform: scale(.98); }
+.onway-go:disabled { opacity: .7; cursor: default; }
+.onway-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); flex: none; }
+.onway-txt { display: flex; flex-direction: column; flex: 1; gap: 1px; line-height: 1.35; }
+.onway-txt b { font-size: 15px; font-weight: 700; }
+.onway-txt small { font-size: 13px; color: var(--muted); }
+.onway-go-arrow { color: var(--accent); font-size: 22px; line-height: 1; }
+.onway-sent { background: var(--income-tint); }
+.onway-sent .onway-ic { background: var(--income); }
+.onway-none { flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); }
+.onway-none .onway-txt { flex: 1 1 180px; }
+.onway-again, .onway-wa { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; flex: none; }
+.onway-err { color: var(--danger); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .onway-go { transition: none; } }
 .shop-invite { width: auto; min-height: 44px; padding: 0 14px; flex: none; }
 .invite-why { margin: 0; line-height: 1.55; color: var(--muted); font-size: 14px; }
 .invite-field { display: grid; gap: 6px; font-weight: 800; font-size: 14px; }

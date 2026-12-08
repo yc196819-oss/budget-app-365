@@ -7,7 +7,7 @@ import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
 import { periodOf, periodShare } from '../../domain/period.js';
 import { money } from '../../domain/format.js';
-import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
+import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList, toldAdded } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
 import { listOf, cleanName, listRows } from '../../domain/shopLists.js';
 import { canListen, listen } from '../../lib/speech.js';
@@ -325,6 +325,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
+      if (many && data.hid) toldAdded(data.hid, rows.map((r) => r.name));
       track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
       const like = fresh.length === 1 && rows[0] ? similarOnList(items, fresh[0].name) : null;

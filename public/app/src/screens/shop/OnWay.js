@@ -6,9 +6,10 @@ import { listText } from '../../domain/shopping.js';
 import { track } from '../../lib/telemetry.js';
 
 // "יוצאים לקנות? להודיע בבית": one tap sends a notification to the others in
-// the household, so they add what is missing before the shopping starts.
-// When nobody could get one (no one else in the home, or notifications are
-// off on their phones), the same message goes out by WhatsApp instead.
+// the household, so they add what is missing before the shopping starts, and
+// what they add then reaches the one on the way. When nobody could get one
+// (no one else in the home, or notifications are off on their phones), the
+// same message goes out by WhatsApp instead.
 export function OnWay({ hid, many, items }) {
   const [state, setState] = useState({ step: 'idle' });
   const waText = 'יוצא/ת לסופר 🛒 חסר משהו? תוסיפו לרשימה באפליקציה או תכתבו לי עכשיו.' +
@@ -26,20 +27,25 @@ export function OnWay({ hid, many, items }) {
     }
   };
   if (state.step === 'sent') {
-    return html`<div class="shop-onway done" role="status">
-      <${Icon} name="check" size=${16} /><span>הודענו ל${state.names.join(' ול')}. מה שיוסיפו יופיע כאן מיד.</span>
+    return html`<div class="onway onway-sent" role="status">
+      <span class="onway-ic" aria-hidden="true"><${Icon} name="check" size=${18} /></span>
+      <span class="onway-txt"><b>הודענו ל${state.names.join(' ול')}</b><small>מה שיוסיפו יופיע כאן מיד, ותקבלו על זה התראה.</small></span>
+      <button type="button" class="onway-again" onClick=${send}>להודיע שוב</button>
     </div>`;
   }
   if (state.step === 'none') {
-    return html`<div class="shop-onway none" role="status">
-      <span>${many ? 'אצל אף אחד בבית ההתראות לא פתוחות.' : 'אין עוד מישהו בבית באפליקציה.'} אפשר לשלוח בוואטסאפ:</span>
-      <a class="btn btn-ghost shop-onway-wa" href=${waHref} target="_blank" rel="noopener" onClick=${() => track('shop_on_way_wa')}><${Icon} name="chat" size=${16} />לשלוח בוואטסאפ</a>
+    return html`<div class="onway onway-none" role="status">
+      <span class="onway-ic" aria-hidden="true"><${Icon} name="chat" size=${18} /></span>
+      <span class="onway-txt"><b>${many ? 'אצל אף אחד בבית ההתראות לא פתוחות' : 'אין עוד מישהו בבית באפליקציה'}</b><small>אפשר לשלוח את אותה הודעה בוואטסאפ, עם מה שכבר ברשימה.</small></span>
+      <a class="onway-wa" href=${waHref} target="_blank" rel="noopener" onClick=${() => track('shop_on_way_wa')}>לשלוח בוואטסאפ</a>
     </div>`;
   }
-  return html`<div class="shop-onway-wrap">
-    <button type="button" class="shop-onway" onClick=${send} disabled=${state.step === 'sending'}>
-      <${Icon} name="cart" size=${16} /><span>${state.step === 'sending' ? 'מודיעים…' : 'יוצאים לקנות? להודיע בבית'}</span>
+  return html`<div class="onway-wrap">
+    <button type="button" class="onway onway-go" onClick=${send} disabled=${state.step === 'sending'}>
+      <span class="onway-ic" aria-hidden="true"><${Icon} name="cart" size=${18} /></span>
+      <span class="onway-txt"><b>${state.step === 'sending' ? 'מודיעים…' : 'יוצאים לקנות? להודיע בבית'}</b><small>כולם בבית יקבלו התראה ויוסיפו מה שחסר</small></span>
+      <span class="onway-go-arrow" aria-hidden="true">‹</span>
     </button>
-    ${state.step === 'error' && html`<small class="shop-onway-err" role="alert">${state.text}</small>`}
+    ${state.step === 'error' && html`<small class="onway-err" role="alert">${state.text}</small>`}
   </div>`;
 }
