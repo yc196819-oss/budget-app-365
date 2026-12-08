@@ -528,7 +528,9 @@ const AS_SOLD = [
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // The package a bare word means, when the chains sell several: "ביצים" is a
 // tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
-const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }]];
+// A cup of cottage or white cheese is the 250 gram one (not the 100 gram
+// mini cup that is cheapest as a package).
+const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה לבנה$/, { unit: 'kg', qty: 0.25 }]];
 // A chain's name as people know it: some old rows say "Osher Ad (אושר עד)".
 export function chainHe(name) {
   const m = /^[A-Za-z][^(]*\(([^)]+)\)\s*$/.exec(String(name || '').trim());
@@ -960,7 +962,7 @@ export function saving(rows) {
 // How many packages a list line asks for: "×2" → 2, "3 יח'" or "2 חבילות"
 // → that many; "2 ליטר" of a liter carton → 2, "1.5 ק"ג" of a 500 gram
 // pack → 3 (with the product picked, so its size is known); else 1.
-const PIECES = /^(יח'?|יחידות|יחידה|קרטונים|קרטון|חבילות|חבילה|בקבוקים|בקבוק|שקיות|שקית|קופסאות|קופסה|פחיות|פחית|אריזות|אריזה|מגשים|מגש|תבניות|תבנית)$/;
+const PIECES = /^(יח'?|יחידות|יחידה|גביעים|גביע|מארזים|מארז|צנצנות|צנצנת|קרטונים|קרטון|חבילות|חבילה|בקבוקים|בקבוק|שקיות|שקית|קופסאות|קופסה|פחיות|פחית|אריזות|אריזה|מגשים|מגש|תבניות|תבנית)$/;
 // A pack written as a word: a six-pack of single bottles is six of them (a
 // product that is itself a six-pack is one).
 const PACKS = { 'שישייה': 6, 'שישיה': 6, 'שישיות': 6, 'זוג': 2, 'זוגות': 2, 'רביעייה': 4, 'רביעיה': 4, 'רביעיות': 4 };
@@ -1022,10 +1024,20 @@ export function count(qtyText, product = null, name = null) {
   if (!m) return 1;
   const n = Number(m[1].replace(',', '.'));
   const unit = m[2].trim();
-  if (!unit) return Math.max(1, Math.min(99, Math.round(n)));
+  const has = product ? sizeOfProduct(product) : null;
+  // Single pieces of a product sold as a pack of them: 20 eggs are two trays
+  // of 18, not 20 trays; 8 rolls are two bags of 6.
+  if (!unit || /^(יח'?|יח׳|יחידות|יחידה)$/.test(unit)) {
+    const inName = /(?:^|\s)(\d{1,2})\s*(?:יח['׳]?|יחידות)(?=\s|$)/.exec((product && product.name) || '');
+    const k = has && has.unit === 'unit' && has.qty > 1 ? has.qty : inName && Number(inName[1]) > 1 ? Number(inName[1]) : 1;
+    return Math.max(1, Math.min(99, k > 1 ? Math.ceil(n / k - 0.05) : Math.round(n)));
+  }
   if (PIECES.test(unit)) return Math.max(1, Math.min(99, Math.round(n)));
   const want = size(n, unit);
-  const has = product ? sizeOfProduct(product) : null;
+  // Meat, fish or produce asked by weight, at a chain that files it with no
+  // weight ("יחידה", or nothing): its price is per kilo, so 4 kilos are four
+  // times the price (not one).
+  if (want && want.unit === 'kg' && product && (!has || (has.unit === 'unit' && has.qty <= 1)) && !sizeFromName(product.name || '') && (isFresh(name || '') || isFresh(product.name || ''))) return Math.max(0.1, Math.min(99, Math.round(want.qty * 10) / 10));
   if (!want || !has || want.unit !== has.unit || want.unit === 'unit' || !(has.qty > 0)) return 1;
   // Loose produce sold by the kilo (a price per kilo, no package size in the
   // name): 1.5 kilos are 1.5 times the price, not 2.
