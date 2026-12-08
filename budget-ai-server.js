@@ -2790,6 +2790,7 @@ app.post('/api/prices/images', requireAuth, async (req, res) => {
 // own browser, and the server answers only price searches and photos.
 // Without the shop_guest_links table, no link works.
 const guestShop = require('./server/guestShop');
+const shopOnWay = require('./server/shopOnWay');
 const guestLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.ip });
 async function guestLink(token) {
   if (!supabaseAdmin || !guestShop.isToken(token)) return null;
@@ -2830,6 +2831,7 @@ app.post('/api/guest/shop/:token/items', guestLimiter, async (req, res) => {
     if (!rows.length) return res.json({ items: [] });
     const { data, error } = await supabaseAdmin.from('shopping_items').insert(rows).select(GUEST_ITEM_COLS);
     if (error) throw error;
+    pushToShopper(link.household_id, null, link.label || '', rows.map((r) => r.name)).catch(() => {});
     return res.json({ items: data || [] });
   } catch (err) {
     return res.status(502).json({ error: 'לא נשמר. נסו שוב.' });
@@ -2972,6 +2974,55 @@ app.post('/api/shop/invites', requireAuth, async (req, res) => {
     return res.json({ link: guestShop.forOwner(data), token });
   } catch (_err) {
     return res.status(502).json({ error: 'הקישור לא נוצר. נסו שוב.' });
+  }
+});
+// "אני בדרך לסופר": a push to everyone else in the household. Answers who
+// was reached, so the app can offer WhatsApp when nobody has notifications
+// on. For an hour and a half after, what the others add (in the app or by a
+// guest link) reaches the one on the way by push ("נוסף לרשימה").
+const onWay = shopOnWay.onWayTrips();
+async function pushToShopper(hid, fromUserId, by, names) {
+  const shopper = onWay.who(hid);
+  if (!shopper || shopper === fromUserId || !PUSH_CONFIGURED) return;
+  const msg = shopOnWay.addedMessage(by, names);
+  if (!msg) return;
+  try { await sendPushToUser(shopper, msg); } catch (_e) { /* notifications off on that phone */ }
+}
+app.post('/api/shop/on-my-way', requireAuth, async (req, res) => {
+  try {
+    const hid = await inviteHousehold(req, res, String((req.body && req.body.hid) || '')); if (!hid) return;
+    const { data: mems } = await supabaseAdmin.from('memberships').select('user_id,display_name').eq('household_id', hid);
+    const me = (mems || []).find((m) => m.user_id === req.authUserId) || {};
+    const msg = shopOnWay.onWayMessage(ops.firstName(me.display_name || ''));
+    const reached = [];
+    for (const m of (mems || []).filter((x) => x.user_id !== req.authUserId)) {
+      if (!PUSH_CONFIGURED) break;
+      try {
+        const r = await sendPushToUser(m.user_id, msg);
+        if (r.sent) reached.push(ops.firstName(m.display_name || '') || 'מישהו מהבית');
+      } catch (_e) { /* no notifications on that phone */ }
+    }
+    onWay.start(hid, req.authUserId);
+    return res.json({ reached, others: Math.max(0, (mems || []).length - 1) });
+  } catch (_err) {
+    return res.status(502).json({ error: 'לא הצלחנו להודיע. נסו שוב.' });
+  }
+});
+// Told by the app after someone in the household added to the list.
+app.post('/api/shop/added', requireAuth, async (req, res) => {
+  try {
+    // Nobody can be on the way without the database: nothing to do.
+    if (!supabaseAdmin || !onWay.who(String((req.body && req.body.hid) || ''))) return res.json({ ok: true });
+    const hid = await inviteHousehold(req, res, String((req.body && req.body.hid) || '')); if (!hid) return;
+    const names = Array.isArray(req.body && req.body.names) ? req.body.names.slice(0, 30) : [];
+    const shopper = onWay.who(hid);
+    if (shopper && shopper !== req.authUserId) {
+      const { data: me } = await supabaseAdmin.from('memberships').select('display_name').eq('household_id', hid).eq('user_id', req.authUserId).maybeSingle();
+      await pushToShopper(hid, req.authUserId, ops.firstName((me && me.display_name) || ''), names);
+    }
+    return res.json({ ok: true });
+  } catch (_err) {
+    return res.json({ ok: false });
   }
 });
 app.delete('/api/shop/invites/:id', requireAuth, async (req, res) => {

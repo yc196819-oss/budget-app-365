@@ -2,12 +2,12 @@ import { html } from '../../lib/html.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon.js';
 import { Loading } from '../../components/Loading.js';
-import { parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
+import { spokenList, parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { categoryRows } from '../../domain/money.js';
 import { periodOf, periodShare } from '../../domain/period.js';
 import { money } from '../../domain/format.js';
-import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList } from '../../data/shopping.js';
+import { useShopping, addItems, setDone, removeItem, finishShopping, getArea, setArea, loadLists, createList, deleteList, restoreList, updateItem, renameList, toldAdded } from '../../data/shopping.js';
 import { ShopLists } from './ShopLists.js';
 import { listOf, cleanName, listRows } from '../../domain/shopLists.js';
 import { canListen, listen } from '../../lib/speech.js';
@@ -25,6 +25,7 @@ import { Receipts } from './Receipts.js';
 import { loadReceipts } from '../../data/receipts.js';
 import { Sheet } from '../../components/Sheet.js';
 import { InviteSheet } from './InviteSheet.js';
+import { OnWay } from './OnWay.js';
 import { useListPrices } from '../../data/useListPrices.js';
 
 // The food budget of this month, from the goals tab: the category named
@@ -324,6 +325,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
+      if (many && data.hid) toldAdded(data.hid, rows.map((r) => r.name));
       track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
       const like = fresh.length === 1 && rows[0] ? similarOnList(items, fresh[0].name) : null;
@@ -368,7 +370,11 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const voice = () => {
     if (listening) return;
     setListening(true);
-    listen({ onText: (t) => { setText((cur) => (cur ? cur + ', ' : '') + t); }, onEnd: () => setListening(false), onError: () => { setListening(false); showToast('לא שמענו. אפשר גם לכתוב.'); } });
+    // Said with no commas ("חלב שתי חלות וקילו עגבניות"): shown in the box as
+    // separate things ("חלב, שתי חלות, קילו עגבניות"), to fix before adding.
+    const before = text.trim().replace(/,\s*$/, '');
+    listen({ onText: (t) => { setText((before ? before + ', ' : '') + spokenList(t)); }, onEnd: () => setListening(false), onError: () => { setListening(false); showToast('לא שמענו. אפשר גם לכתוב.'); } });
+    track('shop_voice');
   };
   const saveArea = async (e) => {
     e.preventDefault();
@@ -491,9 +497,10 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
       ${owner && left > 0 && lp && lp.best && html`<button type="button" class="shop-cost-line" onClick=${() => { setPrices(true); track('price_open_line'); }}>
         <${Icon} name="tag" size=${16} /><span>הכי משתלם ב<b>${lp.best.name}</b>: <b class="num">${lp.sure ? '' : 'בערך '}${money2(lp.sure ? lp.best.total : lp.best.fair)}</b>${lp.priced < lp.total ? html`<small> · מחיר ל-${lp.priced} מתוך ${lp.total}</small>` : ''}</span><span class="shop-cost-go" aria-hidden="true">‹</span>
       </button>`}
+      ${owner && data.hid && html`<${OnWay} hid=${data.hid} many=${many} items=${open.filter((i) => !i.done)} />`}
       <form class="shop-add" onSubmit=${submit}>
         <input ref=${input} class="input" value=${text} onInput=${(e) => setText(e.target.value)} onPaste=${(e) => pasteList(e, setText)} maxLength="2000"
-          aria-label="מה להוסיף לרשימה" placeholder="מה צריך לקנות?" />
+          aria-label="מה להוסיף לרשימה" placeholder=${listening ? 'מקשיב… למשל: חלב, שתי חלות וקילו עגבניות' : 'מה צריך לקנות?'} />
         ${canListen() && html`<button type="button" class=${'icon-btn shop-mic' + (listening ? ' on' : '')} aria-label="להוסיף בקול" onClick=${voice}><${Icon} name="mic" size=${19} /></button>`}
         <button type="submit" class="btn" disabled=${busy || !text.trim()}>להוסיף</button>
       </form>

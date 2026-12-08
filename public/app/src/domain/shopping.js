@@ -429,3 +429,59 @@ export function stepQty(qty, by) {
   }
   return null;
 }
+
+// What people say into the mic, with no commas ("חלב שתי חלות וקילו
+// עגבניות", "תוסיף לחם ביצים ונייר טואלט"), as a typed line with commas
+// ("חלב, שתי חלות, קילו עגבניות"), for parseItems and for the person to
+// see and fix before adding. A thing we know ("לחם", "גבינה צהובה") starts
+// a new item; a word we don't ("תנובה", "צהובה") belongs to the item before
+// it; a number or a unit starts a new item with its amount. Text that
+// already has commas is left as it is.
+const SAY_FILLER = new Set(['תוסיף', 'תוסיפי', 'תוסיפו', 'להוסיף', 'הוסף', 'תרשום', 'תרשמי', 'לרשום', 'תכתוב', 'תכתבי', 'צריך', 'צריכים', 'צריכה', 'גם', 'וגם', 'עוד', 'בבקשה', 'קנה', 'לקנות', 'תקנה', 'תקני', 'ו', 'את', 'אה', 'אממ', 'ברשימה', 'לרשימה']);
+const SAY_UNITS = ['קילו', 'ק"ג', 'קג', 'גרם', 'ליטר', 'חבילה', 'חבילות', 'בקבוק', 'בקבוקי', 'בקבוקים', 'שקית', 'שקיות', 'קופסה', 'קופסת', 'קופסאות', 'מגש', 'מגשים', 'תבנית', 'תבניות', 'שישייה', 'שישיית', 'זוג', 'חצי'];
+const isAmount = (w) => /^\d+([.,]\d+)?$/.test(w) || Object.prototype.hasOwnProperty.call(WORDS, w);
+const isUnit = (w) => SAY_UNITS.includes(w);
+const knownAlone = (w) => !FROZEN.test(w) && aisleOf(w) !== 'other' && aisleOf(w) !== 'frozen';
+// "וקילו", "ועגבניות", "ושתי": the "ו" is "and" when the rest is a thing,
+// an amount or a unit ("ורד" stays "ורד").
+const dropAnd = (w) => {
+  if (w.length < 3 || w[0] !== 'ו' || w === 'וחצי') return w;
+  const rest = w.slice(1);
+  return isAmount(rest) || isUnit(rest) || knownAlone(rest) || COMMON.some((c) => key(c).split(' ')[0] === key(rest)) ? rest : w;
+};
+export function spokenList(text) {
+  const s = norm(text);
+  if (!s || /[,،\n;]/.test(s)) return s;
+  const words = s.split(' ').map(dropAnd).filter((w) => !SAY_FILLER.has(w));
+  const items = [];
+  let cur = null; // { words: [], named: bool }
+  const start = () => { cur = { words: [], named: false }; items.push(cur); };
+  for (let i = 0; i < words.length;) {
+    const w = words[i];
+    if (w === 'וחצי' && cur && !cur.named) { cur.words.push(w); i++; continue; }
+    if (isAmount(w) || (isUnit(w) && !(cur && !cur.named && cur.words.length))) {
+      // A new item begins with its amount, unless the amount is still being said
+      // ("שני קילו", "קילו וחצי").
+      if (!cur || cur.named) start();
+      cur.words.push(w); i++;
+      continue;
+    }
+    // The longest common name here ("גבינה צהובה", "חזה עוף", "נייר טואלט").
+    let len = 0;
+    for (let n = Math.min(3, words.length - i); n >= 2 && !len; n--) {
+      const k = key(words.slice(i, i + n).join(' '));
+      if (COMMON.some((c) => key(c) === k || sameThing(c, k))) len = n;
+    }
+    if (len || knownAlone(w)) {
+      if (!cur || cur.named) start();
+      cur.words.push(...words.slice(i, i + (len || 1)));
+      cur.named = true; i += len || 1;
+      continue;
+    }
+    if (!cur) start();
+    cur.words.push(w);
+    if (!isUnit(w)) cur.named = true;
+    i++;
+  }
+  return items.map((it) => it.words.join(' ')).filter(Boolean).join(', ');
+}
