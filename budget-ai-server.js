@@ -2790,6 +2790,7 @@ app.post('/api/prices/images', requireAuth, async (req, res) => {
 // own browser, and the server answers only price searches and photos.
 // Without the shop_guest_links table, no link works.
 const guestShop = require('./server/guestShop');
+const shopOnWay = require('./server/shopOnWay');
 const guestLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.ip });
 async function guestLink(token) {
   if (!supabaseAdmin || !guestShop.isToken(token)) return null;
@@ -2972,6 +2973,32 @@ app.post('/api/shop/invites', requireAuth, async (req, res) => {
     return res.json({ link: guestShop.forOwner(data), token });
   } catch (_err) {
     return res.status(502).json({ error: 'הקישור לא נוצר. נסו שוב.' });
+  }
+});
+// "אני בדרך לסופר": a push to everyone else in the household, at most once in
+// 15 minutes per person. Answers who was reached, so the app can offer
+// WhatsApp when nobody has notifications on.
+const onWay = shopOnWay.onWayGate();
+app.post('/api/shop/on-my-way', requireAuth, async (req, res) => {
+  try {
+    const hid = await inviteHousehold(req, res, String((req.body && req.body.hid) || '')); if (!hid) return;
+    const wait = onWay.take(req.authUserId);
+    if (wait) return res.status(429).json({ error: 'כבר הודעתם. אפשר להודיע שוב בעוד ' + wait + ' דקות.' });
+    const { data: mems } = await supabaseAdmin.from('memberships').select('user_id,display_name').eq('household_id', hid);
+    const me = (mems || []).find((m) => m.user_id === req.authUserId) || {};
+    const msg = shopOnWay.onWayMessage(ops.firstName(me.display_name || ''));
+    const reached = [];
+    for (const m of (mems || []).filter((x) => x.user_id !== req.authUserId)) {
+      if (!PUSH_CONFIGURED) break;
+      try {
+        const r = await sendPushToUser(m.user_id, msg);
+        if (r.sent) reached.push(ops.firstName(m.display_name || '') || 'מישהו מהבית');
+      } catch (_e) { /* no notifications on that phone */ }
+    }
+    if (!reached.length) onWay.undo(req.authUserId);
+    return res.json({ reached, others: Math.max(0, (mems || []).length - 1) });
+  } catch (_err) {
+    return res.status(502).json({ error: 'לא הצלחנו להודיע. נסו שוב.' });
   }
 });
 app.delete('/api/shop/invites/:id', requireAuth, async (req, res) => {

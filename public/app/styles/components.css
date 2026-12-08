@@ -788,6 +788,15 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .shop-cost-line > span:first-of-type { flex: 1; }
 .shop-cost-line small { color: var(--muted); font-size: 13px; }
 .shop-cost-go { color: var(--muted); font-size: 18px; }
+.shop-onway-wrap { display: flex; flex-direction: column; gap: 4px; }
+.shop-onway { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 14px; border: 1px dashed var(--line); border-radius: var(--radius-m); background: transparent; color: var(--text); font: inherit; font-size: 15px; text-align: start; cursor: pointer; }
+.shop-onway:disabled { opacity: .6; cursor: default; }
+.shop-onway.done { border-style: solid; background: var(--surface); cursor: default; }
+.shop-onway.done svg { color: var(--accent); flex: none; }
+.shop-onway.none { flex-wrap: wrap; border-style: solid; background: var(--surface); cursor: default; font-size: 14px; }
+.shop-onway.none > span { flex: 1 1 180px; color: var(--muted); }
+.shop-onway-wa { width: auto; min-height: 40px; padding: 0 12px; gap: 6px; flex: none; text-decoration: none; }
+.shop-onway-err { color: var(--danger); font-size: 13px; }
 .shop-invite { width: auto; min-height: 44px; padding: 0 14px; flex: none; }
 .invite-why { margin: 0; line-height: 1.55; color: var(--muted); font-size: 14px; }
 .invite-field { display: grid; gap: 6px; font-weight: 800; font-size: 14px; }

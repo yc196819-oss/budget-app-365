@@ -148,4 +148,6 @@ export async function updateItem(id, patch) {
 const call = async (...a) => (await import('../lib/api.js')).api(...a);
 export const listInvites = (hid) => call('/api/shop/invites?hid=' + encodeURIComponent(hid));
 export const makeInvite = (hid, label) => call('/api/shop/invites', { method: 'POST', body: { hid, label } });
+// "אני בדרך לסופר": tells the others in the household. Answers { reached, others }.
+export const onMyWay = (hid) => call('/api/shop/on-my-way', { method: 'POST', body: { hid } });
 export const cancelInvite = (hid, id) => call('/api/shop/invites/' + encodeURIComponent(id) + '?hid=' + encodeURIComponent(hid), { method: 'DELETE' });
