@@ -50,7 +50,7 @@ export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
     ${view === 'list' && (data.transfers || []).length > 0 && html`<button type="button" class="btn-text tr-money-link" onClick=${() => setSheet({ kind: 'transfers' })}><${Icon} name="swap" size=${15} />${(data.transfers || []).length === 1 ? 'תנועה אחת היא העברה בין החשבונות שלכם' : (data.transfers || []).length + ' תנועות הן העברות בין החשבונות שלכם'}, ולא נספרות ›</button>`}
     ${view === 'list' && html`<${ListView} txs=${data.txs} months=${months} period=${period} index=${index} categoriesById=${categoriesById} onOpen=${openTx} onAdd=${onAdd} onImport=${onImport} query=${query} onQuery=${setQuery}
       noIncome=${!data.txs.some((t) => t.type === 'income')} onAddIncome=${onAddIncome} onImportBank=${() => onImport((data.accounts || []).find((a) => !a.cards_only) || null)} />`}
-    ${view === 'cats' && html`<${CategoriesView} ...${common} onOpenCategory=${(id) => setSheet({ kind: 'cat', id })} onManage=${() => setSheet({ kind: 'manage' })} />`}
+    ${view === 'cats' && html`<${CategoriesView} ...${common} cards=${data.cards || []} onOpenCategory=${(id) => setSheet({ kind: 'cat', id })} onManage=${() => setSheet({ kind: 'manage' })} />`}
     ${view === 'report' && html`<${ReportView} ...${common} />`}
     ${view === 'fixed' && html`<${FixedView} txs=${data.txs} categoriesById=${categoriesById} startDay=${data.monthStartDay || 1} dupeOk=${data.dupeOk} onPayee=${(q) => { setView('list'); setPeriod('year'); setQuery(q); }} />`}
     ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)}

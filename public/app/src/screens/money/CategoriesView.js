@@ -4,8 +4,26 @@ import { CatIcon } from '../../components/CatIcon.js';
 import { categoryRows } from '../../domain/money.js';
 import { catColor } from '../../domain/colors.js';
 import { money } from '../../domain/format.js';
+import { useState } from 'preact/hooks';
+import { Segmented } from '../../components/Segmented.js';
+import { CreditView } from './CreditView.js';
 
-export function CategoriesView({ txs, categories, budgets, periodMonths, period, onOpenCategory, onManage }) {
+// "All spending" or "only credit" (the card purchases without the fixed
+// charges). The choice stays on this device.
+const KEY = 'cats-scope';
+const readScope = () => { try { return localStorage.getItem(KEY) === 'credit' ? 'credit' : 'all'; } catch { return 'all'; } };
+const SCOPES = [{ key: 'all', label: 'כל ההוצאות' }, { key: 'credit', label: 'רק אשראי' }];
+
+export function CategoriesView(props) {
+  const [scope, setScope] = useState(readScope);
+  const pick = (v) => { setScope(v); try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
+  return html`<div class="stack">
+    <${Segmented} label="אילו הוצאות" value=${scope} onChange=${pick} options=${SCOPES} />
+    ${scope === 'credit' ? html`<${CreditView} ...${props} />` : html`<${AllView} ...${props} />`}
+  </div>`;
+}
+
+function AllView({ txs, categories, budgets, periodMonths, period, onOpenCategory, onManage }) {
   const rows = categoryRows(txs, categories, budgets, periodMonths);
   const total = rows.reduce((s, r) => s + r.spent, 0);
   const manage = onManage && html`<button type="button" class="btn btn-ghost manage-cats" onClick=${onManage}><${Icon} name="edit" size=${18} /> ניהול קטגוריות: להוסיף, לשנות שם או למחוק</button>`;

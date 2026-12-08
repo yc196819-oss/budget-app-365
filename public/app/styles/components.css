@@ -2678,3 +2678,28 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .fixed-rises { display: flex; flex-direction: column; gap: 4px; background: var(--warn-tint); font-size: 14px; line-height: 1.5; }
 .fixed-rises b { color: var(--text); }
 .fixed-note { font-size: 12px; line-height: 1.5; }
+
+/* Categories → "only credit": card purchases without the fixed charges. */
+.credit-total, .credit-cards { display: flex; flex-direction: column; gap: 10px; }
+.credit-head { display: flex; justify-content: space-between; align-items: baseline; }
+.credit-label { font-size: 13px; font-weight: 700; }
+.credit-sum { font-size: 22px; }
+.credit-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; gap: 2px; }
+.credit-vs { font-size: 13px; font-weight: 700; color: var(--muted); }
+.credit-vs.up, .credit-row-vs.up { color: var(--danger); }
+.credit-vs.down, .credit-row-vs.down { color: var(--income); }
+.credit-avg { font-size: 12px; }
+.credit-card-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.credit-card-name { width: 120px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.credit-card-row .bar { flex: 1; height: 10px; }
+.credit-card-row b { width: 76px; text-align: end; }
+.credit-row-vs { font-size: 12px; font-weight: 700; color: var(--faint); }
+.credit-note { font-size: 12px; padding-inline: 4px; }
+.credit-empty span { line-height: 1.5; }
+.credit-watch { display: flex; flex-direction: column; gap: 12px; }
+.credit-watch-head { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); }
+.credit-watch-head svg { color: var(--accent); }
+.credit-watch-item { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.5; color: var(--text); }
+.credit-watch-item + .credit-watch-item { padding-top: 12px; border-top: 1px solid var(--line); }
+.credit-watch-over { color: var(--danger); }
+.credit-watch-goal { font-size: 13px; color: var(--muted); }

@@ -152,5 +152,28 @@ export const HOUSEHOLDS = {
     variable: [{ description: 'רמי לוי', amount: 1200, days: [3, 6], category_id: 'c-food', card_id: 'm1' }, { description: 'סופר פארם', amount: 300, days: [20], category_id: 'c-health', card_id: 'm1' }],
     extra: [{ description: 'KSP מחשב נייד', amount: 4000, tx_date: '2026-12-05', category_id: 'c-fun', card_id: 'm1' }],
     cards: [{ id: 'm1', name: 'מאסטרקארד', billing_day: 2 }]
+  },
+  // 19. A family in Rehovot, the month from the 10th, two cards. Rent and
+  // kindergarten go out of the bank; a streaming service and an insurance
+  // are fixed charges on the cards; shopping is on the cards.
+  credit: {
+    key: 'credit', today: '2026-12-08', startDay: 10, months: 3,
+    income: [{ description: 'משכורת', amount: 15000, day: 10, account_id: 'a1' }],
+    fixed: [
+      { description: 'שכר דירה', amount: 5000, day: 11, category_id: 'c-home', account_id: 'a1' },
+      { description: 'גן ילדים', amount: 2400, day: 3, category_id: 'c-kids', account_id: 'a1' },
+      { description: 'סטרימינג', amount: 50, day: 15, category_id: 'c-fun', card_id: 'k1' },
+      { description: 'ביטוח בריאות', amount: 300, day: 20, category_id: 'c-health', card_id: 'k2' }
+    ],
+    variable: [
+      { description: 'שופרסל', amount: 620, days: [12, 19, 26, 3], category_id: 'c-food', card_id: 'k1' },
+      { description: 'דלק', amount: 280, days: [14, 30], category_id: 'c-car', card_id: 'k2' },
+      { description: 'מסעדה', amount: 190, days: [8, 22], category_id: 'c-fun', card_id: 'k1' },
+      { description: 'בית מרקחת', amount: 85, days: [5, 17], category_id: 'c-health', card_id: 'k2' },
+      { description: 'חוג ציור', amount: 150, days: [16], category_id: 'c-kids', account_id: 'a1' }
+    ],
+    extra: [{ description: 'רהיטים', amount: 900, tx_date: '2026-11-28', category_id: 'c-home', card_id: 'k1' }],
+    accounts: [{ id: 'a1', name: 'עו"ש', balance: 9000 }],
+    cards: [{ id: 'k1', name: 'ויזה', last4: '1111', billing_day: 10, bank_account_id: 'a1' }, { id: 'k2', name: 'מסטרקארד', last4: '2222', billing_day: 2, bank_account_id: 'a1' }]
   }
 };
