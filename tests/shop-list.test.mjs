@@ -84,7 +84,7 @@ test('ready carts are sized to the people; fixed things stay one package; dairy 
   assert.equal(s.people, 6);
   const at = (l, n) => l.items.find((i) => i.name === n);
   assert.equal(qtyText(at(s, 'חלות'), 6, s.people), '4');
-  assert.equal(qtyText(at(s, 'יין לקידוש'), 6, s.people), '2 בקבוקים');
+  assert.equal(qtyText(at(s, 'יין אדום מתוק'), 6, s.people), '2 בקבוקים');
   assert.equal(qtyText(at(s, 'נרות שבת'), 6, s.people), '1 חבילה');
   assert.equal(qtyText(at(s, 'חלות'), 2, s.people), '1');
   const dairy = fromTemplate('guests', 10, { meal: 'dairy' });
@@ -92,7 +92,7 @@ test('ready carts are sized to the people; fixed things stay one package; dairy 
   assert.equal(dairy.title, 'ארוחה חלבית לאורחים');
   assert.ok(!dairy.items.some((i) => /בשר|עוף/.test(i.name)), 'no meat in a dairy meal');
   assert.ok(!meat.items.some((i) => /גבינ|שמנת|חלב/.test(i.name)), 'no dairy in a meat meal');
-  assert.equal(qtyText(at(meat, 'בשר / עוף לצלייה'), 10, 10), '3.5 ק"ג');
+  assert.equal(qtyText(at(meat, 'כרעיים עוף'), 10, 10), '3.5 ק"ג');
   assert.equal(fromTemplate('nope', 3), null);
   assert.equal(fromTemplate('week', 0).people, 4, 'no number: four');
 });
