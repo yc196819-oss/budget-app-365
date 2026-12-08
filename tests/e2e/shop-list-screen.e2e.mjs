@@ -31,8 +31,8 @@ test('on a phone the open list is short: no intro, no trial note, no big cards; 
   for (const sel of ['.shop-intro', '.shop-trial', '.adv-cta', '.shop-prices-cta', '.trips-card', '.shop-head']) {
     assert.equal(await page.locator(sel).count(), 0, sel + ' is not on the list');
   }
-  // The two things to do, right under the name.
-  assert.deepEqual((await page.locator('.shop-do .btn').allTextContents()).map((t) => t.trim()), ['מצב בחנות', 'כמה זה יעלה?']);
+  // The things to do (the advisor's cart visible, not in ⋯), right under the name.
+  assert.deepEqual((await page.locator('.shop-do .btn').allTextContents()).map((t) => t.trim()), ['מצב בחנות', 'כמה זה יעלה?', 'למלא עגלה עם היועץ']);
   assert.match(await page.locator('.shop-title small').textContent(), /8 מוצרים/);
   // The first item is on the first screen (375 x 860).
   const first = await page.locator('.shop-item').first().boundingBox();
@@ -51,7 +51,7 @@ test('"⋯" holds the rest: share, the advisor, a receipt, past shopping, what t
   await page.click('.shop-menu-btn');
   const menu = page.locator('.shop-menu-list');
   const names = (await menu.locator('a, button').allTextContents()).map((t) => t.trim());
-  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'היועץ ממלא את הרשימה', 'לצלם קבלה מהסופר', 'לשנות את שם הרשימה', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
+  assert.deepEqual(names, ['לשלוח במייל', 'וואטסאפ', 'להעתיק', 'להדפיס', 'לשאול את היועץ', 'לצלם קבלה מהסופר', 'לשנות את שם הרשימה', 'מה הטאב הזה עושה?', 'למחוק את הרשימה']);
   assert.equal(await page.locator('.shop-menu-btn').getAttribute('aria-expanded'), 'true');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.shop-menu-list'));

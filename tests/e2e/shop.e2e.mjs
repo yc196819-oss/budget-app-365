@@ -484,7 +484,7 @@ test('the advisor fills a cart (the owner first): a ready one for Shabbat, sized
   }, OWNER);
   let asked = 0;
   await page.route('**/api/ai/shop-cart', (r) => { asked++; return r.fulfill({ status: 200, contentType: 'application/json', body: '{"list":null}' }); });
-  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
+  await page.click('.shop-adv-go');
   const build = page.locator('.cart-builder button:has-text("להכין את העגלה")');
   assert.equal(await build.isDisabled(), true, 'what for, first');
   // Guests: dairy or meat is asked.
@@ -522,7 +522,7 @@ test('a cart from a recipe link: read by the advisor, sized for the people, pant
     sent.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recipe: { title: 'שקשוקה', servings: 4, items: [{ name: 'ביצים', qty: 6, unit: "יח'", aisle: 'dairy' }, { name: 'שמן זית', qty: 3, unit: 'כפות', pantry: true }] } }) });
   });
-  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
+  await page.click('.shop-adv-go');
   await page.click('.cb-kind:has-text("ממתכון")');
   await page.locator('input[aria-label="קישור למתכון"]').fill('https://recipes.example.co.il/shakshuka');
   await page.click('.rcp button:has-text("לקרוא את המתכון")');
@@ -563,7 +563,7 @@ test('a home that has bought enough before: the advisor makes the ready cart its
     sent.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ list: { title: 'סל לשבוע', people: 3, items: [{ name: 'גבינה לבנה 5%', qty: 3, unit: 'גביעים', aisle: 'dairy' }, { name: 'פיתות', qty: 2, unit: 'חבילות', aisle: 'bakery' }] } }) });
   });
-  await page.click('.shop-menu-btn'); await page.click('.shop-menu-adv');
+  await page.click('.shop-adv-go');
   await page.click('.cb-kind:has-text("לשבוע")');
   await page.click('.cart-builder button:has-text("להכין את העגלה")');
   await page.locator('.cart-card .cl-row').first().waitFor({ timeout: 10000 });
@@ -821,8 +821,7 @@ test('the store mode: Escape and ✕ leave it, and a phone with no wake lock sti
 test('people who are not the owner do not see the advisor\'s week yet', async () => {
   const { page } = await openRegular(390);
   await page.waitForSelector('.shop-add');
-  await page.click('.shop-menu-btn');
-  assert.equal(await page.locator('.shop-menu-adv').count(), 0);
+  assert.equal(await page.locator('.shop-adv-go').count(), 0);
   await page.close();
 });
 
@@ -1229,9 +1228,7 @@ test('the owner can try the shopping tab as a regular family sees it, and come b
   // As a family sees it: no comparison, no advisor, the "soon" teaser, and a note to come back.
   await page.locator('.shop-asuser').waitFor();
   assert.equal(await page.locator('.shop-cost').count(), 0);
-  await page.click('.shop-menu-btn');
-  assert.equal(await page.locator('.shop-menu-adv').count(), 0);
-  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.shop-adv-go').count(), 0);
   assert.equal(await page.locator('.price-teaser').count(), 1);
   await page.click('.shop-asuser button:has-text("לחזור לתצוגת הבעלים")');
   await page.locator('.shop-cost').waitFor();
@@ -1278,9 +1275,7 @@ test('the owner\'s partner (in his household) gets the whole shopping tab in her
   assert.equal(await page.locator('.bottom-nav .nav-item[href="#/shop"]').count(), 1);
   // The full version: the comparison and the advisor, not the "soon" preview.
   await page.locator('.shop-cost').waitFor();
-  await page.click('.shop-menu-btn');
-  assert.equal(await page.locator('.shop-menu-adv').count(), 1);
-  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.shop-adv-go').count(), 1);
   assert.equal(await page.locator('.price-teaser').count(), 0);
   // And nothing of the owner's board.
   await page.click('button[aria-label^="פרופיל והגדרות"]');
