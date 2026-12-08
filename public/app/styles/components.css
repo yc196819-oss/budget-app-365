@@ -364,6 +364,8 @@ textarea.input { height: auto; padding-top: 10px; padding-bottom: 10px; resize: 
 .trip-found-head, .trip-card-head { display: flex; gap: 12px; align-items: center; }
 .trip-ic { width: 42px; height: 42px; border-radius: 13px; background: var(--accent-tint); display: grid; place-items: center; font-size: 20px; flex: none; }
 .trip-found-acts { display: flex; gap: 14px; align-items: center; }
+.trip-found-see { align-self: flex-start; color: var(--accent); padding: 0; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.trip-found-list .row-main .trip-reason { color: var(--muted); font-size: 12px; }
 .trip-card { display: flex; flex-direction: column; gap: 8px; text-align: right; border: 0; color: inherit; font: inherit; width: 100%; cursor: pointer; }
 .trip-mini { display: flex; gap: 2px; height: 8px; border-radius: 999px; overflow: hidden; }
 .trip-mini i { display: block; height: 100%; }
