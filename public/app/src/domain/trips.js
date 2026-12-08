@@ -107,17 +107,46 @@ const mostCommon = (list) => {
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 };
 
+// Charges that come back month after month from the same place at about the
+// same sum are subscriptions paid from home (many sites bill from Cyprus or
+// Ireland), not a sign of being there: same name (digits aside), in at least
+// two months, at least 20 days apart, the biggest at most 30% above the smallest.
+const merchantKey = (d) => String(d || '').toUpperCase().replace(/[^A-Z֐-׿]+/g, ' ').trim();
+export function recurringIds(txs) {
+  const by = new Map();
+  for (const t of txs) {
+    const k = merchantKey(t.description);
+    if (!k || isPrep(t.description) || !(Number(t.amount) > 0) || !dateOf(t)) continue;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(t);
+  }
+  const ids = new Set();
+  for (const list of by.values()) {
+    if (list.length < 2) continue;
+    const amounts = list.map((t) => Number(t.amount));
+    if (Math.max(...amounts) > Math.min(...amounts) * 1.3) continue;
+    const days = list.map((t) => day(dateOf(t)));
+    const months = new Set(list.map((t) => dateOf(t).slice(0, 7)));
+    if (months.size < 2 || Math.max(...days) - Math.min(...days) < 20) continue;
+    for (const t of list) ids.add(t.id);
+  }
+  return ids;
+}
+
 // Groups of purchases abroad a few days apart: at least 3 over at least 2
-// days. Then the flights, lodging, insurance and car hire paid up to 120
-// days before (or 2 days after) are added as "booked ahead". `skip` holds
-// transaction ids already in a saved or dismissed trip.
+// days (monthly subscriptions don't count). Then the flights, lodging,
+// insurance and car hire paid up to 120 days before (or 2 days after) are
+// added as "booked ahead". `skip` holds transaction ids already in a saved
+// or dismissed trip.
 export function detectTrips(txs, { gap = 3, ahead = 120, skip = new Set() } = {}) {
   const spent = txs.filter((t) => t.type !== 'income' && Number(t.amount) > 0 && dateOf(t) && !skip.has(t.id));
-  const placed = spent.map((t) => ({ t, place: placeOf(t) })).filter((x) => x.place !== null);
+  const repeat = recurringIds(txs.filter((t) => t.type !== 'income'));
+  const signs = spent.filter((t) => !repeat.has(t.id));
+  const placed = signs.map((t) => ({ t, place: placeOf(t) })).filter((x) => x.place !== null);
   const sure = new Set(placed.filter((x) => x.place).map((x) => dateOf(x.t)));
   const near = (d) => [...sure].some((s) => Math.abs(day(s) - day(d)) <= 1);
   // A Latin name next to a day abroad is a shop there too.
-  const neighbours = spent.filter((t) => !placed.some((x) => x.t === t) && latin(String(t.description || '')) && !ONLINE.test(t.description) && !isPrep(t.description) && near(dateOf(t)))
+  const neighbours = signs.filter((t) => !placed.some((x) => x.t === t) && latin(String(t.description || '')) && !ONLINE.test(t.description) && !isPrep(t.description) && near(dateOf(t)))
     .map((t) => ({ t, place: '' }));
   const abroad = [...placed, ...neighbours].sort((a, b) => (dateOf(a.t) < dateOf(b.t) ? -1 : 1));
   const groups = [];
