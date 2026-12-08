@@ -126,6 +126,25 @@ test('the cheapest chain at the bottom; opening it shows each line\'s price, and
   await page.close();
 });
 
+test('an honest total: the missing lines are said, and with most of the cart unpriced there is no sum', async () => {
+  const offer = (name, a, b) => [{ barcode: name, name, names: name, qty: 1, unit: 'יחידות', offers: [{ chain: 'x', chain_name: 'רשת א', price: a }, { chain: 'y', chain_name: 'רשת ב', price: b }], kosher: {} }];
+  // (Eggs are on the list already: the cart has 4 lines.)
+  // 3 of 4 priced (no candles): a sum, and it says one has no price.
+  let { page } = await open({ catalog: { 'עגבני': offer('עגבניות', 6, 7), 'חלה': offer('חלה', 10, 9), 'יין': offer('יין לקידוש', 30, 32) } });
+  let card = page.locator('.cart-card');
+  await page.waitForFunction(() => /הכי זול/.test((document.querySelector('.cart-sum') || {}).textContent || ''));
+  assert.match((await card.locator('.cart-sum').textContent()).replace(/\s+/g, ' '), /≈ ₪\s?\d.*חסר מחיר ל-1/);
+  await page.close();
+  // 2 of 4 priced: no sum at all.
+  ({ page } = await open({ catalog: { 'חלה': offer('חלה', 10, 9), 'נרות': offer('נרות שבת', 12, 12) } }));
+  card = page.locator('.cart-card');
+  await page.waitForFunction(() => /הכי זול/.test((document.querySelector('.cart-sum') || {}).textContent || ''));
+  const t = (await card.locator('.cart-sum').textContent()).replace(/\s+/g, ' ');
+  assert.match(t, /מחיר ל-2 מתוך 4.*אין סכום/);
+  assert.doesNotMatch(t, /₪/);
+  await page.close();
+});
+
 test('with no prices found the cart says so, and still adds', async () => {
   const { page } = await open();
   const card = page.locator('.cart-card');
