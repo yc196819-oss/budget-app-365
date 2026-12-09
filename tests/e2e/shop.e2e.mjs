@@ -280,7 +280,9 @@ test('prices: the household picks the certifiers it relies on once, then every i
   // Its row compares the whole list: what it has, plus about the usual price
   // of what it has not got.
   assert.match(await page.locator('.pp-bar', { hasText: 'רשת ב' }).textContent(), /בערך ₪48\.10.*₪27\.10 \+ בערך ₪21\.00 למוצר אחד שאין שם/);
-  assert.match(await page.locator('.pp-hero .pp-missing').textContent(), /כל הרשימה בערך ₪48\.10/);
+  // The big number is the whole list there (about), not only what it has.
+  assert.match(await page.locator('.pp-hero .pp-big').textContent(), /בערך\s*₪48\.10/);
+  assert.match(await page.locator('.pp-hero .pp-missing').textContent(), /בלעדיהם ₪27\.10/);
   assert.equal(await page.locator('.pp-bar', { hasText: 'רשת ב' }).locator('.pp-bar-gap').count(), 1, 'what the missing coffee would add, striped');
   await page.close();
   assert.deepEqual(errors, []);

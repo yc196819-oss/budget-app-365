@@ -393,7 +393,9 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
     ${ask}
     ${best ? html`<div class="pp-hero">
       <span class="pp-eye">הסל שלכם · ${priced < open.length ? 'מחיר ל-' + priced + ' מתוך ' + open.length + ' מוצרים' : priced + ' מוצרים'}</span>
-      <span class="pp-big num">${fmt(shown.total)}</span>
+      ${priced * 3 < open.length * 2
+        ? html`<span class="pp-big pp-nosum">חסרים מחירים ל-${open.length - priced} מוצרים, אין סכום אמין</span>`
+        : html`<span class="pp-big num">${shown.missing ? html`<small class="pp-about">בערך </small>` : ''}${fmt(shown.fair)}</span>`}
       <span class="pp-at">ב${shown.name}${shown.store ? html` <small>· ${shown.store}</small>` : ''}${shown === best ? html` <em class="pp-best">הכי משתלם</em>` : ''}</span>
       ${(() => { const order = orderLink(shown.chain); const paste = pasteLink(shown.chain); const d = shown.delivery;
         if (!order && !d) return '';
@@ -405,8 +407,8 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
           ${paste && html`<a class="btn-text" href=${paste} target="_blank" rel="noopener" onClick=${copyPaste}>להעתיק את הרשימה ולהדביק באתר</a>`}
         </div>`; })()}
       ${chainNote(shown.chain) && !isOnlineChain(shown.chain) && html`<span class="pp-weekly"><${Icon} name=${chainNote(shown.chain).icon || 'calendar'} size=${15} /><span>${chainNote(shown.chain).text}${chainNote(shown.chain).url ? html` <a href=${chainNote(shown.chain).url} target="_blank" rel="noopener">לאתר שלהם</a>` : ''}</span></span>`}
-      ${shown === best && bestAlways(chains) && html`<button type="button" class="pp-always" onClick=${() => setChainSel(bestAlways(chains).chain)}>${chainNote(best.chain).alt || 'בחנות שפתוחה כל יום'}: הכי משתלם ב${bestAlways(chains).name}, <b class="num">${fmt(bestAlways(chains).total)}</b></button>`}
-      ${shown.missing > 0 && html`<span class="pp-missing">בלי ${shown.missing === 1 ? 'מוצר אחד שאין' : shown.missing + ' מוצרים שאין'} ב${shown.name}: ${shown.lines.filter((l) => !l.product).map((l) => (open.find((i) => i.id === l.id) || {}).name).filter(Boolean).slice(0, 4).join(', ')}${shown.missing > 4 ? ' ועוד' : ''}. עם ${shown.missing === 1 ? 'המוצר הזה' : 'המוצרים האלה'}, כל הרשימה בערך <b class="num">${fmt(shown.fair)}</b>.</span>`}
+      ${shown === best && bestAlways(chains) && html`<button type="button" class="pp-always" onClick=${() => setChainSel(bestAlways(chains).chain)}>${chainNote(best.chain).alt || 'בחנות שפתוחה כל יום'}: הכי משתלם ב${bestAlways(chains).name}, <b class="num">${fmt(bestAlways(chains).fair)}</b></button>`}
+      ${shown.missing > 0 && html`<span class="pp-missing">בלי ${shown.missing === 1 ? 'מוצר אחד שאין' : shown.missing + ' מוצרים שאין'} ב${shown.name}: ${shown.lines.filter((l) => !l.product).map((l) => (open.find((i) => i.id === l.id) || {}).name).filter(Boolean).slice(0, 4).join(', ')}${shown.missing > 4 ? ' ועוד' : ''}. בסכום ${shown.missing === 1 ? 'הוא מחושב' : 'הם מחושבים'} לפי המחיר הרגיל ברשתות אחרות; בלעדיהם <b class="num">${fmt(shown.total)}</b>.</span>`}
       ${area && !area.stores.length && html`<span class="pp-missing">אין חנות של אף רשת ${reachKm(area.max_km) ? 'עד ' + reachKm(area.max_km) + ' ק"מ מ' : 'ב'}${area.city}, ולכן מוצגות רק רשתות אונליין (במשלוח). <button type="button" class="btn-text pp-inline" onClick=${() => setEditArea(true)}>להגדיל את המרחק</button></span>`}
       ${shown.saved > 0 && html`<span class="pp-deals"><${Icon} name="tag" size=${15} />כולל <b class="num">${fmt(shown.saved)}</b> הנחה במבצעים שכל אחד מקבל</span>`}
       ${shown === best && (() => { const t = twoChains(chains); if (!t) return ''; const names = (ids) => ids.map((id) => (open.find((i) => i.id === id) || {}).name).filter(Boolean);

@@ -530,12 +530,12 @@ const AS_SOLD = [
 // "דג לשבת" a tilapia fillet, "סלטים מוכנים" a tub of hummus salad.
 const GENERIC = [
   [/^(עוף|עוף לשבת|חלקי עוף|עוף חלקים)$/, 'כרעיים עוף'], [/^(דג|דגים|דג לשבת|דגים לשבת)$/, 'פילה אמנון'],
-  [/^(סלטים|סלטים מוכנים|סלט מוכן)$/, 'סלט חומוס'], [/^(שתייה|שתיה|שתייה קלה|שתיה קלה|משקה קל|משקאות קלים)$/, 'קולה 1.5 ליטר'],
+  [/^(סלטים|סלטים מוכנים|סלט מוכן)$/, 'סלט חומוס'], [/^(יין לקידוש|יין קידוש|יין לשבת)$/, 'יין אדום מתוק'], [/^(שתייה|שתיה|שתייה קלה|שתיה קלה|משקה קל|משקאות קלים)$/, 'קולה 1.5 ליטר'],
   [/^(פירות|פירות העונה|פרי)$/, 'תפוחים'], [/^(ירקות|ירקות לסלט)$/, 'עגבניות'],
   [/^(בשר לצלי|בשר לצלייה|בשר לצליה|בשר לשבת)$/, 'צלי כתף'], [/^(עוגה פרווה|עוגה לשבת)$/, 'עוגת שיש'], [/^(מעדנים|מעדן)$/, 'מעדן חלב'],
   // ("חומוס" on a list is the spread, not dry chickpeas; "טוסט" the bread,
   // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
-  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה']
+  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // The package a bare word means, when the chains sell several: "ביצים" is a
@@ -1004,6 +1004,10 @@ const looseKg = (product) => {
   const has = product ? sizeOfProduct(product) : null;
   return !!has && has.unit === 'kg' && has.qty === 1 && !sizeFromName(product.name) && !/ארוז|מארז|שקית|רשת/.test(product.name || '') && /ק"ג|ק''ג|קג|קילו|kg/i.test(String(product.unit || ''));
 };
+// Counted by the piece on a list ("ביצים 12" is twelve eggs).
+const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]חנונ|מלוואח|בורקס|חלות|חלה)/;
+// Nuts, seeds and dried fruit, sold loose by the kilo.
+const NUTS = /פיצוח|גרעינ|אגוז|בוטנ|שקד|קשיו|פיסטוק|צימוק|פירות יבשים|תמר|חמוציות|מיקס/;
 // `name`: the item as the list says it ("4 עגבניות" is counted in tomatoes).
 export function count(qtyText, product = null, name = null) {
   let t = String(qtyText || '').trim();
@@ -1047,18 +1051,21 @@ export function count(qtyText, product = null, name = null) {
   m = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(t);
   // Nothing said, of nuts or seeds sold loose by the kilo: a bag of about
   // 250 grams, not a kilo (₪98 for "פיצוחים").
-  if (!m && !t && product && looseKg(product) && !isFresh(name || '') && !isFresh(product.name || '')) return 0.25;
+  if (!m && !t && product && looseKg(product) && NUTS.test(name || product.name || '')) return 0.25;
   if (!m) return 1;
   const n = Number(m[1].replace(',', '.'));
   const unit = m[2].trim();
   const has = product ? sizeOfProduct(product) : null;
   // Single pieces of a product sold as a pack of them: 20 eggs are two trays
-  // of 18, not 20 trays; 8 rolls are two bags of 6.
-  if (!unit || /^(יח'?|יח׳|יחידות|יחידה)$/.test(unit)) {
+  // of 18, not 20 trays; 8 rolls are two bags of 6. A bare number is pieces
+  // only for what is counted so (eggs, rolls, pitas); "נייר טואלט 2" is two
+  // packs, not two rolls.
+  if ((!unit && BY_PIECE.test(String(name || '').trim())) || /^(יח'?|יח׳|יחידות|יחידה)$/.test(unit)) {
     const inName = /(?:^|\s)(\d{1,2})\s*(?:יח['׳]?|יחידות)(?=\s|$)/.exec((product && product.name) || '');
     const k = has && has.unit === 'unit' && has.qty > 1 ? has.qty : inName && Number(inName[1]) > 1 ? Number(inName[1]) : 1;
     return Math.max(1, Math.min(99, k > 1 ? Math.ceil(n / k - 0.05) : Math.round(n)));
   }
+  if (!unit) return Math.max(1, Math.min(99, Math.round(n)));
   if (PIECES.test(unit)) return Math.max(1, Math.min(99, Math.round(n)));
   const want = size(n, unit);
   // Meat, fish or produce asked by weight, at a chain that files it with no
