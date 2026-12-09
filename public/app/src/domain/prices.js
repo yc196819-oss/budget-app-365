@@ -314,7 +314,7 @@ export function allowed(product, pref) {
 const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים/i;
 // A flavour or an addition ("חמוץ חריף", "עם לימון", "נוגט"): still the
 // product, but the plain one comes first when the list says just "במבה".
-const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
+const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|ליים|מילשייק|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
 const FLAVOUR_ALL = new RegExp(FLAVOUR.source, 'g');
 // Tea comes in endless tastes: plain "תה" (or a brand's tea) is the plain
 // black or green one, not Earl Grey, lemon verbena or salted-caramel chai.
@@ -330,7 +330,7 @@ export function special(name, query) {
   const n = String(name || '').match(SPECIAL);
   return !!n && !String(query || '').toLowerCase().includes(n[0].trim().toLowerCase());
 }
-const MADE = /סיידר|קורנישון|כבוש|מרוסק|חתוכ|מקולפ|במלח|בחומץ|חמוצ|מטוגן|קפוא|מצופ|בציפוי|צ['׳]?יפס|ציפס|שוקולד|במילוי|ממולא|בטעם|פקק|נאט|מיקרו|רסק|ממרח|סלט|שניצל|נקניק|פסטרמה|צונגו|קציצ|מעושן|משומר|שימורי|מיובש|פירה|רוטב|מתוק|חטיף|עוגיות|מאפה|גלידה|נגיסי|אצבעות|פרוס|מקורמל|פריכי|קרם|קוביות|מיקס|ירוק|קצוץ|קצוצ|מוקפא|מיץ|משקה|נקטר|(^|\s)מלח(\s|$)|(^|\s)חומץ(\s|$)|(^|\s)קר(\s|$)/;
+const MADE = /סיידר|מסוכר|(^|\s)קולה|קורנישון|כבוש|מרוסק|חתוכ|מקולפ|במלח|בחומץ|חמוצ|מטוגן|קפוא|מצופ|בציפוי|צ['׳]?יפס|ציפס|שוקולד|במילוי|ממולא|בטעם|פקק|נאט|מיקרו|רסק|ממרח|סלט|שניצל|נקניק|פסטרמה|צונגו|קציצ|מעושן|משומר|שימורי|מיובש|פירה|רוטב|מתוק|חטיף|עוגיות|מאפה|גלידה|נגיסי|אצבעות|פרוס|מקורמל|פריכי|קרם|קוביות|מיקס|ירוק|קצוץ|קצוצ|מוקפא|מיץ|משקה|נקטר|(^|\s)מלח(\s|$)|(^|\s)חומץ(\s|$)|(^|\s)קר(\s|$)/;
 export function madeFrom(name, query) {
   const n = String(name || '').match(MADE);
   return !!n && !String(query || '').includes(n[0].trim());
@@ -361,7 +361,7 @@ export function processed(name, query) {
 // What a person who writes just "מלח", "שמן זית" or "קמח" never means: a
 // different thing that shares the name (dishwasher salt, olive oil for
 // lamps). Never priced for the item unless asked.
-const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער/;
+const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער|(^|\s)מחמאה|טוסטעים|(^|\s)גביעי(\s|$)/;
 // A fancier kind of the same thing (a jar or a shaker, refined olive oil,
 // challah flour, basmati rice, Himalayan or sea salt): still it, but each
 // chain's plain one comes first, and only the plain ones stand in for each
@@ -525,6 +525,18 @@ const AS_SOLD = [
 ];
 // What a family means by the bare word: the price-controlled standard one.
 // ("לחם" is the standard bread every chain has, "חלב" the regular 3% milk.)
+// Kinds of food people write (and older ready carts wrote), as the product a
+// family buys for them, so they get a price: "שתייה קלה" is a bottle of cola,
+// "דג לשבת" a tilapia fillet, "סלטים מוכנים" a tub of hummus salad.
+const GENERIC = [
+  [/^(עוף|עוף לשבת|חלקי עוף|עוף חלקים)$/, 'כרעיים עוף'], [/^(דג|דגים|דג לשבת|דגים לשבת)$/, 'פילה אמנון'],
+  [/^(סלטים|סלטים מוכנים|סלט מוכן)$/, 'סלט חומוס'], [/^(שתייה|שתיה|שתייה קלה|שתיה קלה|משקה קל|משקאות קלים)$/, 'קולה 1.5 ליטר'],
+  [/^(פירות|פירות העונה|פרי)$/, 'תפוחים'], [/^(ירקות|ירקות לסלט)$/, 'עגבניות'],
+  [/^(בשר לצלי|בשר לצלייה|בשר לצליה|בשר לשבת)$/, 'צלי כתף'], [/^(עוגה פרווה|עוגה לשבת)$/, 'עוגת שיש'], [/^(מעדנים|מעדן)$/, 'מעדן חלב'],
+  // ("חומוס" on a list is the spread, not dry chickpeas; "טוסט" the bread,
+  // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
+  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה']
+];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // The package a bare word means, when the chains sell several: "ביצים" is a
 // tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
@@ -536,10 +548,22 @@ export function chainHe(name) {
   const m = /^[A-Za-z][^(]*\(([^)]+)\)\s*$/.exec(String(name || '').trim());
   return m ? m[1].trim() : name;
 }
+// The item as a product's name would say it: without emoji, bullets or
+// numbering an older line may still carry, without a note in brackets
+// ("נייר טואלט (גלילים)"), the first of "ליים/לימון", and a kind of food
+// as the product a family buys for it ("עוף (חלקים)" → "כרעיים עוף").
+export function plainName(name) {
+  let n = String(name || '').replace(/\p{Extended_Pictographic}|[\u2600-\u27BF\uFE0F\u200d]/gu, ' ').replace(/^\s*(?:[-–—•*·▪◦●○■□☐✓→>]+\s*|\d{1,2}\s*[.)]\s+)/, '').replace(/[,;.]+\s*$/, '').trim().replace(/\s+/g, ' ');
+  const n1 = n.replace(/\s*\([^)]*\)\s*/g, ' ').trim().replace(/\s+/g, ' ');
+  if (n1) n = n1;
+  const alt = /^(.*?[\u0590-\u05FF]{2,})\s*\/\s*[\u0590-\u05FF]{2,}/.exec(n);
+  if (alt) n = alt[1].trim();
+  for (const [re, to] of GENERIC) if (re.test(n)) return to;
+  return n;
+}
 // plainOnly: without the bare-word defaults (a looser search never narrows).
 export function searchTerm(name, { plainOnly = false } = {}) {
-  // (Without emoji, bullets or numbering an older line may still carry.)
-  const n = String(name || '').replace(/\p{Extended_Pictographic}|[\u2600-\u27BF\uFE0F\u200d]/gu, ' ').replace(/^\s*(?:[-–—•*·▪◦●○■□☐✓→>]+\s*|\d{1,2}\s*[.)]\s+)/, '').replace(/[,;.]+\s*$/, '').trim().replace(/\s+/g, ' ');
+  const n = plainName(name);
   for (const [re, to] of AS_SOLD) if (re.test(n)) return isFresh(to) ? freshTerm(to) : to;
   if (!plainOnly) for (const [re, to] of BY_DEFAULT) if (re.test(n)) return to;
   // Fresh food: each word's base, so the plural finds the single
@@ -555,7 +579,7 @@ export function searchTerm(name, { plainOnly = false } = {}) {
 export function looser(term) {
   const t = String(term || '');
   let n = t
-    .replace(/(^|\s)(לשבת|לחג|לבית|לילדים|לתינוק|לתינוקות|לארוחת\s+\S+|לסעודה|לכיבוד)(?=\s|$)/g, ' ')
+    .replace(/(^|\s)(לשבת|לחג|לבית|לילדים|לתינוק|לתינוקות|לארוחת\s+\S+|לסעודה|לכיבוד|להבדלה|לקידוש|לצ['׳]ולנט|לחמין|רגיל|רגילה|רגילים|רגילות|מעניין|מעניינת|טעים|טעימה|טובה|כלשהו|כלשהי)(?=\s|$)/g, ' ')
     .replace(/(^|\s)(שישייה|שישיה|מארז|מארזים|חבילה|חבילות|קרטון|זוג|שקית|שקיות|בקבוק|בקבוקים|פחית|פחיות)(?=\s|$)/g, ' ')
     .replace(/(^|\s)\d+(?:[.,]\d+)?\s*(ליטר|ל['׳]|ל|מ"ל|מל|גרם|גר|ג['׳]|ק"ג|קג|קילו|יח['׳]?|יחידות|גלילים)?(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ').trim();
@@ -576,7 +600,7 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
   return items.map((it) => {
     const products = catalog[it.name] || [];
     const term = (products[0] && products[0].by) || searchTerm(it.name);
-    return { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: it.name }), query: it.name };
+    return { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name) }), query: it.name };
   });
 }
 
@@ -1021,6 +1045,9 @@ export function count(qtyText, product = null, name = null) {
   let m = /^×\s*(\d+)$/.exec(t);
   if (m) return Math.max(1, Math.min(99, Number(m[1])));
   m = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(t);
+  // Nothing said, of nuts or seeds sold loose by the kilo: a bag of about
+  // 250 grams, not a kilo (₪98 for "פיצוחים").
+  if (!m && !t && product && looseKg(product) && !isFresh(name || '') && !isFresh(product.name || '')) return 0.25;
   if (!m) return 1;
   const n = Number(m[1].replace(',', '.'));
   const unit = m[2].trim();
