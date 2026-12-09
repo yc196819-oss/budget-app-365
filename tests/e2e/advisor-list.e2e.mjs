@@ -105,7 +105,7 @@ test('the advisor writes a list as a cart: filled before your eyes, sized to the
 test('the cheapest chain at the bottom; opening it shows each line\'s price, and the other chains', async () => {
   // (Vegetables are sold by the kilo; the rest by the unit.)
   const offer = (name, a, b, unit = 'יחידות') => [{ barcode: name, name, names: name, qty: 1, unit, offers: [{ chain: 'x', chain_name: 'רשת א', price: a }, { chain: 'y', chain_name: 'רשת ב', price: b }], kosher: {} }];
-  const cat = { 'עגבני': offer('עגבניות', 6, 7, 'ק"ג'), 'חלה': offer('חלה', 10, 9), 'יין': offer('יין לקידוש', 30, 32), 'נרות': offer('נרות שבת', 12, 12) };
+  const cat = { 'עגבני': offer('עגבניות', 6, 7, 'ק"ג'), 'חלה': offer('חלה', 10, 9), 'יין': offer('יין אדום מתוק לקידוש', 30, 32), 'נרות': offer('נרות שבת', 12, 12) };
   const { page } = await open({ catalog: cat });
   const card = page.locator('.cart-card');
   await card.locator('.cl-row').first().waitFor();
@@ -130,7 +130,7 @@ test('an honest total: the missing lines are said, and with most of the cart unp
   const offer = (name, a, b) => [{ barcode: name, name, names: name, qty: 1, unit: 'יחידות', offers: [{ chain: 'x', chain_name: 'רשת א', price: a }, { chain: 'y', chain_name: 'רשת ב', price: b }], kosher: {} }];
   // (Eggs are on the list already: the cart has 4 lines.)
   // 3 of 4 priced (no candles): a sum, and it says one has no price.
-  let { page } = await open({ catalog: { 'עגבני': offer('עגבניות', 6, 7), 'חלה': offer('חלה', 10, 9), 'יין': offer('יין לקידוש', 30, 32) } });
+  let { page } = await open({ catalog: { 'עגבני': offer('עגבניות', 6, 7), 'חלה': offer('חלה', 10, 9), 'יין': offer('יין אדום מתוק לקידוש', 30, 32) } });
   let card = page.locator('.cart-card');
   await page.waitForFunction(() => /הכי זול/.test((document.querySelector('.cart-sum') || {}).textContent || ''));
   assert.match((await card.locator('.cart-sum').textContent()).replace(/\s+/g, ' '), /≈ ₪\s?\d.*חסר מחיר ל-1/);

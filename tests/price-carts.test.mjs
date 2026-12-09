@@ -110,3 +110,13 @@ test('nuts sold loose by the kilo, with no amount: a bag of about 250 grams', ()
   assert.equal(count('', prod('פיצוחים מעורב קלוי', 1, 'קילוגרם'), 'פיצוחים'), 0.25);
   assert.equal(count('1 ק"ג', prod('פיצוחים מעורב קלוי', 1, 'קילוגרם'), 'פיצוחים'), 1);
 });
+test('a bare number is pieces only for what is counted so: "נייר טואלט 2" is two packs, "ביצים 12" is one tray', () => {
+  assert.equal(count('2', prod('נייר טואלט 32 גלילים', 32, 'יחידה'), 'נייר טואלט'), 2);
+  assert.equal(count('2', prod('מגבות נייר 6 יח', 6, 'יחידה'), 'מגבות נייר'), 2);
+  assert.equal(count('12', prod('ביצים 30 יח M', 30, 'יחידה'), 'ביצים'), 1);
+  assert.equal(count('3', prod('סבון כלים 1 ליטר', 1, 'ליטר'), 'סבון כלים'), 3);
+});
+test('rice or salt sold by the kilo with no amount is a whole pack, not a quarter', () => {
+  assert.equal(count('', prod('אורז פרסי', 1, 'קילוגרם'), 'אורז'), 1);
+  assert.equal(searchTerm('ריבה'), 'ריבת תות');
+});
