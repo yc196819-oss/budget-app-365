@@ -537,6 +537,8 @@ const GENERIC = [
   // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
+// Words people often spell otherwise than the chains do.
+const SPELLING = { 'קטשאפ': 'קטשופ', 'קטצ\'ופ': 'קטשופ', 'קאטשופ': 'קטשופ', 'מיונייז': 'מיונז', 'מיונס': 'מיונז', 'דיאודורנט': 'דאודורנט', 'קורנפלייקס': 'קורנפלקס', 'טונא': 'טונה', 'שוקולאד': 'שוקולד', 'ספאגטי': 'ספגטי', 'מינרליים': 'מינרל', 'מינרלים': 'מינרל' };
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // The package a bare word means, when the chains sell several: "ביצים" is a
 // tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
@@ -563,7 +565,8 @@ export function plainName(name) {
 }
 // plainOnly: without the bare-word defaults (a looser search never narrows).
 export function searchTerm(name, { plainOnly = false } = {}) {
-  const n = plainName(name);
+  // (A word misspelled the way people often write it, as the chains write it.)
+  const n = plainName(name).split(' ').map((w) => SPELLING[w] || w).join(' ');
   for (const [re, to] of AS_SOLD) if (re.test(n)) return isFresh(to) ? freshTerm(to) : to;
   if (!plainOnly) for (const [re, to] of BY_DEFAULT) if (re.test(n)) return to;
   // Fresh food: each word's base, so the plural finds the single
@@ -585,6 +588,12 @@ export function looser(term) {
     .replace(/\s+/g, ' ').trim();
   n = searchTerm(n, { plainOnly: true });
   if (n && n !== t) return n;
+  // A plural the chains write in the single ("יוגורטים" is sold as "יוגורט",
+  // "פיתות" as "פיתה"): each long word without its plural ending, and paper
+  // as the chains shorten it ("נ.טואלט").
+  const one = t.split(' ').map((w) => (w.length >= 5 && /[\u0590-\u05FF](?:ים|ות)$/.test(w) ? w.slice(0, -2).replace(/יי$/, 'י') : w)).join(' ')
+    .replace(/(^|\s)נייר\s+(?=(טואלט|מגבת|סופג)(\s|$))/, '$1');
+  if (one !== t && one.split(' ').every((w) => w.length >= 2)) return one;
   // A colour the chains do not write ("פלפל אדום יבש חריף" is sold as
   // "פלפל חריף יבש"), before the last word.
   const plain = t.split(' ').filter((w) => !/^(אדום|אדומה|ירוק|ירוקה|צהוב|צהובה|כתום|כתומה|סגול|סגולה|לבן|לבנה)$/.test(w));
