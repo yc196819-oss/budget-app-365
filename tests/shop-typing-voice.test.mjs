@@ -53,3 +53,14 @@ test('said: an amount after its thing is that thing\'s amount', () => {
   assert.deepEqual(said('חלב שתי חלות וקילו עגבניות'), [['חלב', null], ['חלות', '×2'], ['עגבניות', '1 ק"ג']]);
   assert.deepEqual(said('שני קילו עגבניות ושלושה מלפפונים'), [['עגבניות', '2 ק"ג'], ['מלפפונים', '×3']]);
 });
+
+// Before: "עגבניות קילו וחצי ואורז" gave the tomatoes no amount and the rice
+// a kilo and a half; "וחצי קילו מלפפונים" went to the tomatoes.
+test('said: "ו" starts the next thing, so the amount before it is the last thing\'s', async () => {
+  const { spokenList } = await import('../public/app/src/domain/shopping.js');
+  assert.equal(spokenList('עגבניות קילו וחצי ואורז חצי קילו'), 'עגבניות קילו וחצי, אורז חצי קילו');
+  assert.equal(spokenList('עגבניות חצי קילו ומלפפונים'), 'עגבניות חצי קילו, מלפפונים');
+  assert.equal(spokenList('גבינה צהובה רבע קילו ולחם'), 'גבינה צהובה רבע קילו, לחם');
+  assert.deepEqual(said('קילו עגבניות וחצי קילו מלפפונים'), [['עגבניות', '1 ק"ג'], ['מלפפונים', '0.5 ק"ג']]);
+  assert.deepEqual(said('חלב ולחם וביצים'), [['חלב', null], ['לחם', null], ['ביצים', null]]);
+});
