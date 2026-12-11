@@ -801,14 +801,15 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       const cheap = !c.byWeight && c.status === 'auto' && cheapestPlain(c, chain, q, now, clubs);
       if (cheap) {
         // (counted for the picked size, as a swap is)
-        total += Math.round(cheap.per * 100) / 100 * q; saved += cheap.d.saved;
-        lines.push({ id: c.id, product: cheap.product, price: cheap.paid, cost: cheap.d.cost, promo: cheap.d.promo, other: cheap.d.other, swap: false, ...(cheap.product !== c.pick ? { cheaper: true } : {}) });
+        const counted = Math.round(cheap.per * 100) / 100 * q;
+        total += counted; saved += cheap.d.saved;
+        lines.push({ id: c.id, product: cheap.product, price: cheap.paid, cost: cheap.d.cost, counted, promo: cheap.d.promo, other: cheap.d.other, swap: false, ...(cheap.product !== c.pick ? { cheaper: true } : {}) });
         continue;
       }
       if (o) {
         const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? promoCost({ ...o, promos: [] }, kgNeed, now, clubs) : promoCost(o, q, now, clubs);
         total += d.cost; saved += d.saved;
-        lines.push({ id: c.id, product: c.pick, price: o.price, cost: d.cost, promo: d.promo, other: d.other, swap: false });
+        lines.push({ id: c.id, product: c.pick, price: o.price, cost: d.cost, counted: d.cost, promo: d.promo, other: d.other, swap: false });
         continue;
       }
       let best = null;
@@ -864,7 +865,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       }
       if (best) {
         total += best.price * q; swaps++; if (best.otherSize) sizes++; saved += best.d.saved;
-        lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
+        lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, counted: best.price * q, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
       } else { missing++; gap += typicalPrice(c.pick) * q; lines.push({ id: c.id, product: null, price: null, swap: false }); }
     }
     // An online shop: its delivery is part of what the list costs there.
@@ -898,7 +899,10 @@ export function twoChains(rows, { min = 15, top = 6 } = {}) {
   const best = rows[0];
   if (!best) return null;
   const pool = rows.filter((r) => !chainNote(r.chain)).slice(0, top);
-  const costOf = (r, id) => { const l = r.lines.find((x) => x.id === id); return l && l.product && l.cost != null ? l.cost : null; };
+  // What the line adds to the chain's total: for another size, counted for
+  // the size asked (half a kilo of rice at ₪5 is ₪10 a kilo, not cheaper
+  // than a kilo at ₪12), so the split compares the same amounts.
+  const costOf = (r, id) => { const l = r.lines.find((x) => x.id === id); if (!l || !l.product) return null; const v = l.counted != null ? l.counted : l.cost; return v != null ? v : null; };
   let out = null;
   for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
     const a = pool[i], b = pool[j];
