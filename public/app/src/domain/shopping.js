@@ -114,6 +114,20 @@ export function parseItem(text) {
     const name = norm(half[5]);
     if (name) return { name: name.slice(0, 80), qty: n + ' ' + (half[3] === 'ליטר' ? 'ליטר' : 'ק"ג') };
   }
+  // A quarter: "רבע קילו גבינה".
+  const quarter = /^רבע\s+(ק"ג|קג|קילו)\s+(.+)$/.exec(t);
+  if (quarter && norm(quarter[2])) return { name: norm(quarter[2]).slice(0, 80), qty: '0.25 ק"ג' };
+  // The same after the name, as people say it: "עגבניות חצי קילו",
+  // "בשר קילו וחצי", "גבינה רבע קילו", "עגבניות 1/2 קילו", "קולה 2 וחצי ליטר".
+  const after = /^(.+?)\s+(?:(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?\s+)?(?:(ו?חצי|רבע)\s+)?(ק"ג|קג|קילו|ליטר)(?:\s+(וחצי))?$/.exec(t);
+  // ("עגבניות קילו" is a kilo; "עגבניות 2 קילו" is read further down.)
+  if (after && norm(after[1]) && /\p{L}/u.test(after[1]) && !/^(ו?חצי|רבע)$/.test(after[1]) && !/\d$/.test(after[1]) && !(after[4] && after[6]) && (after[4] || after[6] || after[3] || !after[2])) {
+    let n = 0;
+    if (after[3]) n = Number(after[3]) && !after[4] && !after[6] ? Math.round((Number(after[2]) / Number(after[3])) * 100) / 100 : 0;
+    else if (after[4] === 'רבע') n = after[2] ? 0 : 0.25;
+    else n = (after[2] ? Number(after[2].replace(',', '.')) : after[4] && !after[4].startsWith('ו') ? 0 : 1) + (after[4] || after[6] ? 0.5 : 0);
+    if (n > 0) return { name: norm(after[1]).slice(0, 80), qty: n + ' ' + (after[5] === 'ליטר' ? 'ליטר' : 'ק"ג') };
+  }
   let qty = null;
   // (A number that is a percent is part of the name: "3% חלב".)
   let m = /^(\d+(?:[.,]\d+)?)(?!\s*%)\s*(.*)$/.exec(t);
@@ -126,6 +140,9 @@ export function parseItem(text) {
     else {
       const w = t.split(' ');
       if (WORDS[w[0]] && w.length > 1) { qty = String(WORDS[w[0]]); t = w.slice(1).join(' '); }
+      // ...or after it: "חלב שלושה", "לחמניות שש".
+      // ("באר שבע" is a place.)
+      else if (WORDS[w[w.length - 1]] && w[w.length - 1] !== 'שבע' && w.length > 1) { qty = String(WORDS[w[w.length - 1]]); t = w.slice(0, -1).join(' '); }
     }
   }
   // A size at the end: "חלב 3% 2 ליטר" → "חלב 3%", 2 ליטר.
