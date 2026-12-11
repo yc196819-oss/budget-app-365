@@ -2,7 +2,7 @@
 // כשר למהדרין"): read from its answer, sized to the number of people (the
 // amounts change when the number does), and added to the household's list.
 // Built on what this home buys (the list's history, receipts included). Pure.
-import { aisleOf, AISLES } from './shopping.js';
+import { aisleOf, AISLES, covers } from './shopping.js';
 
 export const LIST_MARK = '@@רשימה:';
 const AISLE_KEYS = new Set(AISLES.map((a) => a.key));
@@ -60,7 +60,7 @@ export function qtyText(item, people, basePeople) {
   if (KG.test(unit) || GRAM.test(unit)) {
     const grams = KG.test(unit) ? n * 1000 : n;
     if (grams < 1000) return Math.max(50, Math.round(grams / 50) * 50) + ' גרם';
-    return fmt(Math.round(grams / 250) * 0.25) + ' ק"ג';
+    return String(Math.round(grams / 250) * 0.25) + ' ק"ג';
   }
   if (LITER.test(unit)) return fmt(Math.max(0.5, Math.round(n * 2) / 2)) + ' ליטר';
   // Counted things: whole ones, at least one.
@@ -102,11 +102,10 @@ export function shopContext({ items = [], receipts = [], people = null, kosher =
   };
 }
 
-// Is this already on the household's list? ("חלב" covers "חלב 3%".)
+// Is this already on the household's list? ("חלב" covers "חלב 3%", "ביצה"
+// covers "ביצים"; "גבינה לבנה" does not cover "גבינה צהובה".)
 export function alreadyOn(name, onList) {
-  const k = key(name);
-  const first = k.split(' ')[0];
-  return (onList || []).some((n) => { const o = key(n); return o === k || o.split(' ')[0] === first; });
+  return (onList || []).some((n) => covers(n, name));
 }
 
 // The lines to add: the checked ones not on the list yet, sized.

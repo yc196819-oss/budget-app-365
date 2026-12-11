@@ -252,6 +252,21 @@ export function sameThing(a, b) {
   });
 }
 
+// Does one name stand for the other on a list? The same thing ("ביצה" and
+// "ביצים"), or a plain one-word name and a kind of it ("חלב" and "חלב 3%").
+// Two kinds of one thing are not the same: "גבינה לבנה" does not cover
+// "גבינה צהובה", and "עוגת גבינה" does not cover "עוגת שיש".
+export function covers(a, b) {
+  const x = key(a);
+  const y = key(b);
+  if (!x || !y) return false;
+  if (x === y || sameThing(x, y)) return true;
+  const xs = x.split(' ');
+  const ys = y.split(' ');
+  if (xs.length !== 1 && ys.length !== 1) return false;
+  return xs[0] === ys[0] || sameThing(xs[0], ys[0]);
+}
+
 // The key a name is counted under in `map`: an entry already there for one
 // or many of the same thing ("ביצה" counts with "ביצים"), else its own.
 // (Only names whose words share stems are compared, so a long history stays
@@ -323,9 +338,10 @@ export function suggestList({ items = [], people = 2 } = {}) {
   const seen = new Set();
   const take = (name, qty, why) => {
     const k = key(name);
-    if (seen.has(k) || onList(items, name)) return;
-    // "חלב" from the usual list covers "חלב 3%" from the basics, and back.
-    for (const s of seen) if (s.split(' ')[0] === k.split(' ')[0]) return;
+    if (seen.has(k) || items.some((i) => !i.cleared_at && covers(i.name, name))) return;
+    // "חלב" from the usual list covers "חלב 3%" from the basics, and back;
+    // "גבינה צהובה" does not cover "גבינה לבנה".
+    for (const s of seen) if (covers(s, k)) return;
     seen.add(k);
     out.push({ name: norm(name), qty, aisle: aisleOf(name), why });
   };
