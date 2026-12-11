@@ -391,7 +391,7 @@ export function notBasic(name, query) {
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
 // of it ("פילה דג מושט" searched as "פילה מושט"): what it is comes from it.
-export function choose(query, products, pref = 'any', { keep, strict = false, name = null } = {}) {
+export function choose(query, products, pref = 'any', { keep, strict = false, name = null, want = null } = {}) {
   const what = name || query;
   const fresh = isFresh(what);
   // The same for every product: worked out once.
@@ -454,7 +454,13 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The usual package (the size most of the chains' products come in, a
   // liter of milk, a kilo of rice) before a bigger or smaller one, so every
   // chain is compared on the same thing.
+  // The size the item says ("קולה 1.5 ליטר", "קמח 1 ק"ג") is the usual one:
+  // a bottle, not a pack of six that is cheaper by the liter.
+  // (The size comes in the name, or as the amount: "קולה" with "1.5 ליטר".)
+  const asked = sizeFromName(what) || (want ? sizeFromName(want) : null);
   const usualSize = (() => {
+    // (Not fruit and vegetables by the kilo: "2 ק"ג עגבניות" are two kilos of loose ones.)
+    if (asked && !byWeight && mainUnit === asked.unit && !(asked.unit === 'unit' && asked.qty <= 1) && close.some((x) => { const z = sizeOfProduct(x.p); return z && z.unit === asked.unit && z.qty / asked.qty >= 0.8 && z.qty / asked.qty <= 1.25; })) return asked.qty;
     if (preset && mainUnit === preset[1].unit && close.some(isPreset)) return preset[1].qty;
     const w = new Map();
     // (from the plain products, when there are: the usual size of "במבה" is
@@ -600,7 +606,7 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
   return items.map((it) => {
     const products = catalog[it.name] || [];
     const term = (products[0] && products[0].by) || searchTerm(it.name);
-    return { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name) }), query: it.name };
+    return { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name), want: it.qty || null }), query: it.name };
   });
 }
 
@@ -1085,7 +1091,7 @@ export function count(qtyText, product = null, name = null) {
 // open: the open items ({ id, name, barcode, qty }); catalog: searchPrices'
 // answer; the rest: the family's settings. priced: how many have a price.
 export function listCost(open, catalog, { area = null, pref = 'any', strict = false, shown = [], clubs = null, now = new Date() } = {}) {
-  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
+  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode, qty: i.qty })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
   const qtyOf = (c) => count((open.find((i) => i.id === c.id) || {}).qty, c.pick, c.query);
   const chains = basket(choices, qtyOf, now, clubs);
   const priced = choices.filter((c) => c.pick).length;
