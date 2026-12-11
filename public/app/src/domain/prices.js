@@ -1010,7 +1010,8 @@ const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]ח
 const NUTS = /פיצוח|גרעינ|אגוז|בוטנ|שקד|קשיו|פיסטוק|צימוק|פירות יבשים|תמר|חמוציות|מיקס/;
 // `name`: the item as the list says it ("4 עגבניות" is counted in tomatoes).
 export function count(qtyText, product = null, name = null) {
-  let t = String(qtyText || '').trim();
+  // "×2 תבניות" (how the advisor's week writes it) is "2 תבניות".
+  let t = String(qtyText || '').trim().replace(/^[×x]\s*(\d+(?:[.,]\d+)?)\s+(?=\D)/, '$1 ');
   // Fresh food counted in pieces or bunches ("4 יח'", "1 צרור") and
   // sold by weight: the pieces are a weight first. Four tomatoes are about
   // 600 grams, not four kilos; a head of garlic is 50 grams, not a kilo.
