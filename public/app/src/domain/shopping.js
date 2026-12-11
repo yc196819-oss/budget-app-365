@@ -399,7 +399,9 @@ export function similarOnList(items, name) {
 // Anything else ("2-3", "שישייה") is left as it is (null), to be typed.
 const BY_HALF = new Set(['ק"ג', 'ליטר']);
 const BY_100 = new Set(['גרם', 'מ"ל']);
-const COUNTED = new Set(['בקבוקים', 'פחיות', 'חבילות', 'אריזות', 'קופסאות', 'שקיות', 'יחידות', 'מגשים', 'קרטונים']);
+const COUNTED = new Set(['בקבוקים', 'פחיות', 'חבילות', 'אריזות', 'קופסאות', 'שקיות', 'יחידות', 'מגשים', 'קרטונים', 'תבניות', 'גביעים', 'צנצנות', 'מארזים', "יח'"]);
+// One of them, as people write it ("1 חבילה"): one more is the plural.
+const ONE_OF = { 'בקבוק': 'בקבוקים', 'פחית': 'פחיות', 'חבילה': 'חבילות', 'אריזה': 'אריזות', 'קופסה': 'קופסאות', 'קופסא': 'קופסאות', 'שקית': 'שקיות', 'יחידה': 'יחידות', 'מגש': 'מגשים', 'קרטון': 'קרטונים', 'תבנית': 'תבניות', 'גביע': 'גביעים', 'צנצנת': 'צנצנות', 'מארז': 'מארזים' };
 export function stepQty(qty, by) {
   const s = String(qty || '').trim();
   if (!s) return by > 0 ? '2' : '';
@@ -411,7 +413,9 @@ export function stepQty(qty, by) {
   const u = s.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
   if (!u) return null;
   const n = Number(u[1]);
-  const unit = u[2];
+  // (The same unit however it was written: "ק״ג" with the Hebrew mark, "יח׳".)
+  let unit = u[2].replace(/״/g, '"').replace(/׳/g, "'").replace(/^(יח|יח')$/, "יח'");
+  if (ONE_OF[unit]) unit = ONE_OF[unit];
   const round = (x) => String(Math.round(x * 10) / 10);
   if (BY_HALF.has(unit)) {
     const half = n < 1 || (by > 0 ? n % 1 !== 0 : n <= 1 || n % 1 !== 0);
