@@ -46,3 +46,8 @@ test('"×2 תבניות" is two trays', () => {
   assert.equal(count('×3', eggs, 'ביצים'), 3);
   assert.equal(count('תבנית', eggs, 'ביצים'), 1);
 });
+
+test('a number with a decimal before the unit is left to the usual reading', () => {
+  assert.deepEqual(item('עגבניות 1.5 קילו'), ['עגבניות', '1.5 ק"ג']);
+  assert.equal(parseItem('עגבניות 2,5 קילו').name, 'עגבניות');
+});

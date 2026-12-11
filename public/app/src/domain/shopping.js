@@ -119,13 +119,13 @@ export function parseItem(text) {
   if (quarter && norm(quarter[2])) return { name: norm(quarter[2]).slice(0, 80), qty: '0.25 ק"ג' };
   // The same after the name, as people say it: "עגבניות חצי קילו",
   // "בשר קילו וחצי", "גבינה רבע קילו", "עגבניות 1/2 קילו", "קולה 2 וחצי ליטר".
-  const after = /^(.+?)\s+(?:(\d+)(?:\s*\/\s*(\d+))?\s+)?(?:(ו?חצי|רבע)\s+)?(ק"ג|קג|קילו|ליטר)(?:\s+(וחצי))?$/.exec(t);
+  const after = /^(.+?)\s+(?:(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?\s+)?(?:(ו?חצי|רבע)\s+)?(ק"ג|קג|קילו|ליטר)(?:\s+(וחצי))?$/.exec(t);
   // ("עגבניות קילו" is a kilo; "עגבניות 2 קילו" is read further down.)
-  if (after && norm(after[1]) && /\p{L}/u.test(after[1]) && !/^(ו?חצי|רבע)$/.test(after[1]) && !(after[4] && after[6]) && (after[4] || after[6] || after[3] || !after[2])) {
+  if (after && norm(after[1]) && /\p{L}/u.test(after[1]) && !/^(ו?חצי|רבע)$/.test(after[1]) && !/\d$/.test(after[1]) && !(after[4] && after[6]) && (after[4] || after[6] || after[3] || !after[2])) {
     let n = 0;
     if (after[3]) n = Number(after[3]) && !after[4] && !after[6] ? Math.round((Number(after[2]) / Number(after[3])) * 100) / 100 : 0;
     else if (after[4] === 'רבע') n = after[2] ? 0 : 0.25;
-    else n = (after[2] ? Number(after[2]) : after[4] && !after[4].startsWith('ו') ? 0 : 1) + (after[4] || after[6] ? 0.5 : 0);
+    else n = (after[2] ? Number(after[2].replace(',', '.')) : after[4] && !after[4].startsWith('ו') ? 0 : 1) + (after[4] || after[6] ? 0.5 : 0);
     if (n > 0) return { name: norm(after[1]).slice(0, 80), qty: n + ' ' + (after[5] === 'ליטר' ? 'ליטר' : 'ק"ג') };
   }
   let qty = null;
