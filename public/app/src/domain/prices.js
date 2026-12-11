@@ -145,21 +145,26 @@ function sizeOf(qty, unitText) {
   return out;
 }
 // The size written in the product's name, when the file has none: "300
-// גרם", "1.5 ל'", "6*40 גרם" (a pack of six), "12 יח'".
-const NAME_SIZE = /(\d+(?:[.,]\d+)?)\s*(?:[*xX×]\s*(\d+(?:[.,]\d+)?))?\s*(ק"ג|ק״ג|קג|קילו|גרם|גר'|גר|ג'|מ"ל|מ״ל|מל|ליטר|ל'|יח'|יחידות|יח)(?![א-ת])/;
+// גרם", "1.5 ל'", "6*40 גרם" (a pack of six), "12 יח'"; also in Latin
+// letters ("1.5L", "100g", "6X1.5L") and with the count after the size
+// ("1.5 ליטר X6" is six bottles).
+const NAME_SIZE = /(\d+(?:[.,]\d+)?)\s*(?:[*xX×]\s*(\d+(?:[.,]\d+)?))?\s*(ק"ג|ק״ג|קג|קילו|גרם|גר'|גר|ג'|מ"ל|מ״ל|מל|ליטר|ל'|יח'|יחידות|יח|kg|KG|Kg|ml|ML|ltr|LTR|L|l|gr|g)(?![א-תA-Za-z])(?:\s*[*xX×]\s*(\d{1,2})(?![\d.,]))?/;
 function sizeFromName(name) {
   const m = NAME_SIZE.exec(String(name || ''));
   if (!m) return null;
-  const n = Number(m[1].replace(',', '.')) * (m[2] ? Number(m[2].replace(',', '.')) : 1);
+  // A single Latin letter counts only right after the number ("1.5L"): "ביצים 12 L" is eggs of size L.
+  if (/^[Llg]$/.test(m[3]) && /\s$/.test(m[0].slice(0, m[0].lastIndexOf(m[3])))) return null;
+  const n = Number(m[1].replace(',', '.')) * (m[2] ? Number(m[2].replace(',', '.')) : 1) * (m[4] ? Number(m[4]) : 1);
   return sizeOf(n, m[3]);
 }
 // A pack of several ("שישייה", "רביעיות") priced as one package: its size is
 // all of them. Not when the name already says how many times how much
 // ("4 * 140 גרם"): that size is the whole pack already.
-const PACK = [[/שישי(?:י)?ה|שישיות/, 6], [/חמישי(?:י)?ה|חמישיות/, 5], [/רביעי(?:י)?ה|רביעיות/, 4], [/שלישי(?:י)?ה|שלישיות/, 3]];
+// ("שישיית מים" is a six-pack too.)
+const PACK = [[/שישי(?:י)?[הת]|שישיות/, 6], [/חמישי(?:י)?[הת]|חמישיות/, 5], [/רביעי(?:י)?[הת]|רביעיות/, 4], [/שלישי(?:י)?[הת]|שלישיות/, 3]];
 function packOf(name) {
   const n = String(name || '');
-  if (/\d\s*[*xX×]\s*\d/.test(n)) return 1;
+  if (/\d\s*[*xX×]\s*\d|[*xX×]\s*\d{1,2}(?![\d.,])/.test(n)) return 1;
   for (const [re, k] of PACK) if (re.test(n)) return k;
   return 1;
 }
