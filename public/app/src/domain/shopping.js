@@ -73,7 +73,9 @@ export function cleanLine(text) {
     .replace(/\p{Extended_Pictographic}|[\u2600-\u27BF\uFE0F\u200d]/gu, ' ')
     .replace(/^\s*\[\s*[xXvV✓]?\s*\]\s*/, '')
     .replace(/^\s*(?:[-–—•*·▪◦●○■□☐✓→>]+\s*|\d{1,2}\s*[.)]\s+)/, '')
-    .replace(/^(\d{1,2})\s*[-–—]\s+/, '$1 ')
+    .replace(/^(\d{1,2})\s*[-–—]\s+(?!\d)/, '$1 ')
+    // "חלב - 2", "לחם: 3": the dash or colon before the amount is not part of the name.
+    .replace(/([^\s\d])\s*[-–—:]\s+(?=\d)/, '$1 ')
     .replace(/[,;.]+\s*$/, ''));
 }
 export function parseItem(text) {
@@ -89,7 +91,10 @@ export function parseItem(text) {
     .replace(/^(?:כ\s?[-־]\s?|בערך\s+|לפחות\s+)(?=\d)/, '')
     .replace(/^(\d+)\s*\/\s*(\d+)(?=\s)/, (_m, a, b) => (Number(b) ? String(Math.round((Number(a) / Number(b)) * 100) / 100) : _m))
     .replace(/^(\d+(?:[.,]\d+)?)\s*(?:גר['׳]?|ג['׳]|גרם)(?=\s)/, '$1 גרם')
-    .replace(/^(\d+(?:[.,]\d+)?)\s*(?:מ["״]?ל)(?=\s)/, '$1 מ"ל'));
+    .replace(/^(\d+(?:[.,]\d+)?)\s*(?:מ["״]?ל)(?=\s)/, '$1 מ"ל')
+    // ...and at the end: "בשר טחון 500 גר'".
+    .replace(/(\s\d+(?:[.,]\d+)?)\s*(?:גר['׳]|ג['׳])$/, '$1 גרם')
+    .replace(/(\s\d+(?:[.,]\d+)?)\s*מ["״]?ל$/, '$1 מ"ל'));
   // "2-3 עגבניות": between two and three, as written.
   const range = /^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(.+)$/.exec(t);
   if (range && Number(range[2]) > Number(range[1])) return { name: norm(range[3]).slice(0, 80), qty: range[1] + '-' + range[2] };
@@ -104,6 +109,9 @@ export function parseItem(text) {
   const br = /^(.+?)\s*\(\s*([×x]?\s*\d+(?:[.,]\d+)?(?:\s+[^()\d]{1,12})?)\s*\)$/.exec(t);
   if (br && norm(br[1])) {
     const q = br[2].replace(/^[×x]\s*/, '×');
+    // A bare number in brackets was typed by someone: read as if written
+    // without them ("ביצים (12)" is a tray of 12, like "ביצים 12").
+    if (/^\d+(?:[.,]\d+)?$/.test(q)) return parseItem(norm(br[1]) + ' ' + q);
     return { name: norm(br[1]).slice(0, 80), qty: (/^\d+(?:[.,]\d+)?$/.test(q) ? '×' + q : q).slice(0, 20) };
   }
   // Half a kilo, a kilo and a half: "חצי קילו עגבניות", "קילו וחצי בשר",
@@ -119,9 +127,9 @@ export function parseItem(text) {
   let m = /^(\d+(?:[.,]\d+)?)(?!\s*%)\s*(.*)$/.exec(t);
   if (m && m[2]) { qty = m[1]; t = m[2]; }
   else {
-    m = /^(.*?)\s*[x×*]\s*(\d+)$/.exec(t) || /^(.*?)\s+(\d+)$/.exec(t);
+    m = /^(.*?)\s*[x×*]\s*(\d+)$/.exec(t) || /^(.*?)\s+(\d+)\s*[x×*]$/.exec(t) || /^(.*?)\s+(\d+)$/.exec(t);
     // A size, not how many: "טיטולים מידה 4", "מטרנה שלב 2", and eggs by the tray ("ביצים L 12").
-    const sizeOf = m && m[1] && !/[x×*]\s*\d+$/.test(t) && (/(מידה|מס['׳]?|שלב|גודל)$/.test(m[1].trim()) || (/ביצים/.test(m[1]) && [6, 10, 12, 18, 20, 24, 30].includes(Number(m[2]))));
+    const sizeOf = m && m[1] && !/[x×*]\s*\d+$|\d+\s*[x×*]$/.test(t) && (/(מידה|מס['׳]?|שלב|גודל)$/.test(m[1].trim()) || (/ביצים/.test(m[1]) && [6, 10, 12, 18, 20, 24, 30].includes(Number(m[2]))));
     if (m && m[1] && !sizeOf) { qty = m[2]; t = m[1]; }
     else {
       const w = t.split(' ');
