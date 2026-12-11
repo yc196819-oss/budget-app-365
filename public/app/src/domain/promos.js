@@ -28,14 +28,18 @@ export function promoBlock(p, qty, now = new Date(), clubs = null) {
   if (!p.everyone && !(p.club && clubs && clubs.has(p.club))) return p.club === 'card' ? 'card' : 'club';
   if (p.coupon) return 'coupon';
   if (p.min_buy > 0) return 'min-buy';
-  if ((p.need || 1) > qty) return 'more';
+  // (A deal on one is for any amount: 600 grams of tomatoes on a kilo deal
+  // get the deal's kilo price.)
+  if ((p.need || 1) > 1 && p.need > qty) return 'more';
   return null;
 }
 // What `qty` units cost at this offer with this deal.
 function costWith(price, p, qty) {
   const need = p.need || 1;
   const cap = p.max_qty > 0 ? Math.min(qty, p.max_qty) : qty;
-  const inDeal = Math.floor(cap / need) * need;
+  // A deal on one unit covers part of a unit too (kilos of loose food:
+  // 1.5 kilos on a kilo deal are all at the deal's price, not one kilo).
+  const inDeal = need <= 1 ? cap : Math.floor(cap / need) * need;
   return inDeal * p.unit_price + (qty - inDeal) * price;
 }
 const r2 = (n) => Math.round(n * 100) / 100;
