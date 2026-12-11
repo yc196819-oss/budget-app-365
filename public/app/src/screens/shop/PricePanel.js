@@ -357,7 +357,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   const qtyOf = (c) => count((open.find((i) => i.id === c.id) || {}).qty, c.pick, c.query);
   const memoKey = [catalog, area, pref, strict, shownChains, clubs, open.map((i) => i.id + '|' + i.name + '|' + (i.barcode || '') + '|' + (i.qty || '')).join('§')];
   if (!memo.current.key || memoKey.some((k, n) => k !== memo.current.key[n])) {
-    const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shownChains)), pref, { strict });
+    const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode, qty: i.qty })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shownChains)), pref, { strict });
     memo.current = { key: memoKey, choices, chains: basket(choices, qtyOf, new Date(), clubs) };
   }
   const { choices, chains } = memo.current;

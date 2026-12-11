@@ -30,3 +30,14 @@ test('no size written: as before, the cheapest by the liter or kilo', () => {
 test('a size no product comes in changes nothing', () => {
   assert.equal(choose('שמן קנולה', oil, 'any', { name: 'שמן קנולה 5 ליטר' }).pick.barcode, '4');
 });
+
+test('the size typed as the amount counts too ("קולה" with "1.5 ליטר"), on the list and in its cost', async () => {
+  const { chooseAll, listCost } = await import('../public/app/src/domain/prices.js');
+  const [c] = chooseAll([{ id: 'a', name: 'קולה', qty: '1.5 ליטר' }], { 'קולה': cola.map((p) => ({ ...p, by: 'קולה' })) });
+  assert.equal(c.pick.barcode, '1');
+  // A count is not a size: "×2" leaves the choice as it was.
+  const [d] = chooseAll([{ id: 'b', name: 'שמן קנולה', qty: '×2' }], { 'שמן קנולה': oil.map((p) => ({ ...p, by: 'שמן קנולה' })) });
+  assert.equal(d.pick.barcode, '4');
+  const cost = listCost([{ id: 'a', name: 'קולה', qty: '1.5 ליטר' }], { 'קולה': cola.map((p) => ({ ...p, by: 'קולה' })) });
+  assert.ok(cost.best && cost.best.total < 10, 'one bottle, not a six-pack: ' + (cost.best && cost.best.total));
+});
