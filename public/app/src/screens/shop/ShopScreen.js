@@ -319,11 +319,13 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const add = async (list, from = 'typed') => {
     // (Typed twice in one line, "חלב, ביצים, חלב" or "ביצים, ביצה": once.)
     const fresh = list.filter((i, n) => !onList(items, i.name) && !list.slice(0, n).some((y) => onList([y], i.name)));
-    if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
+    if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return true; }
     setBusy(true);
+    let ok = false;
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
+      ok = true;
       if (many && data.hid) toldAdded(data.hid, rows.map((r) => r.name));
       track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
@@ -335,14 +337,16 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
           try { await removeItem(row.id); } catch (_e) { shop.reload(); }
         } });
       }
-    } catch (_e) { showToast('לא נוסף. נסו שוב.'); }
+    } catch (_e) { if (!ok) showToast('לא נוסף. נסו שוב.'); }
     setBusy(false);
+    return ok;
   };
   const submit = async (e) => {
     e.preventDefault();
     const list = parseItems(text);
     if (!list.length || busy) return;
-    await add(list);
+    // (What could not be added stays in the box, to try again.)
+    if (!(await add(list))) return;
     setText('');
     if (input.current) input.current.focus();
   };
@@ -397,8 +401,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const ideas = [...mine, ...commonNames(all, typing, mine.map((s) => s.name), 5 - mine.length)];
   const takeIdea = async (name) => {
     const rest = parts.slice(0, -1).map((x) => x.trim()).filter(Boolean);
+    const was = text;
     setText(rest.length ? rest.join(', ') + ', ' : '');
-    await add([{ name, qty: null, aisle: aisleOf(name) }], 'suggest');
+    if (!(await add([{ name, qty: null, aisle: aisleOf(name) }], 'suggest'))) setText(was);
     if (input.current) input.current.focus();
   };
   // The order things were added in (a thing just bought keeps its place).
