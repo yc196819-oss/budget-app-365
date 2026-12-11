@@ -90,14 +90,18 @@ export function parseItem(text) {
     .replace(/^(\d+)\s*\/\s*(\d+)(?=\s)/, (_m, a, b) => (Number(b) ? String(Math.round((Number(a) / Number(b)) * 100) / 100) : _m))
     .replace(/^(\d+(?:[.,]\d+)?)\s*(?:גר['׳]?|ג['׳]|גרם)(?=\s)/, '$1 גרם')
     .replace(/^(\d+(?:[.,]\d+)?)\s*(?:מ["״]?ל)(?=\s)/, '$1 מ"ל'));
-  // "2-3 עגבניות": between two and three, as written.
+  // "2-3 עגבניות": between two and three, as written ("5-3" is the same
+  // range said the other way round; "3-3" is three).
   const range = /^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(.+)$/.exec(t);
-  if (range && Number(range[2]) > Number(range[1])) return { name: norm(range[3]).slice(0, 80), qty: range[1] + '-' + range[2] };
+  if (range && norm(range[3])) {
+    const [a, b] = [Number(range[1]), Number(range[2])].sort((x, y) => x - y);
+    return { name: norm(range[3]).slice(0, 80), qty: a === b ? '×' + a : a + '-' + b };
+  }
   // A six-pack without a number: "שישיית מים", "שישייה מים".
   const six = /^(שישיית|שישייה|שישיה|רביעיית|רביעייה)\s+(.+)$/.exec(t);
   if (six) return { name: norm(six[2]).slice(0, 80), qty: /^רביע/.test(six[1]) ? 'רביעייה' : 'שישייה' };
-  // "2x חלב" is two of milk, not "x חלב".
-  t = t.replace(/^(\d+)\s*[x×*]\s+/, '$1 ');
+  // "2x חלב" is two of milk, not "x חלב"; so is "x2 חלב".
+  t = t.replace(/^(\d+)\s*[x×*]\s+/, '$1 ').replace(/^[x×]\s*(\d+)\s+/, '$1 ');
   // The amount in brackets at the end, as our own copied list writes it
   // ("עגבניות (1 ק"ג)", "חלב (×2)"): pasted back, it is the amount again.
   // Other words in brackets stay in the name ("בשר טחון (מהקצב)").
@@ -117,7 +121,8 @@ export function parseItem(text) {
   let qty = null;
   // (A number that is a percent is part of the name: "3% חלב".)
   let m = /^(\d+(?:[.,]\d+)?)(?!\s*%)\s*(.*)$/.exec(t);
-  if (m && m[2]) { qty = m[1]; t = m[2]; }
+  // (with a decimal point, however it was typed: "1,5" is 1.5)
+  if (m && m[2]) { qty = m[1].replace(',', '.'); t = m[2]; }
   else {
     m = /^(.*?)\s*[x×*]\s*(\d+)$/.exec(t) || /^(.*?)\s+(\d+)$/.exec(t);
     // A size, not how many: "טיטולים מידה 4", "מטרנה שלב 2", and eggs by the tray ("ביצים L 12").
@@ -131,7 +136,7 @@ export function parseItem(text) {
   // A size at the end: "חלב 3% 2 ליטר" → "חלב 3%", 2 ליטר.
   if (!qty) {
     const e = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(ק"ג|קג|קילו|גרם|גר|מ"ל|ליטר|ל'|יח'|יחידות|חבילות|חבילה|בקבוקים|שקיות|קופסאות|פחיות|מגשים|שישיות|תבניות)$/.exec(t);
-    if (e) return { name: norm(e[1]).slice(0, 80), qty: (e[2] + ' ' + e[3].replace('קג', 'ק"ג').replace('קילו', 'ק"ג').replace(/^גר$/, 'גרם')).slice(0, 20) };
+    if (e) return { name: norm(e[1]).slice(0, 80), qty: (e[2].replace(',', '.') + ' ' + e[3].replace('קג', 'ק"ג').replace('קילו', 'ק"ג').replace(/^גר$/, 'גרם')).slice(0, 20) };
   }
   // A package word is the amount only with a number ("2 שקיות חלב"); alone it
   // is part of the name ("שקיות זבל"). A weight needs none ("קילו עגבניות").
@@ -142,7 +147,8 @@ export function parseItem(text) {
   else if (unit) { qty = (qty || '1') + ' ' + unit.replace('קג', 'ק"ג').replace('קילו', 'ק"ג'); t = t.slice(unit.length + 1); }
   else if (qty) qty = '×' + qty;
   t = norm(t);
-  return t ? { name: t.slice(0, 80), qty: qty ? qty.slice(0, 20) : null } : null;
+  // A name with no letters ("1." left from a numbered line, "--") is not a thing to buy.
+  return t && /\p{L}/u.test(t) ? { name: t.slice(0, 80), qty: qty ? qty.slice(0, 20) : null } : null;
 }
 
 // A list pasted into the one-line box (from WhatsApp or a note): the box
@@ -177,7 +183,9 @@ export function parseItems(text) {
     // A heading line ("רשימה לשבת:") is not an item.
     // (nor a WhatsApp time and sender, whose comma would split it)
     .split('\n').filter((l) => !/:\s*$/.test(l.trim())).map((l) => l.replace(CHAT_STAMP, '')).join('\n')
-    .split(/[,\n،;]|\s+וגם\s+/)
+    // (A comma between two digits is a decimal point: "1,5 ק"ג תפוחים" is
+    // a kilo and a half, not "1" and "5 ק"ג תפוחים".)
+    .split(/,(?!\d)|(?<!\d),|[\n،;]|\s+וגם\s+/)
     .flatMap(splitAnd)
     .map(parseItem)
     .filter(Boolean)
@@ -438,7 +446,7 @@ export function stepQty(qty, by) {
 // it; a number or a unit starts a new item with its amount. Text that
 // already has commas is left as it is.
 const SAY_FILLER = new Set(['תוסיף', 'תוסיפי', 'תוסיפו', 'להוסיף', 'הוסף', 'תרשום', 'תרשמי', 'לרשום', 'תכתוב', 'תכתבי', 'צריך', 'צריכים', 'צריכה', 'גם', 'וגם', 'עוד', 'בבקשה', 'קנה', 'לקנות', 'תקנה', 'תקני', 'ו', 'את', 'אה', 'אממ', 'ברשימה', 'לרשימה']);
-const SAY_UNITS = ['קילו', 'ק"ג', 'קג', 'גרם', 'ליטר', 'חבילה', 'חבילות', 'בקבוק', 'בקבוקי', 'בקבוקים', 'שקית', 'שקיות', 'קופסה', 'קופסת', 'קופסאות', 'מגש', 'מגשים', 'תבנית', 'תבניות', 'שישייה', 'שישיית', 'זוג', 'חצי'];
+const SAY_UNITS = ['קילו', 'ק"ג', 'קג', 'גרם', 'ליטר', 'חבילה', 'חבילות', 'בקבוק', 'בקבוקי', 'בקבוקים', 'שקית', 'שקיות', 'קופסה', 'קופסת', 'קופסאות', 'מגש', 'מגשים', 'תבנית', 'תבניות', 'שישייה', 'שישיית', 'זוג', 'חצי', 'רבע'];
 const isAmount = (w) => /^\d+([.,]\d+)?$/.test(w) || Object.prototype.hasOwnProperty.call(WORDS, w);
 const isUnit = (w) => SAY_UNITS.includes(w);
 const knownAlone = (w) => !FROZEN.test(w) && aisleOf(w) !== 'other' && aisleOf(w) !== 'frozen';
@@ -452,13 +460,40 @@ const dropAnd = (w) => {
 export function spokenList(text) {
   const s = norm(text);
   if (!s || /[,،\n;]/.test(s)) return s;
-  const words = s.split(' ').map(dropAnd).filter((w) => !SAY_FILLER.has(w));
+  // Each word, and whether it was said with "ו" ("ואורז"): an "and" that
+  // starts the next thing.
+  const said = s.split(' ').map((w) => ({ w: dropAnd(w), and: dropAnd(w) !== w })).filter((x) => !SAY_FILLER.has(x.w));
+  const words = said.map((x) => x.w);
   const items = [];
   let cur = null; // { words: [], named: bool }
   const start = () => { cur = { words: [], named: false }; items.push(cur); };
+  const digits = (w) => (Object.prototype.hasOwnProperty.call(WORDS, w) ? String(WORDS[w]) : w);
+  const hasAmount = (it) => it.words.some((x) => isAmount(x) || isUnit(x) || /^(ו?חצי|רבע)$/.test(x));
+  // "עגבניות קילו וחצי ואורז": the amount said before "ואורז" was the
+  // tomatoes' (the "ו" starts the next thing), when they have none yet.
+  const andBefore = (i) => {
+    if (!said[i].and || !cur || cur.named || !cur.words.length || items.length < 2) return;
+    const prev = items[items.length - 2];
+    if (!hasAmount(prev)) { prev.words.push(...cur.words.map(digits)); cur.words = []; }
+  };
   for (let i = 0; i < words.length;) {
     const w = words[i];
     if (w === 'וחצי' && cur && !cur.named) { cur.words.push(w); i++; continue; }
+    // "קילו עגבניות וחצי קילו מלפפונים": "and half a kilo" of the next thing.
+    if (w === 'וחצי' && isUnit(words[i + 1] || '')) { start(); cur.words.push('חצי'); i++; continue; }
+    // "חלב שלוש אחוז": the fat of the milk, part of its name ("חלב 3%").
+    if (isAmount(w) && /^(אחוז|אחוזים)$/.test(words[i + 1] || '')) {
+      if (!cur) start();
+      cur.words.push(digits(w) + '%');
+      i += 2;
+      continue;
+    }
+    // Two amounts in a row ("חלב שתיים ושלוש לחמניות"): the first was the
+    // amount of the thing before it.
+    if (isAmount(w) && cur && !cur.named && cur.words.length && cur.words.every(isAmount) && items.length > 1) {
+      const prev = items[items.length - 2];
+      if (!prev.words.some((x) => isAmount(x) || isUnit(x))) { prev.words.push(...cur.words.map(digits)); cur.words = []; }
+    }
     if (isAmount(w) || (isUnit(w) && !(cur && !cur.named && cur.words.length))) {
       // A new item begins with its amount, unless the amount is still being said
       // ("שני קילו", "קילו וחצי").
@@ -472,6 +507,7 @@ export function spokenList(text) {
       const k = key(words.slice(i, i + n).join(' '));
       if (COMMON.some((c) => key(c) === k || sameThing(c, k))) len = n;
     }
+    andBefore(i);
     if (len || knownAlone(w)) {
       if (!cur || cur.named) start();
       cur.words.push(...words.slice(i, i + (len || 1)));
@@ -483,5 +519,14 @@ export function spokenList(text) {
     if (!isUnit(w)) cur.named = true;
     i++;
   }
-  return items.map((it) => it.words.join(' ')).filter(Boolean).join(', ');
+  // An amount said after its thing, with nothing named after it ("ביצים
+  // שתי תבניות", "לחם שתיים"): the amount of the thing before it, not a
+  // thing of its own.
+  const out = [];
+  for (const it of items) {
+    const prev = out[out.length - 1];
+    if (prev && !it.named && it.words.length && it.words.every((x) => isAmount(x) || isUnit(x) || /^(ו?חצי|רבע)$/.test(x)) && !hasAmount(prev)) prev.words.push(...it.words.map(digits));
+    else out.push(it);
+  }
+  return out.map((it) => it.words.join(' ')).filter(Boolean).join(', ');
 }
