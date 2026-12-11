@@ -22,7 +22,19 @@ export const AISLES = [
 const AISLE_ORDER = AISLES.map((a) => a.key);
 
 const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ');
-const key = (s) => norm(s).toLowerCase().replace(/["'׳״]/g, '');
+// (Kept for the names seen: the list and its history ask for the same few
+// hundred names over and over, on every key typed.)
+const KEYS = new Map();
+const key = (s) => {
+  const t = String(s || '');
+  let k = KEYS.get(t);
+  if (k === undefined) {
+    k = norm(t).toLowerCase().replace(/["'׳״]/g, '');
+    if (KEYS.size > 5000) KEYS.clear();
+    KEYS.set(t, k);
+  }
+  return k;
+};
 
 // Which department an item belongs to. A word counts where a word starts
 // (after one prefix letter at most: "לכביסה" is laundry, but "רגיל" is not
@@ -206,16 +218,22 @@ export function grouped(items) {
 export function usual(items, limit = 8) {
   const open = items.filter((i) => !i.cleared_at);
   const count = new Map();
+  // A year of shoppings repeats the same few dozen names: each is looked up
+  // on the open list once (this runs on every key typed in the box).
+  const on = new Map();
+  const isOn = (name) => { if (!on.has(name)) on.set(name, onList(open, name)); return on.get(name); };
+  const twin = new Map();
   for (const i of items) {
     if (!i.cleared_at || !i.done) continue;
-    if (onList(open, i.name)) continue;
-    const k = twinOf(count, i.name);
-    const c = count.get(k) || { name: norm(i.name), n: 0, last: '' };
+    if (isOn(i.name)) continue;
+    if (!twin.has(i.name)) twin.set(i.name, twinOf(count, i.name));
+    const k = twin.get(i.name);
+    const c = count.get(k) || { name: i.name, n: 0, last: '' };
     c.n++;
-    if (String(i.cleared_at) > c.last) { c.last = String(i.cleared_at); c.name = norm(i.name); }
+    if (String(i.cleared_at) > c.last) { c.last = String(i.cleared_at); c.name = i.name; }
     count.set(k, c);
   }
-  return [...count.values()].filter((c) => c.n >= 1).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, limit).map((c) => c.name);
+  return [...count.values()].filter((c) => c.n >= 1).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, limit).map((c) => norm(c.name));
 }
 
 // The last finished shopping: everything cleared together, to bring back.
@@ -236,9 +254,14 @@ export function previousList(items) {
 // "עגבנייה" and "עגבניות", "תפוח" and "תפוחים". Only a singular beside its
 // plural, so "חלב" is not "חלבה" and "לבן" is not "לבנה".
 const PLURAL = /(יים|יות|ים|ות)$/;
+const STEMS = new Map();
 function stemOf(w) {
-  if (PLURAL.test(w)) return { plural: true, stem: plainLetters(w.replace(PLURAL, '')) };
-  return { plural: false, stem: plainLetters(w.replace(/(ייה|יה|ה)$/, '')) };
+  let s = STEMS.get(w);
+  if (s) return s;
+  s = PLURAL.test(w) ? { plural: true, stem: plainLetters(w.replace(PLURAL, '')) } : { plural: false, stem: plainLetters(w.replace(/(ייה|יה|ה)$/, '')) };
+  if (STEMS.size > 5000) STEMS.clear();
+  STEMS.set(w, s);
+  return s;
 }
 export function sameThing(a, b) {
   const x = key(a).split(' ');
