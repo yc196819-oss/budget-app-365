@@ -454,7 +454,11 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The usual package (the size most of the chains' products come in, a
   // liter of milk, a kilo of rice) before a bigger or smaller one, so every
   // chain is compared on the same thing.
+  // The size the item says ("קולה 1.5 ליטר", "קמח 1 ק"ג") is the usual one:
+  // a bottle, not a pack of six that is cheaper by the liter.
+  const asked = sizeFromName(what);
   const usualSize = (() => {
+    if (asked && mainUnit === asked.unit && !(asked.unit === 'unit' && asked.qty <= 1) && close.some((x) => { const z = sizeOfProduct(x.p); return z && z.unit === asked.unit && z.qty / asked.qty >= 0.8 && z.qty / asked.qty <= 1.25; })) return asked.qty;
     if (preset && mainUnit === preset[1].unit && close.some(isPreset)) return preset[1].qty;
     const w = new Map();
     // (from the plain products, when there are: the usual size of "במבה" is
