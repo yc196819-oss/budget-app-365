@@ -9,6 +9,10 @@ test('a common misspelling is searched as the chains write it', () => {
   assert.equal(searchTerm('קורנפלייקס'), 'קורנפלקס');
   assert.equal(searchTerm('טונא'), 'טונה');
   assert.ok(score(searchTerm('קטשאפ'), { name: 'קטשופ דוגמה 750 גרם' }) > 0);
+  // Mineral water is written both ways by the chains: either finds both.
+  assert.equal(looser(searchTerm('מים מינרליים 6 בקבוקים')), 'מים מינרל');
+  assert.ok(score('מים מינרל', { name: 'מים מינרלים דוגמה 1.5 ליטר' }) > 0);
+  assert.ok(score('מים מינרל', { name: 'מים מינרליים דוגמה 6*1.5 ליטר' }) > 0);
 });
 
 test('a plural that found nothing is searched once more in the single', () => {
