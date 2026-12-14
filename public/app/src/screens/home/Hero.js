@@ -20,7 +20,7 @@ export function Hero({ plan, onOpen, catName = () => '', onImport = null }) {
     : null;
   return html`<button type="button" class="hero rise hero-btn" onClick=${onOpen} aria-label="פירוט: ${plan.hasBudget ? (willBe ? 'צפויה חריגה מהתקציב' : over ? 'חרגתם מהתקציב החודש' : 'נשאר להוציא החודש') : 'הוצאתם החודש'}">
     <span class="hero-top"><span>${plan.hasBudget ? (willBe ? 'עם מה שעוד צפוי, תחרגו מהתקציב ב-' : over ? 'חרגתם מהתקציב החודש' : 'נשאר להוציא החודש') : 'הוצאתם החודש'}</span><span class="hero-more">פירוט<${Icon} name="back" size=${14} stroke=${2.6} /></span></span>
-    <span class="display num hero-num"><${CountUp} value=${plan.hasBudget ? plan.remaining : plan.spent} format=${(n) => (n < 0 ? '−' : '') + money(n)} /></span>
+    <span class="display num hero-num"><${CountUp} id="home-hero" value=${plan.hasBudget ? plan.remaining : plan.spent} format=${(n) => (n < 0 ? '−' : '') + money(n)} /></span>
     ${plan.hasBudget && html`<span class="hero-track" aria-hidden="true">
       <span class="hero-fill" style=${'width:' + plan.spentPct + '%'}></span>
       <span class="hero-today" style=${'inset-inline-start:' + plan.dayPct + '%'} title="היום בחודש"></span>
