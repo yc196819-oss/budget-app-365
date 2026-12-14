@@ -784,7 +784,8 @@ body.chat-open { overflow: hidden; }
 .shop-check::before { content: ''; position: absolute; inset: -8px 0; }
 .shop-check input { position: relative; z-index: 1; width: 22px; height: 22px; flex: none; accent-color: var(--accent); cursor: pointer; }
 .shop-name { font-size: 16px; overflow-wrap: anywhere; }
-.shop-item.done .shop-name { text-decoration: line-through; color: var(--muted); }
+.shop-name { text-decoration: line-through; text-decoration-color: transparent; transition: text-decoration-color var(--dur-2) var(--move), color var(--dur-2) var(--move); }
+.shop-item.done .shop-name { text-decoration-color: currentColor; color: var(--muted); }
 .shop-qty { font-size: 14px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 button.shop-qty { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 button.shop-qty { gap: 6px; }
