@@ -1,15 +1,18 @@
 /* Shared pieces used by the screens. */
 
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--radius-m); background: var(--surface); }
-.seg button { height: 38px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); font-weight: 800; font-size: 14px; }
+.seg button { height: 44px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); font-weight: 800; font-size: 14px; }
 .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
 
 .tabs { display: flex; gap: 6px; }
-.tabs button { flex: 1; height: 38px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 800; font-size: 14px; }
+.tabs button { flex: 1; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 800; font-size: 14px; }
 .tabs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.chip { position: relative; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+/* The chip stays 34px to look at; its touch area is 44px. */
+.chip { min-width: 44px; justify-content: center; }
+.chip::after { content: ''; position: absolute; inset: -5px 0; }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
 
 .search { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-radius: var(--radius-m); background: var(--surface); color: var(--muted); }
@@ -69,7 +72,7 @@
 
 .month-nav { display: flex; align-items: center; gap: 8px; }
 .month-nav b { flex: 1; text-align: center; font-size: 17px; }
-.month-nav .icon-btn { width: 40px; height: 40px; border-radius: 12px; }
+.month-nav .icon-btn { width: 44px; height: 44px; border-radius: 12px; }
 .month-nav .icon-btn[disabled] { opacity: .3; cursor: default; }
 
 @media (min-width: 1024px) {
@@ -776,8 +779,10 @@ body.chat-open { overflow: hidden; }
 .shop-items { padding: 4px 0; }
 .shop-item { display: flex; align-items: center; gap: 10px; padding: 6px 14px; min-height: 48px; border-top: 1px solid var(--line); }
 .shop-item:first-child { border-top: 0; }
-.shop-check { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
-.shop-check input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); cursor: pointer; }
+.shop-check { position: relative; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+/* The row looks the same; the tap area reaches 44px into its padding. */
+.shop-check::before { content: ''; position: absolute; inset: -8px 0; }
+.shop-check input { position: relative; z-index: 1; width: 22px; height: 22px; flex: none; accent-color: var(--accent); cursor: pointer; }
 .shop-name { font-size: 16px; overflow-wrap: anywhere; }
 .shop-item.done .shop-name { text-decoration: line-through; color: var(--muted); }
 .shop-qty { font-size: 14px; font-weight: 700; color: var(--muted); white-space: nowrap; }
@@ -1051,7 +1056,7 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .is-bad .bt-ring-fill { stroke: var(--danger); }
 .bt-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
 .bt-bar .seg { background: var(--surface-2); padding: 3px; }
-.bt-bar .seg button { height: 38px; padding: 0 18px; font-size: 14px; font-weight: 800; }
+.bt-bar .seg button { height: 44px; padding: 0 18px; font-size: 14px; font-weight: 800; }
 .bt-bar .seg button.on { background: var(--surface); color: var(--text); }
 .bt-hint { font-size: 13px; color: var(--muted); flex: 1; }
 .bt-done { width: auto; padding: 0 22px; }
@@ -1305,7 +1310,7 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .pic-ring-fg { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; animation: pic-fill 1.1s var(--out, ease) both .15s; }
 .pic-ring-fg.full { stroke: var(--income); }
 @keyframes pic-fill { from { stroke-dasharray: 0 100; } }
-.pic-card { display: flex; align-items: center; gap: 14px; width: 100%; border: 1px solid var(--accent-tint); text-align: start; cursor: pointer; color: var(--text); font: inherit; animation: admin-rise var(--dur-4) var(--out, ease) both; }
+.pic-card { display: flex; align-items: center; gap: 14px; width: 100%; border: 1px solid var(--accent-tint); text-align: start; cursor: pointer; color: var(--text); font: inherit; animation: admin-rise var(--dur-4) var(--out, ease) backwards; }
 .pic-card > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
 .pic-card small { font-size: 13px; line-height: 1.45; }
 .pic-card .pic-ring b { font-size: 15px; }
@@ -2564,7 +2569,7 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .shop-rename-dup { flex-basis: 100%; color: var(--danger); font-size: 13px; }
 /* The list's "⋯" menu: share, the advisor, a receipt, past shopping, delete. */
 .shop-menu { position: relative; display: inline-flex; flex: none; }
-.shop-menu-btn { width: 42px; height: 42px; font-size: 22px; line-height: 1; }
+.shop-menu-btn { width: 44px; height: 44px; font-size: 22px; line-height: 1; }
 .shop-menu-list { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 6; width: min(270px, calc(100vw - 32px)); display: grid; gap: 1px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: 0 12px 30px var(--scrim); animation: fade-in var(--dur-1) var(--out); }
 .shop-menu-list .btn-text { display: flex; align-items: center; gap: 10px; justify-content: flex-start; min-height: 44px; padding: 0 12px; border-radius: var(--radius-s); color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; text-align: start; }
 .shop-menu-list .btn-text:hover { background: var(--surface-2); }

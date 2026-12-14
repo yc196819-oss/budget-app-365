@@ -1,7 +1,7 @@
 {
   "note": "Known gaps found by buttons.e2e.mjs. These numbers may only go down. minTested makes sure the walk still reaches the buttons.",
   "minTested": 290,
-  "noFeedback": 105,
-  "spin": 11,
-  "small": 141
+  "noFeedback": 0,
+  "spin": 0,
+  "small": 0
 }

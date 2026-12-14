@@ -33,8 +33,22 @@
 .row:active { transform: scale(.99); }
 .nav-item:active .pill { transform: scale(.9); }
 .nav-item .pill { transition: background-color var(--dur-2) var(--move), color var(--dur-2) var(--move), transform var(--dur-1) var(--move); }
-.nav-add:active { transform: scale(.92) rotate(90deg); }
+.nav-add:active { transform: scale(.92); }
 .nav-item[aria-current="page"] .pill svg { animation: pop var(--dur-3) var(--spring); }
+
+/* Every control answers the finger within 100ms, so a tap never feels lost.
+   Controls with their own press above keep it; everything else (text buttons,
+   links, tabs, month bars, cards, rows with a switch) gets one of these.
+   :where() keeps them weak, so any rule of a component still wins. */
+:where(button, a[href], [role="button"], summary, label.check, .tabs button) {
+  transition: opacity var(--dur-1) var(--move), background-color var(--dur-2) var(--move), color var(--dur-2) var(--move), transform var(--dur-1) var(--move);
+}
+:where(button:not(.btn, .chip, .icon-btn, .nav-add, .ask-fab, .vote-choice, .row, .card, .seg button, .tabs button), a[href]:not(.btn, .card, .row), [role="button"], summary):not(:disabled):active { opacity: .6; }
+:where(button.card, a.card):not(:disabled):active { transform: scale(.98); }
+.tabs button:active { transform: scale(.96); }
+label.check:active { background: var(--surface-2); }
+input[type="checkbox"] { transition: transform var(--dur-1) var(--move); }
+input[type="checkbox"]:not(:disabled):active { transform: scale(.88); }
 
 /* New things pop in: badges, a chosen answer, a status. */
 @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
@@ -68,7 +82,6 @@
   .card { transition: box-shadow var(--dur-2) var(--move), border-color var(--dur-2) var(--move), transform var(--dur-2) var(--out); }
   .card.decision:hover, .shell-main .card:has(> button):hover, .hero-btn:hover { box-shadow: 0 10px 28px rgba(0, 0, 0, .10); transform: translateY(-2px); }
   .hero-btn:hover { box-shadow: 0 14px 34px rgba(0, 0, 0, .22); }
-  .nav-add:hover { transform: rotate(90deg); }
   .ask-fab:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0, 0, 0, .3); }
   .side-item:hover svg { transform: translateX(-2px); transition: transform var(--dur-2) var(--move); }
 }

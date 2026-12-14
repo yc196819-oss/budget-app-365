@@ -59,7 +59,7 @@ export function CashCard({ cash, accounts, cards = [], unassigned = [] }) {
       <b class="num" style=${'font-size:22px;color:' + (cash.free < 0 ? 'var(--danger)' : 'var(--text)')}>${(cash.free < 0 ? '−' : '') + money(cash.free)}</b>
     </span>
     <span class="muted" style="font-size:13px;line-height:1.5">${many && known.length > 1 ? known.map((a) => accName(a, accounts.indexOf(a)) + ' ' + money(Number(a.balance))).join(' + ') : 'עו״ש ' + money(cash.typed ?? cash.balance)}${cash.since ? (cash.since > 0 ? ' ועוד ' : ' פחות ') + money(Math.abs(cash.since)) + ' שזזו מאז העדכון' : ''}${cash.pending > 0 ? ' פחות ' + money(cash.pending) + ' באשראי שעוד לא ירד (הערכה)' : ''}</span>
-    <button type="button" class="btn-text" style="align-self:flex-start;padding:0;min-height:28px" onClick=${() => setEditing(true)}>
+    <button type="button" class="btn-text" style="align-self:flex-start;padding:0;min-height:44px;margin:-8px 0" onClick=${() => setEditing(true)}>
       ${date ? 'עודכן ב-' + date.getDate() + '.' + (date.getMonth() + 1) + ' · ' : ''}${many ? 'לעדכן יתרות' : 'לעדכן יתרה'}</button>
     ${unassigned.map((p) => html`<${Unassigned} key=${p.id} charge=${p} cards=${cards} accounts=${accounts} />`)}
   </div>`;

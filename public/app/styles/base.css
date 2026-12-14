@@ -27,12 +27,16 @@ a { color: inherit; }
 }
 .btn[disabled] { opacity: .5; cursor: default; }
 .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
-.btn-text { background: transparent; border: 0; color: var(--muted); font-weight: 800; min-height: 40px; padding: 0 8px; }
+.btn-text { background: transparent; border: 0; color: var(--muted); font-weight: 800; min-height: 44px; padding: 0 8px; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 50%; border: 0;
   background: var(--surface-2); color: var(--text);
   display: inline-flex; align-items: center; justify-content: center; font-weight: 800;
 }
+/* An icon button drawn smaller than 44px (a ✕ in a list row) still has a
+   44px touch area around it. */
+button.icon-btn { position: relative; }
+button.icon-btn::after { content: ''; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
 
 /* cards */
 .card { background: var(--surface); border-radius: var(--radius-l); padding: 16px; }
