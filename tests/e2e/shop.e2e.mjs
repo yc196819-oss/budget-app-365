@@ -1555,3 +1555,46 @@ test('the comparison has a place of its own: the whole screen on a phone (the li
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('the keyboard on a computer: A to the add box, arrows between the items, Space checks; a phone shows no keys', async () => {
+  const items = (d) => {
+    d.tables.shopping_items = ['חלב', 'לחם', 'ביצים'].map((name, i) => ({ id: 's' + i, household_id: d.hid, name, qty: null, aisle: 'dairy', done: false, created_at: '2026-11-08T08:0' + i + ':00Z', cleared_at: null }));
+  };
+  const { page, db, errors } = await open(1280, items);
+  await page.waitForSelector('.shop-item');
+  assert.match(await page.locator('.shop-keys').textContent(), /A.*מוסיפים מוצר/);
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('KeyA');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.shop-add .input')), true);
+  // Typing A there is a letter, not a jump.
+  await page.keyboard.type('a');
+  assert.equal(await page.locator('.shop-add .input').inputValue(), 'a');
+  await page.locator('.shop-add .input').fill('');
+  // From nothing focused, ↓ is the first item; ↓↑ move; Space checks.
+  await page.locator('.shop-add .input').blur();
+  await page.keyboard.press('ArrowDown');
+  const focused = () => page.evaluate(() => document.activeElement.closest('.shop-item')?.querySelector('.shop-name').textContent);
+  const names = await page.locator('.shop-item .shop-name').allTextContents();
+  assert.equal(await focused(), names[0]);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focused(), names[1]);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focused(), names[0], 'stops at the first');
+  await page.keyboard.press('Space');
+  for (let i = 0; i < 30 && !db.tables.shopping_items.find((x) => x.name === names[0]).done; i++) await page.waitForTimeout(100);
+  assert.equal(db.tables.shopping_items.find((x) => x.name === names[0]).done, true);
+  // From an item, A goes back to the box.
+  await page.keyboard.press('KeyA');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.shop-add .input')), true);
+  // In the add box the arrows are the box's own.
+  await page.locator('.shop-add .input').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.shop-add .input')), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+  const phone = await open(390, items);
+  await phone.page.waitForSelector('.shop-item');
+  assert.equal(await phone.page.locator('.shop-keys').count(), 0);
+  await phone.page.close();
+});
