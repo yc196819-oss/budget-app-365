@@ -4,6 +4,7 @@ import { isLongTerm, investmentValue, gain, changeWhen } from '../../domain/asse
 import { flowsIn, performance, freshness, agoText } from '../../domain/portfolio.js';
 import { PortfolioCard } from './PortfolioCard.js';
 import { WorthChart } from './WorthChart.js';
+import { feeCost, studyLiquidity, monthsText } from '../../domain/longterm.js';
 import { AssetRow } from './AssetRow.js';
 import { saveRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
@@ -34,11 +35,22 @@ function Section({ title, list, market, onOpen, empty, addLabel, kind }) {
           const sub2 = [
             g ? (g.amount >= 0 ? 'רווח ' : 'הפסד ') + money(Math.abs(g.amount)) + ' (' + Math.abs(g.pct).toFixed(1) + '%)' : null,
             perf && perf.yearly ? (perf.rate >= 0 ? '' : '−') + Math.abs(perf.rate).toFixed(1) + '% בשנה' : null,
-            fresh && (fresh.stale || fresh.days > 45) ? agoText(fresh.days) : null
+            fresh && (fresh.stale || fresh.days > 45) ? agoText(fresh.days) : null,
+            ...(isLongTerm(i) ? longTermFacts(i) : [])
           ].filter(Boolean).join(' · ');
           return html`<${AssetRow} key=${i.id} icon=${isLongTerm(i) ? '☂️' : '📈'} title=${i.name} sub=${sub} sub2=${sub2 || null} amount=${money(v.value)} onClick=${() => onOpen('investment', i.id)} />`;
         })}</div>`}
   </section>`;
+}
+
+// A pension or study fund's line: when a study fund is tax-free, and the fees.
+function longTermFacts(i) {
+  const liq = studyLiquidity(i);
+  const c = feeCost(i);
+  return [
+    liq ? (liq.liquid ? 'נזילה' : 'נזילה בעוד ' + monthsText(liq.monthsLeft)) : null,
+    c ? 'דמי ניהול ' + money(c.year) + ' בשנה' : null
+  ];
 }
 
 const MONTHS = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];

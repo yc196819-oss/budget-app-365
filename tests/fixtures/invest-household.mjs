@@ -6,7 +6,8 @@
 // - an Israeli fund typed by hand: 100,000 put in, worth 130,000, the value
 //   written a year ago (the lines start long after the fund did);
 // - live symbols in dollars, euro and London pence;
-// - a pension and a study fund.
+// - a pension (2% of deposits, 0.3% of the balance) and a study fund that
+//   turns tax-free in about nine months.
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
@@ -34,8 +35,8 @@ export function investHousehold(db, today = new Date()) {
     { id: 'i2', household_id: hid, name: 'S&P 500', asset_type: 'מניות/ETF', symbol: 'SPY', units: 20, currency: 'USD', cost: 38000, current_value: 0, created_at: '2024-01-10T00:00:00Z', buy_date: '2024-01-10' },
     { id: 'i3', household_id: hid, name: 'עולמי באירו', asset_type: 'מניות/ETF', symbol: 'VWCE.DE', units: 30, currency: 'EUR', cost: 14000, current_value: 0, created_at: '2024-06-01T00:00:00Z', buy_date: '2024-06-01' },
     { id: 'i4', household_id: hid, name: 'לונדון בדוי', asset_type: 'מניות/ETF', symbol: 'VUSA.L', units: 10, currency: 'GBP', cost: 3500, current_value: 0, created_at: '2025-02-01T00:00:00Z', buy_date: '2025-02-01' },
-    { id: 'i5', household_id: hid, name: 'קרן פנסיה בדויה', asset_type: 'פנסיה/השתלמות', currency: 'ILS', cost: 0, current_value: 240000, value_updated_at: new Date(today.getFullYear(), today.getMonth() - 2, 1).toISOString(), created_at: '2020-01-01T00:00:00Z' },
-    { id: 'i6', household_id: hid, name: 'קרן השתלמות בדויה', asset_type: 'פנסיה/השתלמות', currency: 'ILS', cost: 60000, current_value: 85000, value_updated_at: new Date(today.getFullYear(), today.getMonth() - 1, 1).toISOString(), created_at: '2021-09-01T00:00:00Z' }
+    { id: 'i5', household_id: hid, name: 'קרן פנסיה בדויה', asset_type: 'פנסיה/השתלמות', currency: 'ILS', cost: 0, current_value: 240000, value_updated_at: new Date(today.getFullYear(), today.getMonth() - 2, 1).toISOString(), created_at: '2020-01-01T00:00:00Z', buy_date: '2012-05-01', fee_deposit: 2, fee_balance: 0.3, monthly_deposit: 3000 },
+    { id: 'i6', household_id: hid, name: 'קרן השתלמות בדויה', asset_type: 'פנסיה/השתלמות', currency: 'ILS', cost: 60000, current_value: 85000, value_updated_at: new Date(today.getFullYear(), today.getMonth() - 1, 1).toISOString(), created_at: '2021-09-01T00:00:00Z', buy_date: iso(new Date(today.getFullYear() - 6, today.getMonth() + 9, 1)), fee_deposit: null, fee_balance: 0.7, monthly_deposit: 1500 }
   ];
   db.tables.investment_snapshots = investSnapshots(hid, today);
   db.tables.installments = db.tables.installments || [];
