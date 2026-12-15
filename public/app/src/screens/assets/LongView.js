@@ -1,6 +1,6 @@
 import { html } from '../../lib/html.js';
 import { money } from '../../domain/format.js';
-import { isLongTerm, investmentValue, gain } from '../../domain/assets.js';
+import { isLongTerm, investmentValue, gain, changeWhen } from '../../domain/assets.js';
 import { AssetRow } from './AssetRow.js';
 import { saveRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
@@ -23,7 +23,7 @@ function Section({ title, list, market, onOpen, empty, addLabel, kind }) {
           const v = investmentValue(i, market);
           const g = gain(i, v.value);
           if (i.derived) return html`<${AssetRow} key=${i.id} icon="📈" title=${i.name} sub="לפי ההפקדות, מתעדכן לבד · לעדכן כמה שווה היום" amount=${money(v.value)} onClick=${() => claim(i, onOpen)} />`;
-          const sub = [i.asset_type, i.fromDeposits ? 'ההפקדות מתעדכנות לבד' : null, v.live ? 'מחיר חי' + (v.changePct != null ? ' · היום ' + (v.changePct >= 0 ? '+' : '') + v.changePct.toFixed(1) + '%' : '') : null,
+          const sub = [i.asset_type, i.fromDeposits ? 'ההפקדות מתעדכנות לבד' : null, v.live ? 'מחיר חי' + (v.changePct != null ? ' · ' + changeWhen(v.at) + ' ' + (v.changePct >= 0 ? '+' : '') + v.changePct.toFixed(1) + '%' : '') : null,
             g ? (g.amount >= 0 ? 'רווח ' : 'הפסד ') + money(g.amount) + ' (' + Math.abs(g.pct).toFixed(1) + '%)' : null].filter(Boolean).join(' · ');
           return html`<${AssetRow} key=${i.id} icon=${isLongTerm(i) ? '☂️' : '📈'} title=${i.name} sub=${sub} amount=${money(v.value)} onClick=${() => onOpen('investment', i.id)} />`;
         })}</div>`}
