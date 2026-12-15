@@ -60,6 +60,9 @@ export function xirr(flows) {
 // what was typed as put in beyond them, on the day it was bought (or added).
 // [] when nothing is known about what was put in.
 export function flowsIn(inv) {
+  // With buys and sells written, they tell the whole story (the first one
+  // opens the position as it was).
+  if (inv.trades && inv.trades.length) return tradeFlows(inv.trades);
   const lines = (inv.lines || []).filter((l) => dayOf(l.date) && num(l.amount) > 0).map((l) => ({ date: dayOf(l.date), amount: num(l.amount) }));
   const fromLines = lines.reduce((s, l) => s + l.amount, 0);
   const extra = Math.round((num(inv.cost) - fromLines) * 100) / 100;
@@ -73,15 +76,18 @@ export function flowsIn(inv) {
 // rate is the yearly money-weighted return when the money has been in for a
 // year or more (yearly: true); under a year it is the return for the period.
 // null when what was put in is not known.
+// Money in is positive, money taken out (a sale) negative.
 export function performance(ins, value, today = new Date()) {
-  const flows = ins.filter((f) => f.amount > 0);
-  const put = flows.reduce((s, f) => s + f.amount, 0);
-  if (!(put > 0)) return null;
-  const since = flows.map((f) => f.date).sort()[0];
+  const flows = ins.filter((f) => f.amount !== 0 && dayOf(f.date));
+  const paid = flows.reduce((s, f) => s + Math.max(0, f.amount), 0);
+  const got = flows.reduce((s, f) => s + Math.max(0, -f.amount), 0);
+  if (!(paid > 0)) return null;
+  const put = paid - got;
+  const since = flows.filter((f) => f.amount > 0).map((f) => f.date).sort()[0];
   const end = isoOf(today);
   const days = (toTime(end) - toTime(since)) / DAY;
-  const g = value - put;
-  const base = { gain: g, pct: (g / put) * 100, put, since, days };
+  const g = value + got - paid;
+  const base = { gain: g, pct: (g / paid) * 100, put, since, days };
   if (days >= 365) {
     const r = xirr([...flows.map((f) => ({ date: f.date, amount: -f.amount })), { date: end, amount: value }]);
     if (r !== null) return { ...base, rate: r * 100, yearly: true };
@@ -174,7 +180,8 @@ export function portfolio(investments = [], market = null, today = new Date()) {
     .reduce((s, r) => s + (r.value * r.changePct) / (100 + r.changePct), 0);
   // Tax if everything were sold today (losses offset gains).
   const taxable = known.filter((r) => !/השתלמות/.test(String(r.inv.asset_type || '') + ' ' + String(r.inv.name || '')));
-  const net = taxable.reduce((s, r) => s + (r.value - r.perf.put), 0);
+  // The gain still in it: over the average cost when trades are written.
+  const net = taxable.reduce((s, r) => s + (r.value - (r.inv.trades && r.inv.trades.length ? position(r.inv.trades).cost : r.perf.put)), 0);
   const tax = net > 0 ? net * CAPITAL_GAINS_TAX : 0;
   const byGroup = parts(rows, (r) => r.group, (k) => GROUP_LABEL[k]);
   const byCurrency = parts(rows, (r) => r.currency, (k) => CURRENCY_LABEL[k] || k);
@@ -246,4 +253,54 @@ export function thin(points, max = 120) {
   const step = (points.length - 1) / (max - 1);
   for (let k = 0; k < max; k++) out.push(points[Math.round(k * step)]);
   return out;
+}
+
+// ── buys and sells ──────────────────────────────────────────────────────
+// A trade (table investment_trades): { trade_date, side: 'buy' | 'sell',
+// units, price (in the quote's own unit: dollars, agorot, pence), fx
+// (shekels for one such unit), fees (shekels) }.
+export const tradeShekels = (t) => num(t.units) * num(t.price) * (num(t.fx) || 1);
+
+// Money in (a buy, with its fees) and out (a sale, less its fees), in shekels.
+export function tradeFlows(trades = []) {
+  return trades.filter((t) => dayOf(t.trade_date) && num(t.units) > 0)
+    .map((t) => ({ date: dayOf(t.trade_date), amount: t.side === 'sell' ? -(tradeShekels(t) - num(t.fees)) : tradeShekels(t) + num(t.fees) }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+// A position after one trade, at average cost: a buy adds its units and its
+// cost (fees included); a sale takes out units at the average cost so far,
+// and what it made over that cost (less its fees) is the realised gain.
+// { units, cost, realized } or { error } when selling more than there is.
+export function applyTrade(pos, t) {
+  const units = num(pos.units), cost = num(pos.cost), u = num(t.units);
+  if (!(u > 0) || !(num(t.price) > 0)) return { error: 'missing' };
+  if (t.side === 'sell') {
+    if (u > units + 1e-9) return { error: 'too-many' };
+    const avg = units > 0 ? cost / units : 0;
+    const left = Math.max(0, units - u);
+    return { units: left, cost: left > 1e-9 ? cost - avg * u : 0, realized: tradeShekels(t) - num(t.fees) - avg * u };
+  }
+  return { units: units + u, cost: cost + tradeShekels(t) + num(t.fees), realized: 0 };
+}
+
+// All the trades of one investment, oldest first, as a position:
+// { units, cost, realized, avg }.
+export function position(trades = []) {
+  let pos = { units: 0, cost: 0, realized: 0 };
+  for (const t of trades.slice().sort((a, b) => (a.trade_date < b.trade_date ? -1 : a.trade_date > b.trade_date ? 1 : 0))) {
+    const next = applyTrade(pos, t);
+    if (next.error) continue;
+    pos = { units: next.units, cost: next.cost, realized: pos.realized + next.realized };
+  }
+  return { ...pos, avg: pos.units > 0 ? pos.cost / pos.units : 0 };
+}
+
+// The trade that opens a position written before trades existed: what is
+// held, bought on its buy date at what was typed as put in.
+export function openingTrade(inv, fx = 1) {
+  const units = num(inv.units), cost = num(inv.cost);
+  if (!(units > 0) || !(cost > 0)) return null;
+  const rate = num(fx) || 1;
+  return { investment_id: inv.id, trade_date: dayOf(inv.buy_date) || dayOf(inv.created_at) || isoOf(new Date()), side: 'buy', units, price: cost / units / rate, fx: rate, fees: 0, note: 'פתיחה: מה שהיה לפני שנרשמו קניות' };
 }

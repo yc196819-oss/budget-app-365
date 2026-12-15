@@ -17,6 +17,7 @@ import { PropertiesView, propertiesTotals } from './PropertiesView.js';
 import { PropertySheet } from './PropertySheet.js';
 import { useProperties } from '../../data/property.js';
 import { useSnapshots } from '../../data/snapshots.js';
+import { useTrades } from '../../data/trades.js';
 
 const VIEWS = [{ key: 'daily', label: 'יומיומי' }, { key: 'long', label: 'לטווח ארוך' }];
 // Apartments and mortgages: for now on the owner's board only.
@@ -33,6 +34,7 @@ export function AssetsScreen({ data, userId, owner = false }) {
   const props = useProperties(owner ? data.hid : null);
   // The nightly worth, only once the long-term view is open.
   const snapshots = useSnapshots(view === 'long' && data.status === 'ready' && data.investments.length ? data.hid : null);
+  const trades = useTrades(view === 'long' && data.status === 'ready' && data.investments.some((i) => i.symbol) ? data.hid : null);
   const { market, error: marketError } = useMarket(data.status === 'ready' ? symbolsOf(data.investments) : []);
 
   if (data.status === 'loading' || data.status === 'idle') return html`<${Loading} label="טוען…" />`;
@@ -47,7 +49,9 @@ export function AssetsScreen({ data, userId, owner = false }) {
   const deposits = investDeposits(data.txs, data.categories, today);
   // The investments with what the lines say: deposits kept up to date, and
   // places money went to listed on their own.
-  const investments = withDeposits(data.investments, deposits.places);
+  // Each investment with its buys and sells, when any were written.
+  const withTrades = trades.list.length ? data.investments.map((i) => { const t = trades.list.filter((x) => x.investment_id === i.id); return t.length ? { ...i, trades: t } : i; }) : data.investments;
+  const investments = withDeposits(withTrades, deposits.places);
   const s = summary({ ...data, investments, market, today, properties: owner && props.status === 'ready' ? props.list : [] });
   const pf = portfolio(investments, market, today);
   const open = (kind, id = null) => setSheet({ kind, id });
@@ -63,7 +67,7 @@ export function AssetsScreen({ data, userId, owner = false }) {
         ? html`<${PropertiesView} props=${props} today=${today} onOpen=${open} txs=${allTxs} accounts=${data.accounts} />`
         : html`<${LongView} data=${data} investments=${investments} pf=${pf} snapshots=${snapshots} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
     ${sheet && sheet.kind === 'account' && html`<${AccountSheet} account=${find(data.accounts)} onClose=${close} />`}
-    ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} onClose=${close} />`}
+    ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} trades=${sheet.id ? trades.list.filter((t) => t.investment_id === sheet.id) : []} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} onClose=${close} />`}
     ${sheet && sheet.kind === 'card' && html`<${CardSheet} card=${find(data.cards)} accounts=${data.accounts} members=${data.members} userId=${userId} onClose=${close} />`}
     ${sheet && sheet.kind === 'loan' && html`<${LoanSheet} loan=${find(data.loans)} today=${today} onClose=${close} />`}
     ${owner && sheet && sheet.kind === 'property' && html`<${PropertySheet} property=${find(props.list)} txs=${allTxs} accounts=${data.accounts} onClose=${close} />`}

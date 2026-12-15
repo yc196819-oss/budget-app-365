@@ -2220,6 +2220,15 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .pf-legend i { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid var(--accent); }
 .pf-legend i.pf-key-put { border-top: 1.5px dashed var(--muted); }
 
+/* Buys and sells of one investment (its sheet). */
+.trade-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.trade-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.trade-list li:last-child { border-bottom: 0; }
+.trade-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.trade-main small { flex-basis: 100%; font-size: 12px; }
+.trade-del { width: 44px; height: 44px; font-size: 20px; color: var(--muted); }
+.trade-form { border: 1px solid var(--line); }
+
 /* A plan card that can be closed (a holiday that does not interest you). */
 .plan-wrap { position: relative; }
 .plan-wrap .plan-card { width: 100%; padding-inline-end: 48px; }

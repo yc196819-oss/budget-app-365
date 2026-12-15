@@ -251,6 +251,8 @@ export function withDeposits(investments = [], places = []) {
     const p = places.find((x) => !used.has(x.name) && samePlace(i.name, x.name));
     if (!p) return i;
     used.add(p.name);
+    // Buys and sells written: they hold what was put in (portfolio.js).
+    if (i.trades && i.trades.length) return { ...i, fromDeposits: true, lines: p.lines };
     const stamp = i.value_updated_at || i.created_at;
     const since = stamp ? String(stamp).slice(0, 10) : null;
     const after = since ? round2(p.lines.filter((l) => l.date > since).reduce((s, l) => s + l.amount, 0)) : 0;

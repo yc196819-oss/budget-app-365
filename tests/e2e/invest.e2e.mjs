@@ -72,3 +72,48 @@ test('worth over time: a line from the nightly worth, a range to pick, and what 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('buys and sells: the first one opens the position, a sale books its gain, units and cost follow', async () => {
+  const { page, db, errors } = await open();
+  await page.locator('.row', { hasText: 'S&P 500' }).click();
+  await page.click('.sheet >> text=+ קנייה או מכירה');
+  await page.click('.trade-form >> text=מכירה');
+  const inputs = page.locator('.trade-form input[inputmode="decimal"]');
+  await inputs.nth(0).fill('25');
+  await page.waitForSelector('.trade-form [role="alert"]');
+  assert.equal(await page.locator('.trade-form .btn').isDisabled(), true, 'cannot sell more than 20');
+  await inputs.nth(0).fill('5');
+  assert.equal(await inputs.nth(1).inputValue(), '600', 'the price starts at the live one');
+  assert.equal(await inputs.nth(2).inputValue(), '3.7', 'and the rate at the live one');
+  await page.click('.trade-form >> text=לרשום מכירה');
+  await page.waitForSelector('.toast');
+  assert.match(await page.locator('.toast').textContent(), /רווח שמומש: ₪1,600/);
+  const trades = db.tables.investment_trades.filter((t) => t.investment_id === 'i2');
+  assert.deepEqual(trades.map((t) => t.side), ['buy', 'sell']);
+  assert.match(trades[0].note, /פתיחה/);
+  const inv = db.tables.investments.find((i) => i.id === 'i2');
+  assert.equal(inv.units, 15);
+  assert.equal(inv.cost, 28500);
+  assert.equal(await page.locator('.trade-list li').count(), 2);
+  assert.match(await page.locator('.trades').textContent(), /מחזיקים 15 יחידות/);
+  // The form no longer edits units or cost by hand.
+  assert.match(await page.locator('.sheet').textContent(), /מתעדכנים לפי הקניות והמכירות/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('a trade is deleted only on a second tap, and units follow', async () => {
+  const { page, db } = await open();
+  await page.locator('.row', { hasText: 'S&P 500' }).click();
+  await page.click('.sheet >> text=+ קנייה או מכירה');
+  await page.locator('.trade-form input[inputmode="decimal"]').nth(0).fill('2');
+  await page.click('.trade-form >> text=לרשום קנייה');
+  await page.waitForSelector('.trade-list li >> nth=1');
+  assert.equal(db.tables.investments.find((i) => i.id === 'i2').units, 22);
+  await page.locator('.trade-del').first().click();
+  assert.equal(db.tables.investment_trades.length, 2, 'not yet');
+  await page.click('.trade-list >> text=למחוק?');
+  await page.waitForFunction(() => document.querySelectorAll('.trade-list li').length === 1);
+  assert.equal(db.tables.investments.find((i) => i.id === 'i2').units, 20);
+  await page.close();
+});

@@ -158,3 +158,53 @@ test('thin keeps the first and the last', () => {
   assert.equal(out[0].k, 0);
   assert.equal(out[49].k, 499);
 });
+
+// ── stage 4: buys and sells ──
+import { applyTrade, position, tradeFlows, openingTrade } from '../public/app/src/domain/portfolio.js';
+
+test('trades: average cost, a sale takes out units at that cost and books the gain', () => {
+  let p = applyTrade({ units: 0, cost: 0 }, { side: 'buy', units: 10, price: 100, fx: 4, fees: 10 });
+  assert.deepEqual(p, { units: 10, cost: 4010, realized: 0 });
+  p = applyTrade(p, { side: 'buy', units: 10, price: 120, fx: 4, fees: 10 });
+  assert.equal(p.cost, 8820);
+  p = applyTrade(p, { side: 'sell', units: 5, price: 150, fx: 4, fees: 10 });
+  assert.equal(p.units, 15);
+  near(p.cost, 8820 * 15 / 20);
+  near(p.realized, 5 * 150 * 4 - 10 - 5 * 441);
+  assert.deepEqual(applyTrade(p, { side: 'sell', units: 16, price: 1, fx: 1 }), { error: 'too-many' });
+  assert.deepEqual(applyTrade(p, { side: 'buy', units: 0, price: 1 }), { error: 'missing' });
+  // Selling everything leaves nothing (no rounding crumbs).
+  assert.equal(applyTrade({ units: 3, cost: 300 }, { side: 'sell', units: 3, price: 200, fx: 1 }).cost, 0);
+});
+
+test('position from trades in any order; flows: buys in, sales out', () => {
+  const trades = [
+    { trade_date: '2026-03-01', side: 'sell', units: 2, price: 150, fx: 1, fees: 0 },
+    { trade_date: '2025-01-01', side: 'buy', units: 10, price: 100, fx: 1, fees: 5 }
+  ];
+  const pos = position(trades);
+  assert.equal(pos.units, 8);
+  near(pos.cost, 1005 * 0.8);
+  near(pos.realized, 300 - 201);
+  near(pos.avg, 100.5);
+  assert.deepEqual(tradeFlows(trades), [{ date: '2025-01-01', amount: 1005 }, { date: '2026-03-01', amount: -300 }]);
+  const perf = performance(tradeFlows(trades), 8 * 120, new Date(2026, 11, 15));
+  near(perf.gain, 960 + 300 - 1005);
+  assert.equal(perf.yearly, true);
+});
+
+test('an investment with trades: its return follows the trades, not the typed cost', () => {
+  const inv = { id: 'a', name: 'S&P בדוי', asset_type: 'מניות/ETF', symbol: 'SPY', units: 8, cost: 999999, buy_date: '2025-01-01',
+    trades: [{ trade_date: '2025-01-01', side: 'buy', units: 10, price: 100, fx: 1, fees: 0 }, { trade_date: '2026-03-01', side: 'sell', units: 2, price: 150, fx: 1, fees: 0 }] };
+  const pf = portfolio([inv], { usdIls: 1, quotes: { SPY: { price: 120, currency: 'USD' } } }, new Date(2026, 11, 15));
+  near(pf.perf.gain, 960 + 300 - 1000);
+  near(pf.tax, (960 - 800) * 0.25, 1e-9);
+});
+
+test('opening trade: what was held before trades, at what was typed', () => {
+  const t = openingTrade({ id: 'a', units: 20, cost: 38000, buy_date: '2024-01-10' }, 3.8);
+  assert.equal(t.side, 'buy');
+  assert.equal(t.trade_date, '2024-01-10');
+  near(t.units * t.price * t.fx, 38000);
+  assert.equal(openingTrade({ id: 'a', units: 0, cost: 5 }), null);
+});
