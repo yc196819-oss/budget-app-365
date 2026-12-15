@@ -66,3 +66,21 @@ export function investSnapshots(hid, today = new Date(), days = 400) {
   }
   return out;
 }
+
+// Made-up monthly closes for the benchmark comparison: ten years up to this
+// month, an index growing about 9% a year (in dollars) and one about 6% (in
+// shekels), the dollar between 3.5 and 3.9.
+export function investHistory(today = new Date()) {
+  const months = [];
+  for (let k = 119; k >= 0; k--) {
+    const d = new Date(today.getFullYear(), today.getMonth() - k, 1);
+    months.push({ m: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), k: 119 - k });
+  }
+  return {
+    benchmarks: {
+      sp500: { label: 'S&P 500', currency: 'USD', months: months.map(({ m, k }) => ({ m, c: Math.round(2000 * Math.pow(1.09, k / 12) * 100) / 100 })) },
+      ta125: { label: 'ת״א 125', currency: 'ILS', months: months.map(({ m, k }) => ({ m, c: Math.round(1400 * Math.pow(1.06, k / 12) * 100) / 100 })) }
+    },
+    usdIls: months.map(({ m, k }) => ({ m, c: Math.round((3.7 + 0.2 * Math.sin(k / 9)) * 1000) / 1000 }))
+  };
+}

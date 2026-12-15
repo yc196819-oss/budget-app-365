@@ -4,8 +4,8 @@ import { useState } from 'preact/hooks';
 import { Segmented } from '../../components/Segmented.js';
 import { routeView } from '../../domain/routes.js';
 import { summary, symbolsOf, investDeposits, withDeposits } from '../../domain/assets.js';
-import { useMarket } from '../../data/market.js';
-import { portfolio } from '../../domain/portfolio.js';
+import { useMarket, useBenchmarks } from '../../data/market.js';
+import { portfolio, benchmark } from '../../domain/portfolio.js';
 import { AssetsHero } from './AssetsHero.js';
 import { DailyView } from './DailyView.js';
 import { LongView } from './LongView.js';
@@ -36,6 +36,7 @@ export function AssetsScreen({ data, userId, owner = false }) {
   // The nightly worth, only once the long-term view is open.
   const snapshots = useSnapshots(view === 'long' && data.status === 'ready' && data.investments.length ? data.hid : null);
   const trades = useTrades(view === 'long' && data.status === 'ready' && data.investments.some((i) => i.symbol) ? data.hid : null);
+  const benchData = useBenchmarks(view === 'long' && data.status === 'ready' && data.investments.length > 0);
   const { market, error: marketError } = useMarket(data.status === 'ready' ? symbolsOf(data.investments) : []);
 
   if (data.status === 'loading' || data.status === 'idle') return html`<${Loading} label="טוען…" />`;
@@ -55,6 +56,12 @@ export function AssetsScreen({ data, userId, owner = false }) {
   const investments = withDeposits(withTrades, deposits.places);
   const s = summary({ ...data, investments, market, today, properties: owner && props.status === 'ready' ? props.list : [] });
   const pf = portfolio(investments, market, today);
+  // The same money in an index, for the investments where what went in is known.
+  const known = pf.rows.filter((r) => r.perf);
+  const flows = known.flatMap((r) => r.ins).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const bench = benchData && flows.length && pf.perf
+    ? Object.entries(benchData.benchmarks || {}).map(([key, h]) => ({ key, label: h.label, ...(benchmark(flows, h, benchData.usdIls, today) || {}) })).filter((b) => b.perf)
+    : [];
   const open = (kind, id = null) => setSheet({ kind, id });
   const close = () => setSheet(null);
   const find = (list) => (sheet && sheet.id ? list.find((r) => r.id === sheet.id) : null);
@@ -66,7 +73,7 @@ export function AssetsScreen({ data, userId, owner = false }) {
       ? html`<${DailyView} data=${data} today=${today} onOpen=${open} userId=${userId} />`
       : view === 'homes'
         ? html`<${PropertiesView} props=${props} today=${today} onOpen=${open} txs=${allTxs} accounts=${data.accounts} />`
-        : html`<${LongView} data=${data} investments=${investments} pf=${pf} snapshots=${snapshots} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
+        : html`<${LongView} data=${data} investments=${investments} pf=${pf} bench=${bench} snapshots=${snapshots} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
     ${sheet && sheet.kind === 'account' && html`<${AccountSheet} account=${find(data.accounts)} onClose=${close} />`}
     ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} trades=${sheet.id ? trades.list.filter((t) => t.investment_id === sheet.id) : []} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} feeCols=${hasFeeColumns(data.investments)} onClose=${close} />`}
     ${sheet && sheet.kind === 'card' && html`<${CardSheet} card=${find(data.cards)} accounts=${data.accounts} members=${data.members} userId=${userId} onClose=${close} />`}

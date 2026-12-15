@@ -77,11 +77,11 @@ function Deposits({ d }) {
   </section>`;
 }
 
-export function LongView({ data, investments = data.investments, market, marketError, onOpen, deposits = null, pf = null, snapshots = null }) {
+export function LongView({ data, investments = data.investments, market, marketError, onOpen, deposits = null, pf = null, snapshots = null, bench = [] }) {
   const inv = investments.filter((i) => !isLongTerm(i));
   const pension = investments.filter(isLongTerm);
   return html`<div class="stack">
-    <${PortfolioCard} pf=${pf} />
+    <${PortfolioCard} pf=${pf} bench=${bench} />
     ${snapshots && html`<${WorthChart} pf=${pf} snapshots=${snapshots} />`}
     ${deposits && html`<${Deposits} d=${deposits} />`}
     <${Section} title="השקעות" kind="investment" list=${inv} market=${market} onOpen=${onOpen} addLabel="+ השקעה" empty="עוד אין השקעות. אפשר להוסיף קרן, מניה או תיק, עם סימול למחיר חי או עם שווי ידני." />

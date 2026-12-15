@@ -304,3 +304,31 @@ export function openingTrade(inv, fx = 1) {
   const rate = num(fx) || 1;
   return { investment_id: inv.id, trade_date: dayOf(inv.buy_date) || dayOf(inv.created_at) || isoOf(new Date()), side: 'buy', units, price: cost / units / rate, fx: rate, fees: 0, note: 'פתיחה: מה שהיה לפני שנרשמו קניות' };
 }
+
+// ── what if the same money had gone into an index ──────────────────────
+// hist: { months: [{ m: 'YYYY-MM', c }], currency } and, for a dollar index,
+// usd: [{ m, c }] (shekels for a dollar). Every flow buys (or sells) the
+// index at its month's close; today it is worth units × the last close.
+// { value, perf } or null when the history does not reach back to the
+// first flow. A price index, without dividends: a little below the real one.
+export function benchmark(flows, hist, usd = null, today = new Date()) {
+  if (!hist || !Array.isArray(hist.months) || !hist.months.length || !flows.length) return null;
+  const price = new Map(hist.months.map((x) => [x.m, x.c]));
+  const rate = new Map((usd || []).map((x) => [x.m, x.c]));
+  const dollar = hist.currency === 'USD';
+  const lastM = hist.months[hist.months.length - 1].m;
+  const near = (map, m) => { if (map.has(m)) return map.get(m); const keys = [...map.keys()].filter((k) => k <= m).sort(); return keys.length ? map.get(keys[keys.length - 1]) : null; };
+  let units = 0;
+  for (const f of flows) {
+    const m = f.date.slice(0, 7);
+    if (m < hist.months[0].m) return null;
+    const p = near(price, m);
+    const fx = dollar ? near(rate, m) : 1;
+    if (!(p > 0) || !(fx > 0)) return null;
+    units += f.amount / (p * fx);
+  }
+  const fxNow = dollar ? near(rate, lastM) : 1;
+  if (!(fxNow > 0)) return null;
+  const value = units * near(price, lastM) * fxNow;
+  return { value, perf: performance(flows, value, today) };
+}
