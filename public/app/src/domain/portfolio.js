@@ -196,3 +196,54 @@ export function portfolio(investments = [], market = null, today = new Date()) {
     notes
   };
 }
+
+// ── worth over time ─────────────────────────────────────────────────────
+// The server writes the investments' worth every night (investment_snapshots:
+// { snap_date, total_ils, detail: [{ id, value }] }). This turns those nights
+// into the portfolio's line: pension and study funds left out (they have
+// their own section), places known only from the deposits valued as what was
+// put in by that night (the server does not know them), and today's point
+// as the screen shows it. Next to it, what was put in by each night, so the
+// change splits into "you deposited" and "the market moved".
+export const RANGES = [
+  { key: '3m', label: '3 חודשים', months: 3 },
+  { key: '1y', label: 'שנה', months: 12 },
+  { key: 'all', label: 'הכול', months: null }
+];
+
+export function valueHistory(snapshots = [], pf, range = '1y', today = new Date()) {
+  if (!pf || !pf.count) return null;
+  const rows = pf.rows;
+  const ids = new Set(rows.filter((r) => !r.inv.derived).map((r) => r.inv.id));
+  const derived = rows.filter((r) => r.inv.derived);
+  const allIns = rows.flatMap((r) => r.ins).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const putBy = (d) => allIns.reduce((s, f) => (f.date <= d ? s + f.amount : s), 0);
+  const derivedBy = (d) => derived.reduce((s, r) => s + r.ins.reduce((t, f) => (f.date <= d ? t + f.amount : t), 0), 0);
+  const end = isoOf(today);
+  const r = RANGES.find((x) => x.key === range) || RANGES[1];
+  const start = r.months ? isoOf(new Date(today.getFullYear(), today.getMonth() - r.months, today.getDate())) : '0000-00-00';
+  const points = [];
+  for (const s of snapshots) {
+    const d = dayOf(s.snap_date);
+    if (!d || d < start || d >= end || !Array.isArray(s.detail)) continue;
+    const mine = s.detail.filter((x) => x && ids.has(x.id));
+    if (!mine.length && !derived.length) continue;
+    points.push({ date: d, value: mine.reduce((t, x) => t + num(x.value), 0) + derivedBy(d), put: putBy(d) });
+  }
+  points.sort((a, b) => (a.date < b.date ? -1 : 1));
+  points.push({ date: end, value: pf.value, put: putBy(end), today: true });
+  if (points.length < 2) return { points, enough: false, range: r.key };
+  const first = points[0], last = points[points.length - 1];
+  const change = last.value - first.value;
+  const deposited = last.put - first.put;
+  return { points, enough: true, range: r.key, from: first.date, change, deposited, market: change - deposited };
+}
+
+// Fewer points for drawing: the first, the last, and evenly between.
+export function thin(points, max = 120) {
+  if (points.length <= max) return points;
+  const out = [];
+  const step = (points.length - 1) / (max - 1);
+  for (let k = 0; k < max; k++) out.push(points[Math.round(k * step)]);
+  return out;
+}

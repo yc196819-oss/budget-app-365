@@ -16,6 +16,7 @@ import { CardSheet } from './CardSheet.js';
 import { PropertiesView, propertiesTotals } from './PropertiesView.js';
 import { PropertySheet } from './PropertySheet.js';
 import { useProperties } from '../../data/property.js';
+import { useSnapshots } from '../../data/snapshots.js';
 
 const VIEWS = [{ key: 'daily', label: 'יומיומי' }, { key: 'long', label: 'לטווח ארוך' }];
 // Apartments and mortgages: for now on the owner's board only.
@@ -30,6 +31,8 @@ export function AssetsScreen({ data, userId, owner = false }) {
   const [sheet, setSheet] = useState(null);
   // Loaded only for the owner (everyone else never asks for the table).
   const props = useProperties(owner ? data.hid : null);
+  // The nightly worth, only once the long-term view is open.
+  const snapshots = useSnapshots(view === 'long' && data.status === 'ready' && data.investments.length ? data.hid : null);
   const { market, error: marketError } = useMarket(data.status === 'ready' ? symbolsOf(data.investments) : []);
 
   if (data.status === 'loading' || data.status === 'idle') return html`<${Loading} label="טוען…" />`;
@@ -58,7 +61,7 @@ export function AssetsScreen({ data, userId, owner = false }) {
       ? html`<${DailyView} data=${data} today=${today} onOpen=${open} userId=${userId} />`
       : view === 'homes'
         ? html`<${PropertiesView} props=${props} today=${today} onOpen=${open} txs=${allTxs} accounts=${data.accounts} />`
-        : html`<${LongView} data=${data} investments=${investments} pf=${pf} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
+        : html`<${LongView} data=${data} investments=${investments} pf=${pf} snapshots=${snapshots} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
     ${sheet && sheet.kind === 'account' && html`<${AccountSheet} account=${find(data.accounts)} onClose=${close} />`}
     ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} onClose=${close} />`}
     ${sheet && sheet.kind === 'card' && html`<${CardSheet} card=${find(data.cards)} accounts=${data.accounts} members=${data.members} userId=${userId} onClose=${close} />`}

@@ -2204,6 +2204,21 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .pf-parts li { display: grid; grid-template-columns: minmax(0, 9.5em) 1fr 3em; align-items: center; gap: 10px; }
 .pf-parts .pf-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-parts b { text-align: left; }
+.pf-chart { gap: 10px; }
+.pf-ranges { gap: 6px; }
+.pf-chart-sum { font-size: 13px; color: var(--muted); line-height: 1.55; }
+.pf-chart-sum b { color: var(--text); }
+.pf-plot { position: relative; height: 120px; }
+.pf-plot svg { display: block; width: 100%; height: 120px; overflow: visible; }
+.pf-base { stroke: var(--line); stroke-width: 1; }
+.pf-area { fill: var(--accent-tint); }
+.pf-value { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.pf-put { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.pf-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
+.pf-legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); }
+.pf-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pf-legend i { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid var(--accent); }
+.pf-legend i.pf-key-put { border-top: 1.5px dashed var(--muted); }
 
 /* A plan card that can be closed (a holiday that does not interest you). */
 .plan-wrap { position: relative; }

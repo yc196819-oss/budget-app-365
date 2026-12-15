@@ -56,3 +56,19 @@ test('an investment sheet shows where it stands; delete asks first', async () =>
   assert.equal(db.tables.investments.some((i) => i.id === 'i2'), false);
   await page.close();
 });
+
+test('worth over time: a line from the nightly worth, a range to pick, and what the market added', async () => {
+  const { page, errors } = await open();
+  await page.waitForSelector('.pf-chart svg');
+  const chart = await page.locator('.pf-chart').textContent();
+  assert.match(chart, /מאז/);
+  assert.match(chart, /הפקדות/);
+  const label = await page.locator('.pf-chart svg').getAttribute('aria-label');
+  assert.match(label, /שווי התיק מ-/);
+  const yearPts = (await page.locator('.pf-value').getAttribute('points')).split(' ').length;
+  await page.click('.pf-ranges >> text=3 חודשים');
+  assert.equal(await page.locator('.pf-ranges button[aria-pressed="true"]').textContent(), '3 חודשים');
+  assert.ok((await page.locator('.pf-value').getAttribute('points')).split(' ').length <= yearPts);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

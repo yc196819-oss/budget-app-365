@@ -3,6 +3,7 @@ import { money } from '../../domain/format.js';
 import { isLongTerm, investmentValue, gain, changeWhen } from '../../domain/assets.js';
 import { flowsIn, performance, freshness, agoText } from '../../domain/portfolio.js';
 import { PortfolioCard } from './PortfolioCard.js';
+import { WorthChart } from './WorthChart.js';
 import { AssetRow } from './AssetRow.js';
 import { saveRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
@@ -64,12 +65,13 @@ function Deposits({ d }) {
   </section>`;
 }
 
-export function LongView({ data, investments = data.investments, market, marketError, onOpen, deposits = null, pf = null }) {
+export function LongView({ data, investments = data.investments, market, marketError, onOpen, deposits = null, pf = null, snapshots = null }) {
   const inv = investments.filter((i) => !isLongTerm(i));
   const pension = investments.filter(isLongTerm);
   return html`<div class="stack">
-    ${deposits && html`<${Deposits} d=${deposits} />`}
     <${PortfolioCard} pf=${pf} />
+    ${snapshots && html`<${WorthChart} pf=${pf} snapshots=${snapshots} />`}
+    ${deposits && html`<${Deposits} d=${deposits} />`}
     <${Section} title="השקעות" kind="investment" list=${inv} market=${market} onOpen=${onOpen} addLabel="+ השקעה" empty="עוד אין השקעות. אפשר להוסיף קרן, מניה או תיק, עם סימול למחיר חי או עם שווי ידני." />
     <${Section} title="פנסיה והשתלמות" kind="pension" list=${pension} market=${market} onOpen=${onOpen} addLabel="+ קרן" empty="הוסיפו את קרן הפנסיה וקרן ההשתלמות, עם השווי מהדוח השנתי." />
     ${marketError && html`<span class="faint" style="font-size:12px">מחירים חיים לא זמינים כרגע. מוצג השווי האחרון שהוזן.</span>`}
