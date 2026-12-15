@@ -1158,6 +1158,8 @@ test('owner: the kashrut tab: a queue, sources with a link, confirm only from a 
   await k.locator('.kr-detail .input[placeholder^="למשל"]').fill('חיפשתי באתר היצרן');
   await notFound.click();
   await page.waitForFunction(() => document.querySelectorAll('.kr-detail').length === 1);
+  // The detail is on screen before and after the click: wait for the request itself.
+  for (let i = 0; i < 100 && sent.length < 4; i++) await page.waitForTimeout(50);
   assert.deepEqual(sent[3], ['missing', { note: 'חיפשתי באתר היצרן' }]);
   // Everything still waiting, as files to fill in outside the app.
   await k.locator('.kr-files summary').click();
