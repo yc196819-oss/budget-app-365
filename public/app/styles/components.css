@@ -766,6 +766,8 @@ body.chat-open { overflow: hidden; }
 .shop-tools .btn { text-decoration: none; width: auto; min-height: 40px; padding-inline: 12px; gap: 6px; }
 .shop-tools a[aria-disabled="true"] { opacity: .5; pointer-events: none; }
 .shop-add { display: flex; gap: 8px; align-items: center; }
+.shop-keys { margin: -6px 2px 0; font-size: 13px; color: var(--muted); }
+.shop-keys kbd { margin: 0 2px; }
 .shop-add .input { flex: 1; min-width: 0; font-size: 16px; }
 .shop-add .btn { width: auto; padding-inline: 18px; }
 .shop-mic.on { background: var(--accent); color: #fff; }

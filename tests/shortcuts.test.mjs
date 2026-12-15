@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shortcut, isTyping } from '../public/app/src/domain/shortcuts.js';
+import { shortcut, isTyping, shopShortcut } from '../public/app/src/domain/shortcuts.js';
 
 test('desktop shortcuts by physical key, whatever the keyboard layout', () => {
   assert.equal(shortcut({ code: 'KeyN' }), 'add');
@@ -25,4 +25,14 @@ test('never while typing or with a modifier (those belong to the browser)', () =
   assert.equal(isTyping({ tagName: 'DIV', isContentEditable: true }), true);
   assert.equal(isTyping({ tagName: 'BUTTON' }), false);
   assert.equal(isTyping(null), false);
+});
+
+test('in a shopping list, A to the add box and the arrows between items; never while typing or with a modifier', () => {
+  assert.equal(shopShortcut({ code: 'ArrowDown' }), 'next');
+  assert.equal(shopShortcut({ code: 'ArrowUp' }), 'prev');
+  assert.equal(shopShortcut({ code: 'ArrowDown', typing: true, onItem: true }), 'next');
+  assert.equal(shopShortcut({ code: 'ArrowDown', typing: true }), null);
+  assert.equal(shopShortcut({ code: 'ArrowDown', ctrlKey: true }), null);
+  assert.equal(shopShortcut({ code: 'KeyA' }), 'add');
+  assert.equal(shopShortcut({ code: 'KeyA', typing: true }), null);
 });
