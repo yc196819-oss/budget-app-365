@@ -23,6 +23,8 @@ import { loadTrips } from '../../data/shopTrips.js';
 import { takeRecipe } from '../../lib/advisorInbox.js';
 import { Receipts } from './Receipts.js';
 import { loadReceipts } from '../../data/receipts.js';
+import { shopShortcut, isTyping } from '../../domain/shortcuts.js';
+import { useMedia } from '../../lib/useMedia.js';
 import { Sheet } from '../../components/Sheet.js';
 import { InviteSheet } from './InviteSheet.js';
 import { OnWay } from './OnWay.js';
@@ -276,6 +278,32 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // Prices on the list (what is still to buy), once the comparison is set up.
   const toPrice = (shop.items || []).filter((i) => !i.cleared_at && !i.done && (!(owner && Array.isArray(lists)) || listOf(i, lists) === openList));
   const [lp, resetLp] = useListPrices(data.hid, toPrice, owner && (openList !== null || lists === null));
+  // A computer's keyboard in an open list: A to the add box, arrows between items.
+  const desktop = useMedia('(min-width: 1024px)');
+  const inList = shop.status === 'ready' && !(owner && Array.isArray(lists) && lists.length > 0 && !openList);
+  const quiet = store || advisor || finishing || prices || history !== null;
+  useEffect(() => {
+    if (!desktop || !inList || quiet) return undefined;
+    const onKey = (e) => {
+      if (document.querySelector('.sheet, .store, [aria-modal="true"]')) return;
+      const t = e.target;
+      const onItem = !!(t && t.closest && t.closest('.shop-item'));
+      const act = shopShortcut({ code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, typing: isTyping(t), onItem });
+      if (!act) return;
+      if (act === 'add') { e.preventDefault(); input.current?.focus(); return; }
+      const boxes = [...document.querySelectorAll('.shop-item input[type=checkbox]')];
+      if (!boxes.length) return;
+      const at = boxes.indexOf(t);
+      // Arrows mean the list only from an item, or when nothing else has the focus.
+      if (at < 0 && t && t !== document.body) return;
+      e.preventDefault();
+      const next = at < 0 ? (act === 'next' ? 0 : boxes.length - 1) : Math.max(0, Math.min(boxes.length - 1, at + (act === 'next' ? 1 : -1)));
+      boxes[next].focus();
+      boxes[next].scrollIntoView({ block: 'nearest' });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [desktop, inList, quiet]);
 
   if (shop.status === 'loading' || data.status !== 'ready' || (lists === undefined && data.hid)) return html`<${Loading} label="טוען את הרשימה…" />`;
   if (shop.status === 'error') return html`<div class="card empty" role="alert"><b style="color:var(--text)">לא הצלחנו לטעון את הרשימה</b><button type="button" class="btn btn-ghost" onClick=${shop.reload}>לנסות שוב</button></div>`;
@@ -503,6 +531,7 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
         ${canListen() && html`<button type="button" class=${'icon-btn shop-mic' + (listening ? ' on' : '')} aria-label="להוסיף בקול" onClick=${voice}><${Icon} name="mic" size=${19} /></button>`}
         <button type="submit" class="btn" disabled=${busy || !text.trim()}>להוסיף</button>
       </form>
+      ${desktop && open.some((i) => !i.done) && html`<p class="shop-keys">במקלדת: <kbd>A</kbd> מוסיפים מוצר · <kbd>↑</kbd><kbd>↓</kbd> עוברים בין המוצרים · <kbd>רווח</kbd> מסמנים שנקנה</p>`}
       ${ideas.length > 0 && html`<div class="shop-suggest" role="group" aria-label="הצעות להוספה">
         ${ideas.map((s) => s.on
           ? html`<span class="chip shop-sug on" key=${s.name}>${s.name} · כבר ברשימה</span>`
