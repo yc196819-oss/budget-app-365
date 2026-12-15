@@ -336,8 +336,12 @@ export function special(name, query) {
   return !!n && !String(query || '').toLowerCase().includes(n[0].trim().toLowerCase());
 }
 const MADE = /סיידר|מסוכר|(^|\s)קולה|קורנישון|כבוש|מרוסק|חתוכ|מקולפ|במלח|בחומץ|חמוצ|מטוגן|קפוא|מצופ|בציפוי|צ['׳]?יפס|ציפס|שוקולד|במילוי|ממולא|בטעם|פקק|נאט|מיקרו|רסק|ממרח|סלט|שניצל|נקניק|פסטרמה|צונגו|קציצ|מעושן|משומר|שימורי|מיובש|פירה|רוטב|מתוק|חטיף|עוגיות|מאפה|גלידה|נגיסי|אצבעות|פרוס|מקורמל|פריכי|קרם|קוביות|מיקס|ירוק|קצוץ|קצוצ|מוקפא|מיץ|משקה|נקטר|(^|\s)מלח(\s|$)|(^|\s)חומץ(\s|$)|(^|\s)קר(\s|$)/;
+// Beef for roasting is sold frozen as often as fresh, and sliced across the
+// bone, by the kilo: frozen or sliced asado is still asado (not a made dish).
+const RAW_CUT = /^(אסאדו|שורט ריבס|צלעות בקר|צלע בקר|צלי|כתף בקר|שפונדרה|אונטריב)/;
+const rawCut = (name, query) => (RAW_CUT.test(String(query || '').trim()) ? String(name || '').replace(/קפוא|מוקפא|ואקום|פרוס/g, ' ') : String(name || ''));
 export function madeFrom(name, query) {
-  const n = String(name || '').match(MADE);
+  const n = rawCut(name, query).match(MADE);
   return !!n && !String(query || '').includes(n[0].trim());
 }
 // Fruit, vegetables, meat and fish are mostly sold by weight, under each
@@ -354,9 +358,10 @@ export const isFresh = (query) => FRESH.has(aisleOf(query)) && !MADE.test(String
 // Fresh food asked for plainly is never one of these: tomatoes are not sun
 // dried tomatoes, a head of garlic is not a kilo of peeled garlic or garlic
 // powder, coriander is not a mixed bag of herbs.
-const PROCESSED = /לחות|קלוף|קלופ|כתוש|גבישי|אבקה|אבקת|טחון|טחונ|שבבים|מגורר|קלוי|צלוי|אפוי|מבושל|ברוטב|מוחמץ|קונפי|מחית|פסטה|רסק|מארז ירקות|\/|במטחנה|מיובש|מיובשות|קפוא|מוקפא|ואקום|במיונז|בלימון|בשמן|מרוקאי|פיקנטי|סלט|מחנה יהודה|מקולף|סולו/;
+const PROCESSED = /לחות|קלוף|קלופ|כתוש|גבישי|אבקה|אבקת|טחון|טחונ|שבבים|מגורר|קלוי|צלוי|אפוי|מבושל|ברוטב|מוחמץ|קונפי|מפורק|מעושן|מחית|פסטה|רסק|מארז ירקות|\/|במטחנה|מיובש|מיובשות|קפוא|מוקפא|ואקום|במיונז|בלימון|בשמן|מרוקאי|פיקנטי|סלט|מחנה יהודה|מקולף|סולו/;
 export function processed(name, query) {
-  const m = String(name || '').match(PROCESSED);
+  const n = rawCut(name, query);
+  const m = n.match(PROCESSED);
   if (m && !String(query || '').includes(m[0])) return true;
   // Dried, unless asked so or it is how it is sold (onion, garlic).
   return /(^|\s)יבש/.test(String(name || '')) && !/יבש/.test(String(query || '')) && !/^\s*(בצל|שום)/.test(String(query || ''));

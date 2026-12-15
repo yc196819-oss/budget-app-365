@@ -81,16 +81,22 @@ export async function searchPrices(names) {
 // The same names asked again within ten minutes (the list's prices, then the
 // comparison opened from it) are answered from the first answer, not searched
 // again. fresh: true searches anyway (after new prices were fetched).
+// A name already being searched (the list's prices still on their way when
+// the comparison opens) waits for that search instead of asking again.
 const RECENT = new Map(); // name -> { rows, at }
+const PENDING = new Map(); // name -> the search it is in
 const RECENT_MS = 10 * 60 * 1000;
 export async function searchPricesRecent(names, { fresh = false } = {}) {
   const now = Date.now();
   const list = [...new Set(names.map((n) => String(n || '').trim()).filter(Boolean))];
-  const want = fresh ? list : list.filter((n) => !(RECENT.has(n) && now - RECENT.get(n).at < RECENT_MS));
+  const want = fresh ? list : list.filter((n) => !(RECENT.has(n) && now - RECENT.get(n).at < RECENT_MS) && !PENDING.has(n));
+  const waits = fresh ? [] : [...new Set(list.filter((n) => !want.includes(n) && PENDING.has(n)).map((n) => PENDING.get(n)))];
   if (want.length) {
-    const got = await searchPrices(want);
-    for (const n of want) RECENT.set(n, { rows: got[n] || [], at: now });
+    const run = searchPrices(want).then((got) => { for (const n of want) RECENT.set(n, { rows: got[n] || [], at: now }); });
+    for (const n of want) PENDING.set(n, run);
+    try { await run; } finally { for (const n of want) if (PENDING.get(n) === run) PENDING.delete(n); }
   }
+  await Promise.all(waits.map((w) => w.catch(() => {})));
   return Object.fromEntries(list.map((n) => [n, (RECENT.get(n) || {}).rows || []]));
 }
 
