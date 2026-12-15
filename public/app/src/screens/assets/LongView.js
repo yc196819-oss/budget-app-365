@@ -1,6 +1,8 @@
 import { html } from '../../lib/html.js';
 import { money } from '../../domain/format.js';
 import { isLongTerm, investmentValue, gain, changeWhen } from '../../domain/assets.js';
+import { flowsIn, performance, freshness, agoText } from '../../domain/portfolio.js';
+import { PortfolioCard } from './PortfolioCard.js';
 import { AssetRow } from './AssetRow.js';
 import { saveRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
@@ -23,9 +25,17 @@ function Section({ title, list, market, onOpen, empty, addLabel, kind }) {
           const v = investmentValue(i, market);
           const g = gain(i, v.value);
           if (i.derived) return html`<${AssetRow} key=${i.id} icon="📈" title=${i.name} sub="לפי ההפקדות, מתעדכן לבד · לעדכן כמה שווה היום" amount=${money(v.value)} onClick=${() => claim(i, onOpen)} />`;
-          const sub = [i.asset_type, i.fromDeposits ? 'ההפקדות מתעדכנות לבד' : null, v.live ? 'מחיר חי' + (v.changePct != null ? ' · ' + changeWhen(v.at) + ' ' + (v.changePct >= 0 ? '+' : '') + v.changePct.toFixed(1) + '%' : '') : null,
-            g ? (g.amount >= 0 ? 'רווח ' : 'הפסד ') + money(g.amount) + ' (' + Math.abs(g.pct).toFixed(1) + '%)' : null].filter(Boolean).join(' · ');
-          return html`<${AssetRow} key=${i.id} icon=${isLongTerm(i) ? '☂️' : '📈'} title=${i.name} sub=${sub} amount=${money(v.value)} onClick=${() => onOpen('investment', i.id)} />`;
+          const sub = [i.asset_type, i.fromDeposits ? 'ההפקדות מתעדכנות לבד' : null, v.live ? 'מחיר חי' + (v.changePct != null ? ' · ' + changeWhen(v.at) + ' ' + (v.changePct >= 0 ? '+' : '') + v.changePct.toFixed(1) + '%' : '') : null].filter(Boolean).join(' · ');
+          // How it did (a yearly rate once the money is in a year), and how
+          // old a value typed by hand is.
+          const perf = performance(flowsIn(i), v.value);
+          const fresh = freshness(i, v);
+          const sub2 = [
+            g ? (g.amount >= 0 ? 'רווח ' : 'הפסד ') + money(Math.abs(g.amount)) + ' (' + Math.abs(g.pct).toFixed(1) + '%)' : null,
+            perf && perf.yearly ? (perf.rate >= 0 ? '' : '−') + Math.abs(perf.rate).toFixed(1) + '% בשנה' : null,
+            fresh && (fresh.stale || fresh.days > 45) ? agoText(fresh.days) : null
+          ].filter(Boolean).join(' · ');
+          return html`<${AssetRow} key=${i.id} icon=${isLongTerm(i) ? '☂️' : '📈'} title=${i.name} sub=${sub} sub2=${sub2 || null} amount=${money(v.value)} onClick=${() => onOpen('investment', i.id)} />`;
         })}</div>`}
   </section>`;
 }
@@ -54,11 +64,12 @@ function Deposits({ d }) {
   </section>`;
 }
 
-export function LongView({ data, investments = data.investments, market, marketError, onOpen, deposits = null }) {
+export function LongView({ data, investments = data.investments, market, marketError, onOpen, deposits = null, pf = null }) {
   const inv = investments.filter((i) => !isLongTerm(i));
   const pension = investments.filter(isLongTerm);
   return html`<div class="stack">
     ${deposits && html`<${Deposits} d=${deposits} />`}
+    <${PortfolioCard} pf=${pf} />
     <${Section} title="השקעות" kind="investment" list=${inv} market=${market} onOpen=${onOpen} addLabel="+ השקעה" empty="עוד אין השקעות. אפשר להוסיף קרן, מניה או תיק, עם סימול למחיר חי או עם שווי ידני." />
     <${Section} title="פנסיה והשתלמות" kind="pension" list=${pension} market=${market} onOpen=${onOpen} addLabel="+ קרן" empty="הוסיפו את קרן הפנסיה וקרן ההשתלמות, עם השווי מהדוח השנתי." />
     ${marketError && html`<span class="faint" style="font-size:12px">מחירים חיים לא זמינים כרגע. מוצג השווי האחרון שהוזן.</span>`}

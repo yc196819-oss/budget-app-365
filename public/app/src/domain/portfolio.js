@@ -1,0 +1,198 @@
+// The investments as a portfolio: how it did, what it is made of, what is
+// out of date, and what would be left after tax. Pure logic: no DOM, no
+// network. It works on the investments as the long-term view lists them
+// (withDeposits in assets.js: with `lines`, the deposits the bank lines show)
+// and their values (investmentValue).
+//
+// Professional rules kept here on purpose:
+// - The return counts WHEN money went in (money-weighted, XIRR). "Up 20%"
+//   means little for someone who deposits every month.
+// - A return over less than a year is not made into a yearly one (a fund up
+//   3% in a month is not "up 42% a year").
+// - Tax is an estimate of selling everything today: 25% of the gain, losses
+//   offset gains, the study fund is exempt. Not tax advice.
+
+import { isLongTerm, investmentValue, gain as gainOf } from './assets.js';
+
+const num = (v) => Number(v) || 0;
+const DAY = 86400000;
+const dayOf = (v) => { if (!v) return null; const s = String(v).slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
+const toTime = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+export const CAPITAL_GAINS_TAX = 0.25;
+export const STALE_DAYS = 90;
+
+// ── money-weighted return ───────────────────────────────────────────────
+// flows: [{ date: 'YYYY-MM-DD', amount }], money in negative, money out (and
+// the value today) positive. The yearly rate r with Σ amount·(1+r)^-years = 0,
+// or null when there is none (all in, all out, or no sign change).
+export function xirr(flows) {
+  const list = (flows || []).filter((f) => f && dayOf(f.date) && Number.isFinite(f.amount) && f.amount !== 0)
+    .map((f) => ({ t: toTime(dayOf(f.date)), a: f.amount }));
+  if (list.length < 2 || !list.some((f) => f.a < 0) || !list.some((f) => f.a > 0)) return null;
+  const t0 = Math.min(...list.map((f) => f.t));
+  const yrs = list.map((f) => ({ y: (f.t - t0) / (365 * DAY), a: f.a }));
+  const npv = (r) => yrs.reduce((s, f) => s + f.a / Math.pow(1 + r, f.y), 0);
+  const d = (r) => yrs.reduce((s, f) => s - (f.y * f.a) / Math.pow(1 + r, f.y + 1), 0);
+  let r = 0.1;
+  for (let k = 0; k < 50; k++) {
+    const v = npv(r), dv = d(r);
+    if (!Number.isFinite(v) || !Number.isFinite(dv) || dv === 0) break;
+    const next = r - v / dv;
+    if (!Number.isFinite(next) || next <= -0.9999) break;
+    if (Math.abs(next - r) < 1e-10) return next;
+    r = next;
+  }
+  // Newton did not settle: bisection between -99.99% and +1000%.
+  let lo = -0.9999, hi = 10;
+  let flo = npv(lo), fhi = npv(hi);
+  if (!Number.isFinite(flo) || !Number.isFinite(fhi) || flo * fhi > 0) return null;
+  for (let k = 0; k < 200; k++) {
+    const mid = (lo + hi) / 2, fm = npv(mid);
+    if (Math.abs(fm) < 1e-7 || hi - lo < 1e-10) return mid;
+    if (fm * flo < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
+  }
+  return (lo + hi) / 2;
+}
+
+// When the money of one investment went in: the deposits the lines show, and
+// what was typed as put in beyond them, on the day it was bought (or added).
+// [] when nothing is known about what was put in.
+export function flowsIn(inv) {
+  const lines = (inv.lines || []).filter((l) => dayOf(l.date) && num(l.amount) > 0).map((l) => ({ date: dayOf(l.date), amount: num(l.amount) }));
+  const fromLines = lines.reduce((s, l) => s + l.amount, 0);
+  const extra = Math.round((num(inv.cost) - fromLines) * 100) / 100;
+  const start = dayOf(inv.buy_date) || dayOf(inv.created_at) || dayOf(inv.first) || (lines.length ? lines.map((l) => l.date).sort()[0] : null);
+  const out = [...lines];
+  if (extra > 0.5 && start) out.push({ date: start, amount: extra });
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+// How one investment (or several) did: { gain, pct, yearly, rate, since }.
+// rate is the yearly money-weighted return when the money has been in for a
+// year or more (yearly: true); under a year it is the return for the period.
+// null when what was put in is not known.
+export function performance(ins, value, today = new Date()) {
+  const flows = ins.filter((f) => f.amount > 0);
+  const put = flows.reduce((s, f) => s + f.amount, 0);
+  if (!(put > 0)) return null;
+  const since = flows.map((f) => f.date).sort()[0];
+  const end = isoOf(today);
+  const days = (toTime(end) - toTime(since)) / DAY;
+  const g = value - put;
+  const base = { gain: g, pct: (g / put) * 100, put, since, days };
+  if (days >= 365) {
+    const r = xirr([...flows.map((f) => ({ date: f.date, amount: -f.amount })), { date: end, amount: value }]);
+    if (r !== null) return { ...base, rate: r * 100, yearly: true };
+  }
+  return { ...base, rate: base.pct, yearly: false };
+}
+
+// ── what is out of date ─────────────────────────────────────────────────
+// A value typed by hand gets old. { days, stale } for one written by hand,
+// null for a live price or one worked out from the deposits.
+export function freshness(inv, v, today = new Date()) {
+  if (v && v.live) return null;
+  if (inv.derived) return null;
+  const at = dayOf(inv.value_updated_at);
+  if (!at) return { days: null, stale: true };
+  const days = Math.max(0, Math.floor((toTime(isoOf(today)) - toTime(at)) / DAY));
+  return { days, stale: days > STALE_DAYS };
+}
+
+// "עודכן היום", "לפני 12 ימים", "לפני 4 חודשים", "לפני שנה וחצי".
+export function agoText(days) {
+  if (days === null || days === undefined) return 'השווי לא עודכן';
+  if (days === 0) return 'עודכן היום';
+  if (days === 1) return 'עודכן אתמול';
+  if (days < 45) return 'עודכן לפני ' + days + ' ימים';
+  const months = Math.round(days / 30.4);
+  if (months < 12) return 'עודכן לפני ' + (months === 2 ? 'חודשיים' : months + ' חודשים');
+  const years = days / 365;
+  if (years < 1.25) return 'עודכן לפני שנה';
+  if (years < 1.75) return 'עודכן לפני שנה וחצי';
+  if (years < 2.5) return 'עודכן לפני שנתיים';
+  return 'עודכן לפני ' + Math.round(years) + ' שנים';
+}
+
+// ── what it is made of ──────────────────────────────────────────────────
+const GROUPS = [
+  { key: 'stocks', label: 'מניות וקרנות סל', test: (t) => /מניות|ETF/i.test(t) },
+  { key: 'il', label: 'קרנות וניירות בארץ', test: (t) => /ישראלי/.test(t) },
+  { key: 'cash', label: 'קרן כספית', test: (t) => /כספית/.test(t) },
+  { key: 'crypto', label: 'קריפטו', test: (t) => /קריפטו/.test(t) },
+  { key: 'realestate', label: 'נדל״ן', test: (t) => /נדל/.test(t) },
+  { key: 'deposits', label: 'לפי ההפקדות', test: (t) => /לפי ההפקדות/.test(t) }
+];
+export function groupOf(inv) {
+  const t = String(inv.asset_type || '');
+  const g = GROUPS.find((x) => x.test(t));
+  return g ? g.key : 'other';
+}
+export const GROUP_LABEL = Object.fromEntries([...GROUPS.map((g) => [g.key, g.label]), ['other', 'אחר']]);
+
+// The currency an investment moves with: its quote's for a live price, the
+// one written on it otherwise (a value typed in shekels: the shekel).
+export function currencyOf(inv, market) {
+  const q = market && market.quotes && inv.symbol ? market.quotes[inv.symbol] : null;
+  const raw = q && !q.error ? String(q.currency || 'USD') : String(inv.symbol ? inv.currency || 'USD' : 'ILS');
+  const minor = { GBp: 'GBP', ZAc: 'ZAR' }[raw] || { ILA: 'ILS', GBX: 'GBP', ZAC: 'ZAR' }[raw.toUpperCase()];
+  return minor || raw.toUpperCase();
+}
+export const CURRENCY_LABEL = { ILS: 'שקל', USD: 'דולר', EUR: 'אירו', GBP: 'לירה שטרלינג', CHF: 'פרנק', JPY: 'ין' };
+
+// Parts of a whole, largest first: [{ key, label, value, share }].
+function parts(rows, keyOf, labelOf) {
+  const total = rows.reduce((s, r) => s + r.value, 0);
+  const m = new Map();
+  for (const r of rows) { const k = keyOf(r); m.set(k, (m.get(k) || 0) + r.value); }
+  return [...m].filter(([, v]) => v > 0).map(([key, value]) => ({ key, label: labelOf(key), value, share: total > 0 ? value / total : 0 }))
+    .sort((a, b) => b.value - a.value);
+}
+
+// ── the whole portfolio ─────────────────────────────────────────────────
+// The investments that are not pension or study funds (those have their own
+// section), with their values, how they did, and the notes worth a look.
+export function portfolio(investments = [], market = null, today = new Date()) {
+  const rows = investments.filter((i) => !isLongTerm(i)).map((inv) => {
+    const v = investmentValue(inv, market);
+    const ins = flowsIn(inv);
+    return {
+      inv, value: v.value, live: v.live, changePct: v.changePct,
+      group: groupOf(inv), currency: currencyOf(inv, market),
+      gain: gainOf(inv, v.value), perf: performance(ins, v.value, today),
+      fresh: freshness(inv, v, today), ins
+    };
+  });
+  const value = rows.reduce((s, r) => s + r.value, 0);
+  // How it did: only the investments where what was put in is known.
+  const known = rows.filter((r) => r.perf);
+  const perf = performance(known.flatMap((r) => r.ins), known.reduce((s, r) => s + r.value, 0), today);
+  // Today: what the live prices moved (the change is to yesterday's close).
+  const todayMove = rows.filter((r) => r.live && r.changePct !== null && r.changePct !== undefined)
+    .reduce((s, r) => s + (r.value * r.changePct) / (100 + r.changePct), 0);
+  // Tax if everything were sold today (losses offset gains).
+  const taxable = known.filter((r) => !/השתלמות/.test(String(r.inv.asset_type || '') + ' ' + String(r.inv.name || '')));
+  const net = taxable.reduce((s, r) => s + (r.value - r.perf.put), 0);
+  const tax = net > 0 ? net * CAPITAL_GAINS_TAX : 0;
+  const byGroup = parts(rows, (r) => r.group, (k) => GROUP_LABEL[k]);
+  const byCurrency = parts(rows, (r) => r.currency, (k) => CURRENCY_LABEL[k] || k);
+  const top = rows.slice().sort((a, b) => b.value - a.value)[0];
+  const stale = rows.filter((r) => r.fresh && r.fresh.stale);
+  const notes = [];
+  if (rows.length >= 2 && top && value > 0 && top.value / value > 0.4 && top.group !== 'deposits') {
+    notes.push({ kind: 'concentration', id: top.inv.id, name: top.inv.name, share: top.value / value });
+  }
+  if (stale.length) notes.push({ kind: 'stale', ids: stale.map((r) => r.inv.id), names: stale.map((r) => r.inv.name) });
+  const foreign = byCurrency.filter((c) => c.key !== 'ILS').reduce((s, c) => s + c.share, 0);
+  return {
+    rows, value, perf, todayMove,
+    todayPct: value - todayMove > 0 ? (todayMove / (value - todayMove)) * 100 : 0,
+    hasLive: rows.some((r) => r.live),
+    tax, afterTax: value - tax,
+    known: known.length, count: rows.length,
+    byGroup, byCurrency, foreign,
+    notes
+  };
+}
