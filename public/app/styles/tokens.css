@@ -30,6 +30,18 @@
   --radius-xl: 28px;
   --font: 'Assistant', system-ui, sans-serif;
   --font-display: 'Frank Ruhl Libre', Georgia, serif;
+
+  /* Motion: 5 durations and 4 easings, the only ones the app uses
+     (scripts/motion-check.mjs keeps it that way). Same in both themes. */
+  --dur-1: 100ms; /* press feedback */
+  --dur-2: 200ms; /* choose, check, close */
+  --dur-3: 300ms; /* open in place, switch a view, change screen */
+  --dur-4: 400ms; /* open a sheet, a card that grows */
+  --dur-5: 600ms; /* a count, a moment worth noticing */
+  --out: cubic-bezier(.22, 1, .36, 1); /* things that come in */
+  --exit: cubic-bezier(.4, 0, 1, 1); /* things that leave */
+  --move: cubic-bezier(.2, 0, 0, 1); /* something that changes place or state */
+  --spring: cubic-bezier(.34, 1.56, .64, 1); /* a small happy pop */
   color-scheme: dark;
 }
 

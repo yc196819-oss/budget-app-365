@@ -24,6 +24,7 @@ const chatReport = require('./server/chatReport');
 const advisorRules = require('./server/advisorRules');
 const decisionsPush = require('./server/decisions');
 const fx = require('./server/fx');
+const market = require('./server/market');
 const account = require('./server/account');
 const cleanup = require('./server/cleanup');
 const weekly = require('./server/weekly');
@@ -1040,6 +1041,15 @@ async function fetchUsdIlsDetailed() {
   return { rate: Number(rate), at: data.date || null, source: 'ecb' };
 }
 async function fetchUsdIls() { return (await fetchUsdIlsDetailed()).rate; }
+// { EUR: 4.02, GBP: 4.71 }: the live rate to the shekel of each currency
+// (Yahoo "EURILS=X"); a currency with no rate is left out.
+async function fetchFxRates(codes) {
+  const out = {};
+  await Promise.all((codes || []).map(async (code) => {
+    try { const q = await fetchYahooQuote(code + 'ILS=X'); if (q && q.price > 0) out[code] = q.price; } catch (_e) { /* left out */ }
+  }));
+  return out;
+}
 const quoteCache = new Map(); // symbol -> { data, fetchedAt }
 async function fetchYahooQuote(symbol) {
   const hit = quoteCache.get(symbol);
@@ -1499,10 +1509,40 @@ app.get('/api/market/quotes', requireAuth, marketLimiter, async (req, res) => {
     await Promise.all(symbols.map(async (sym) => {
       try { quotes[sym] = await fetchYahooQuote(sym); } catch (e) { quotes[sym] = { symbol: sym, error: e.message }; }
     }));
-    return res.json({ usdIls: fx.rate, usdIlsAt: fx.at, usdIlsSource: fx.source, boi: boi ? { rate: boi.rate, at: boi.at } : null, quotes, fetchedAt: new Date().toISOString() });
+    // Quotes in euro, pound etc. need their own rate to the shekel.
+    const rates = await fetchFxRates(market.fxNeeded(quotes));
+    return res.json({ usdIls: fx.rate, usdIlsAt: fx.at, usdIlsSource: fx.source, fx: rates, boi: boi ? { rate: boi.rate, at: boi.at } : null, quotes, fetchedAt: new Date().toISOString() });
   } catch (err) {
     return res.status(502).json({ error: err.message || 'Market data unavailable' });
   }
+});
+
+// Monthly closes of a benchmark index for ten years, and of the dollar in
+// shekels, so the app can say what the same deposits would be worth in the
+// index. Only the indexes in market.BENCHMARKS. Cached for 12 hours.
+const historyCache = new Map(); // symbol -> { data, at }
+async function fetchMonthly(symbol) {
+  const hit = historyCache.get(symbol);
+  if (hit && Date.now() - hit.at < 12 * 3600 * 1000) return hit.data;
+  const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1mo&range=10y', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!r.ok) throw new Error('no history for ' + symbol);
+  const data = market.parseMonthly(await r.json());
+  if (!data.length) throw new Error('no history for ' + symbol);
+  historyCache.set(symbol, { data, at: Date.now() });
+  return data;
+}
+app.get('/api/market/history', requireAuth, marketLimiter, async (req, res) => {
+  const keys = String(req.query.b || '').split(',').filter((k) => market.BENCHMARKS[k]).slice(0, 4);
+  if (!keys.length) return res.status(400).json({ error: 'unknown benchmark' });
+  const out = { benchmarks: {} };
+  await Promise.all(keys.map(async (k) => {
+    const b = market.BENCHMARKS[k];
+    try { out.benchmarks[k] = { label: b.label, currency: b.currency, months: await fetchMonthly(b.symbol) }; } catch (_e) { /* left out */ }
+  }));
+  if (keys.some((k) => market.BENCHMARKS[k].currency === 'USD')) {
+    try { out.usdIls = await fetchMonthly('ILS=X'); } catch (_e) { out.usdIls = null; }
+  }
+  return res.json(out);
 });
 
 // ═══ stage 2: cron auth shared by nightly alerts + weekly check-in ═══
@@ -1606,7 +1646,8 @@ async function buildAlertsForHousehold(hid) {
     if (inv.symbol && Number(inv.units) > 0) {
       try {
         const q = await fetchYahooQuote(inv.symbol);
-        const rate = q.currency === 'ILS' ? 1 : q.currency === 'ILA' ? 0.01 : (fx || 0);
+        const need = market.fxNeeded({ [inv.symbol]: q });
+        const rate = market.rateFor(q.currency, fx, need.length ? await fetchFxRates(need) : {});
         if (rate) val = Number(inv.units) * q.price * rate;
         if (q.weekChangePct != null && q.weekChangePct <= -5) {
           const wk = addDaysIso(today, -((new Date(today).getUTCDay() + 7) % 7));
