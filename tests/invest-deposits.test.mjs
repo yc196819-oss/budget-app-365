@@ -97,7 +97,7 @@ test('a written investment: what went in follows the deposits, and its value gro
   const inv = [{ id: 'i1', name: 'קרן בדויה', cost: 3000, current_value: 3300, value_updated_at: '2026-08-15T10:00:00Z' }];
   const list = withDeposits(inv, d.places);
   const fund = list.find((i) => i.id === 'i1');
-  assert.equal(fund.cost, 8000, 'all the deposits');
+  assert.equal(fund.cost, 8000, 'the 5,000 the lines show up to then (more than the 3,000 typed), and 3,000 after');
   assert.equal(fund.current_value, 3300 + 3000, 'September, October, November came after the value was written');
   assert.equal(list.filter((i) => i.name === 'קרן בדויה').length, 1, 'not listed twice');
   // A live price is left as it is.

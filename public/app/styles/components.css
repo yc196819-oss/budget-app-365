@@ -2201,6 +2201,43 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .dep-add { font-size: 13px; white-space: nowrap; }
 .dep-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The portfolio at a glance (long-term view). */
+.portfolio-card { gap: 12px; }
+.pf-tax { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; color: var(--muted); }
+.pf-tax b { color: var(--text); font-size: 16px; white-space: nowrap; }
+.pf-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.pf-parts li { display: grid; grid-template-columns: minmax(0, 9.5em) 1fr 3em; align-items: center; gap: 10px; }
+.pf-parts .pf-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-parts b { text-align: left; }
+.pf-bench { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.pf-bench li { display: grid; grid-template-columns: 1fr auto 6.5em; gap: 10px; align-items: baseline; }
+.pf-bench li:first-child { font-weight: 700; }
+.pf-bench li > span:last-child { text-align: left; font-size: 13px; }
+.pf-chart { gap: 10px; }
+.pf-ranges { gap: 6px; }
+.pf-chart-sum { font-size: 13px; color: var(--muted); line-height: 1.55; }
+.pf-chart-sum b { color: var(--text); }
+.pf-plot { position: relative; height: 120px; }
+.pf-plot svg { display: block; width: 100%; height: 120px; overflow: visible; }
+.pf-base { stroke: var(--line); stroke-width: 1; }
+.pf-area { fill: var(--accent-tint); }
+.pf-value { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.pf-put { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.pf-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
+.pf-legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); }
+.pf-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pf-legend i { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid var(--accent); }
+.pf-legend i.pf-key-put { border-top: 1.5px dashed var(--muted); }
+
+/* Buys and sells of one investment (its sheet). */
+.trade-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.trade-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.trade-list li:last-child { border-bottom: 0; }
+.trade-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.trade-main small { flex-basis: 100%; font-size: 12px; }
+.trade-del { width: 44px; height: 44px; font-size: 20px; color: var(--muted); }
+.trade-form { border: 1px solid var(--line); }
+
 /* A plan card that can be closed (a holiday that does not interest you). */
 .plan-wrap { position: relative; }
 .plan-wrap .plan-card { width: 100%; padding-inline-end: 48px; }
@@ -2704,8 +2741,6 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 @media (prefers-reduced-motion: reduce) { .price-layer { animation: none; } }
 
 /* money, "fixed charges": every payment that comes once a month */
-.fixed-rises { display: flex; flex-direction: column; gap: 4px; background: var(--warn-tint); font-size: 14px; line-height: 1.5; }
-.fixed-rises b { color: var(--text); }
 .fixed-note { font-size: 12px; line-height: 1.5; }
 
 /* Categories → "only credit": card purchases without the fixed charges. */
@@ -2732,3 +2767,42 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .credit-watch-item + .credit-watch-item { padding-top: 12px; border-top: 1px solid var(--line); }
 .credit-watch-over { color: var(--danger); }
 .credit-watch-goal { font-size: 13px; color: var(--muted); }
+
+/* Fixed payments: the card above the transactions, the "קבוע" badge on a
+   line and the sheet with the price chart (screens/money/FixedSheet.js). */
+.fx-card { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 48px; border: 1px solid var(--line); border-radius: var(--radius-m); color: var(--text); text-align: start; }
+.fx-card-icon { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-tint); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+.fx-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fx-card-main b { font-weight: 800; font-size: 15px; }
+.fx-card-main > span { font-size: 13px; color: var(--muted); }
+.fx-card-go { color: var(--faint); font-size: 18px; font-weight: 800; }
+.fx-rises { color: var(--danger); font-weight: 700; }
+.row-fixed { position: relative; }
+.row-fixed > :not(.row-hit) { pointer-events: none; position: relative; }
+.row-hit { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; padding: 0; border-radius: inherit; }
+.row-main .row-sub-fx { display: flex; align-items: center; gap: 6px; overflow: visible; }
+.row-main .row-sub-fx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fx-badge { pointer-events: auto; flex: none; min-height: 24px; padding: 2px 8px; border: 0; border-radius: 999px; background: var(--accent-tint); color: var(--accent); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.fx-badge .num { color: var(--danger); }
+.fx-chart { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); padding: 12px; }
+.fx-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.fx-chart-head b { font-weight: 800; }
+.fx-delta, .fx-change { font-size: 13px; font-weight: 700; color: var(--faint); }
+.fx-delta.up, .fx-change.up { color: var(--danger); }
+.fx-delta.down, .fx-change.down { color: var(--income); }
+.fx-plot { position: relative; height: 120px; }
+.fx-plot svg { display: block; width: 100%; height: 120px; overflow: visible; }
+.fx-base { stroke: var(--line); stroke-width: 1; }
+.fx-area { fill: var(--accent-tint); }
+.fx-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.fx-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); }
+.fx-mark { position: absolute; transform: translate(-50%, -130%); padding: 2px 6px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.fx-mark.up { background: var(--danger-tint); color: var(--danger); }
+.fx-mark.down { background: var(--income-tint); color: var(--income); }
+.fx-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); font-size: 12px; color: var(--faint); text-align: center; }
+.fx-all { align-self: flex-start; font-size: 13px; }
+.fx-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.fx-chips .chip { flex: none; }
+.fx-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.fx-amt .fx-change { font-size: 12px; }
+.row.fx-on { background: var(--accent-tint); border-radius: var(--radius-s); }
