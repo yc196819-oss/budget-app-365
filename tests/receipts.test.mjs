@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { shortName, historyItems, lastPaid, receiptsSummary } from '../public/app/src/domain/receipts.js';
+import { shortName, historyItems, lastPaid, receiptsSummary, barcodeForms } from '../public/app/src/domain/receipts.js';
 
 const require = createRequire(import.meta.url);
 const { parseReceipt, PROMPT } = require('../server/receipts.js');
@@ -96,4 +96,18 @@ test('a line keeps the barcode printed on it, and a weighed line its weight and 
 test('a weighed line in what you usually buy: no "×2" for 1.5 kilos', () => {
   const h = historyItems({ items: [{ name: 'בטטה', qty: 1.536, price: 9, weighed: true }, { name: 'יוגורט', qty: 3, price: 15 }] });
   assert.deepEqual(h.map((i) => i.qty), [null, '×3']);
+});
+
+test('a short store code on a receipt is also asked as the full barcode', () => {
+  // As printed on a real supermarket receipt (meat, deli, dairy by store code).
+  assert.deepEqual(barcodeForms('2292999'), ['2292999', '7290002292999']);
+  assert.deepEqual(barcodeForms('58979'), ['58979', '7290000058979']);
+  assert.deepEqual(barcodeForms('1934074'), ['1934074', '7290001934074']);
+  // A full barcode is itself only.
+  assert.deepEqual(barcodeForms('7290010945306'), ['7290010945306']);
+  assert.deepEqual(barcodeForms('012345678905'), ['012345678905']);
+  // Too short or not a code at all.
+  assert.deepEqual(barcodeForms('123'), []);
+  assert.deepEqual(barcodeForms(''), []);
+  assert.deepEqual(barcodeForms(null), []);
 });
