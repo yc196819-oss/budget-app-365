@@ -12,9 +12,9 @@ test('pension, study fund and provident funds are long-term', () => {
 
 test('investment value: live quote × units × USD rate, else the typed value', () => {
   const market = { usdIls: 3.7, quotes: { SPY: { price: 500, currency: 'USD', changePct: 1.2 }, TEVA: { price: 6000, currency: 'ILA' }, BAD: { error: 'x' } } };
-  assert.deepEqual(investmentValue({ symbol: 'SPY', units: 2, current_value: 1 }, market), { value: 3700, live: true, changePct: 1.2 });
+  assert.deepEqual(investmentValue({ symbol: 'SPY', units: 2, current_value: 1 }, market), { value: 3700, live: true, changePct: 1.2, at: null });
   assert.equal(investmentValue({ symbol: 'TEVA', units: 10 }, market).value, 600);
-  assert.deepEqual(investmentValue({ symbol: 'BAD', units: 3, current_value: 999 }, market), { value: 999, live: false, changePct: null });
+  assert.deepEqual(investmentValue({ symbol: 'BAD', units: 3, current_value: 999 }, market), { value: 999, live: false, changePct: null, at: null });
   assert.equal(investmentValue({ symbol: 'SPY', units: 0, current_value: 50 }, market).value, 50);
   assert.equal(investmentValue({ current_value: '1200.5' }, null).value, 1200.5);
 });
