@@ -1517,6 +1517,34 @@ app.get('/api/market/quotes', requireAuth, marketLimiter, async (req, res) => {
   }
 });
 
+// Monthly closes of a benchmark index for ten years, and of the dollar in
+// shekels, so the app can say what the same deposits would be worth in the
+// index. Only the indexes in market.BENCHMARKS. Cached for 12 hours.
+const historyCache = new Map(); // symbol -> { data, at }
+async function fetchMonthly(symbol) {
+  const hit = historyCache.get(symbol);
+  if (hit && Date.now() - hit.at < 12 * 3600 * 1000) return hit.data;
+  const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1mo&range=10y', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!r.ok) throw new Error('no history for ' + symbol);
+  const data = market.parseMonthly(await r.json());
+  if (!data.length) throw new Error('no history for ' + symbol);
+  historyCache.set(symbol, { data, at: Date.now() });
+  return data;
+}
+app.get('/api/market/history', requireAuth, marketLimiter, async (req, res) => {
+  const keys = String(req.query.b || '').split(',').filter((k) => market.BENCHMARKS[k]).slice(0, 4);
+  if (!keys.length) return res.status(400).json({ error: 'unknown benchmark' });
+  const out = { benchmarks: {} };
+  await Promise.all(keys.map(async (k) => {
+    const b = market.BENCHMARKS[k];
+    try { out.benchmarks[k] = { label: b.label, currency: b.currency, months: await fetchMonthly(b.symbol) }; } catch (_e) { /* left out */ }
+  }));
+  if (keys.some((k) => market.BENCHMARKS[k].currency === 'USD')) {
+    try { out.usdIls = await fetchMonthly('ILS=X'); } catch (_e) { out.usdIls = null; }
+  }
+  return res.json(out);
+});
+
 // ═══ stage 2: cron auth shared by nightly alerts + weekly check-in ═══
 async function checkCronSecret(req) {
   if (!supabaseAdmin) return false;

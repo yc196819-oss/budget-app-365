@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, launchBrowser, makeFakeDb, mockSupabase, signIn, collectErrors } from './helpers.mjs';
-import { investHousehold, INVEST_MARKET } from '../fixtures/invest-household.mjs';
+import { investHousehold, INVEST_MARKET, investHistory } from '../fixtures/invest-household.mjs';
 
 let server;
 let browser;
@@ -16,6 +16,7 @@ async function open() {
   const errors = collectErrors(page);
   await mockSupabase(page, db);
   await page.route('**/api/market/quotes**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(INVEST_MARKET) }));
+  await page.route('**/api/market/history**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(investHistory()) }));
   await signIn(page, server.base);
   await page.goto(server.base + '/app/#/assets/long');
   await page.waitForSelector('.portfolio-card');
@@ -155,5 +156,17 @@ test('before the fees migration: no fee fields, and saving does not send them', 
   await page.click('.sheet button[type="submit"]');
   await page.waitForSelector('.toast');
   assert.equal('fee_deposit' in db.tables.investments.find((i) => i.id === 'i5'), false);
+  await page.close();
+});
+
+test('the same deposits in an index: S&P 500 and TA-125 next to the portfolio', async () => {
+  const { page, errors } = await open();
+  await page.waitForSelector('.pf-bench');
+  const rows = await page.locator('.pf-bench li').allTextContents();
+  assert.equal(rows.length, 3);
+  assert.match(rows[0], /התיק שלכם/);
+  assert.match(rows[1], /S&P 500.*₪[\d,]+.*בשנה/);
+  assert.match(rows[2], /ת״א 125/);
+  assert.deepEqual(errors, []);
   await page.close();
 });

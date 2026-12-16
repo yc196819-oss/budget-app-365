@@ -9,7 +9,7 @@ const listNames = (names) => (names.length <= 2 ? names.join(' ו') : names.slic
 // The investments as one portfolio: what it is worth, how it did (counting
 // when the money went in), what is left after tax, what it is made of, and
 // the notes worth a look. Pension and study funds have their own section.
-export function PortfolioCard({ pf }) {
+export function PortfolioCard({ pf, bench = [] }) {
   if (!pf || pf.count === 0) return null;
   const p = pf.perf;
   const tone = (v) => (v < 0 ? 'color:var(--danger)' : v > 0 ? 'color:var(--income)' : '');
@@ -24,6 +24,14 @@ export function PortfolioCard({ pf }) {
     ${p && html`<span class="muted" style="font-size:13px;line-height:1.55">${p.yearly
       ? 'התשואה בשנה לפי התאריך של כל הפקדה, כמו בבית השקעות.'
       : 'הכסף בפנים פחות משנה, לכן זו התשואה עד עכשיו ולא לשנה.'}${pf.known < pf.count ? ' לפי ' + pf.known + ' מתוך ' + pf.count + ' השקעות, אלה שכתוב בהן כמה הושקע.' : ''}</span>`}
+    ${p && bench.length > 0 && html`<div class="stack" style="gap:6px">
+      <b style="font-size:13px;color:var(--muted)">אילו אותן הפקדות, באותם תאריכים, הלכו למדד</b>
+      <ul class="pf-bench">
+        <li><span>התיק שלכם</span><b class="num">${money(p.put + p.gain)}</b><span class="num" style=${tone(p.rate)}>${pctText(p.rate)}${p.yearly ? ' בשנה' : ''}</span></li>
+        ${bench.map((b) => html`<li key=${b.key}><span>${b.label}</span><b class="num">${money(b.value)}</b><span class="num" style=${tone(b.perf.rate)}>${pctText(b.perf.rate)}${b.perf.yearly ? ' בשנה' : ''}</span></li>`)}
+      </ul>
+      <span class="faint" style="font-size:12px">לפי מחיר המדד בסוף כל חודש, בלי דיבידנדים ובלי דמי ניהול. רק ההשקעות שכתוב בהן כמה הושקע.</span>
+    </div>`}
     ${pf.tax > 0 && html`<div class="pf-tax"><span>אם מוכרים הכול היום, אחרי מס רווחי הון (25%) נשאר בערך</span><b class="num">${money(pf.afterTax)}</b></div>`}
 
     <div class="stack" style="gap:8px">

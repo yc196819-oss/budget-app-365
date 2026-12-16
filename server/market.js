@@ -36,4 +36,29 @@ function rateFor(currency, usdIls, fx = {}) {
   return base > 0 ? base * factor : null;
 }
 
-module.exports = { quoteCurrency, fxNeeded, rateFor };
+// ── benchmarks: "what if the same deposits had gone into an index" ──────
+// Only these, so the endpoint can't be used to fetch anything else. The
+// price index, without dividends (Yahoo has no total-return series for
+// these); the app says so.
+const BENCHMARKS = {
+  sp500: { symbol: '^GSPC', label: 'S&P 500', currency: 'USD' },
+  ta125: { symbol: '^TA125.TA', label: 'ת״א 125', currency: 'ILS' }
+};
+
+// Yahoo's chart JSON (interval=1mo) → [{ m: 'YYYY-MM', c }], one close a
+// month, oldest first; months without a close are skipped.
+function parseMonthly(json) {
+  const r = json && json.chart && json.chart.result && json.chart.result[0];
+  if (!r || !Array.isArray(r.timestamp)) return [];
+  const closes = (r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close) || [];
+  const byMonth = new Map();
+  r.timestamp.forEach((t, i) => {
+    const c = Number(closes[i]);
+    if (!(c > 0)) return;
+    const d = new Date(t * 1000);
+    byMonth.set(d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'), c);
+  });
+  return [...byMonth].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([m, c]) => ({ m, c }));
+}
+
+module.exports = { quoteCurrency, fxNeeded, rateFor, BENCHMARKS, parseMonthly };

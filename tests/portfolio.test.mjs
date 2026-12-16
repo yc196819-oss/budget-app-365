@@ -208,3 +208,31 @@ test('opening trade: what was held before trades, at what was typed', () => {
   near(t.units * t.price * t.fx, 38000);
   assert.equal(openingTrade({ id: 'a', units: 0, cost: 5 }), null);
 });
+
+// ── stage 6: the same deposits in an index ──
+import { benchmark } from '../public/app/src/domain/portfolio.js';
+import { createRequire } from 'node:module';
+const serverMarket = createRequire(import.meta.url)('../server/market.js');
+
+test('benchmark: each deposit buys the index at its month; a dollar index through the rate', () => {
+  const t = new Date(2026, 11, 15);
+  const hist = { currency: 'ILS', months: [{ m: '2025-01', c: 100 }, { m: '2025-06', c: 110 }, { m: '2026-12', c: 150 }] };
+  const flows = [{ date: '2025-01-10', amount: 1000 }, { date: '2025-07-05', amount: 1100 }];
+  const b = benchmark(flows, hist, null, t);
+  near(b.value, (10 + 10) * 150, 1e-9);
+  assert.equal(b.perf.yearly, true);
+  const usdHist = { currency: 'USD', months: hist.months };
+  const usd = [{ m: '2025-01', c: 4 }, { m: '2026-12', c: 3.5 }];
+  near(benchmark([{ date: '2025-01-10', amount: 4000 }], usdHist, usd, t).value, 10 * 150 * 3.5, 1e-9);
+  assert.equal(benchmark([{ date: '2020-01-01', amount: 1 }], hist, null, t), null, 'history too short');
+  assert.equal(benchmark([], hist, null, t), null);
+  near(benchmark([{ date: '2025-01-10', amount: 1000 }, { date: '2026-12-01', amount: -500 }], hist, null, t).value, 1000 / 100 * 150 - 500, 1e-9);
+});
+
+test('server: Yahoo monthly chart → one close a month; only known benchmarks', () => {
+  const ts = (y, m) => Date.UTC(y, m - 1, 1) / 1000;
+  const json = { chart: { result: [{ timestamp: [ts(2025, 1), ts(2025, 2), ts(2025, 3)], indicators: { quote: [{ close: [100, null, 120] }] } }] } };
+  assert.deepEqual(serverMarket.parseMonthly(json), [{ m: '2025-01', c: 100 }, { m: '2025-03', c: 120 }]);
+  assert.deepEqual(serverMarket.parseMonthly({}), []);
+  assert.deepEqual(Object.keys(serverMarket.BENCHMARKS), ['sp500', 'ta125']);
+});
