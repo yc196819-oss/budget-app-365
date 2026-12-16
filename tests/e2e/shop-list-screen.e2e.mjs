@@ -141,6 +141,8 @@ test('the basics, like a glove: one list opens straight, a thing is corrected in
   await page.locator('.shop-edit input[aria-label="שם המוצר"]').fill('חלב 1%');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => [...document.querySelectorAll('.shop-item')].some((e) => /חלב 1%/.test(e.textContent) && /3/.test(e.querySelector('.shop-qty').textContent)));
+  // The list shows the change before the save returns: wait for the save itself.
+  for (let t = 0; t < 50 && !db.tables.shopping_items.some((i) => i.name === 'חלב 1%' && i.qty === '3'); t++) await page.waitForTimeout(100);
   const saved = db.tables.shopping_items.find((i) => i.name === 'חלב 1%');
   assert.equal(await page.locator('.shop-tip').count(), 0);
   assert.equal(await page.locator('.shop-item', { hasText: 'חלב 1%' }).locator('.shop-qty svg').count(), 1, 'the pencil stays beside the amount');

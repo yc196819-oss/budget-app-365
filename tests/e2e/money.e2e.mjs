@@ -401,7 +401,8 @@ test('a note on a transaction: ask "what is this?", the other member sees it and
   await page.reload();
   await page.waitForSelector('.month-nav');
   await page.click('text=12 החודשים האחרונים');
-  await page.locator('.list .row', { hasText: 'יש הערה' }).first().click();
+  // The line itself, not its "קבוע" badge (fuel here comes every month).
+  await page.locator('.list .row', { hasText: 'יש הערה' }).first().click({ position: { x: 300, y: 20 } });
   assert.match(await page.locator('.tx-note-who').textContent(), /דנה/);
   await page.click('.tx-note-acts >> text=לענות');
   assert.equal(await page.inputValue('textarea[aria-label="הערה"]'), 'מה זה?\n');
@@ -440,18 +441,50 @@ test('alone in the household: no note button (a note is a question to the other 
   await page.close();
 });
 
-test('fixed charges: every monthly payment in one list, with the totals, and a row opens its lines', async () => {
+test('fixed payments: no tab; a card and a badge on each monthly line open the sheet with the price chart', async () => {
   const { page, errors } = await openMoney();
-  await page.getByText('קבועים', { exact: true }).click();
-  await page.waitForSelector('.fixed-view');
-  const names = await page.locator('.fixed-view .row-main b').allTextContents();
-  assert.ok(names.includes('משכנתא'), names.join(','));
-  assert.ok(!names.some((n) => /שופרסל|ארומה/.test(n)), 'the supermarket and the café are not monthly payments: ' + names.join(','));
-  assert.equal(await page.locator('.month-nav').count(), 0, 'no month picker: the list is about now');
-  assert.match(await page.locator('.fixed-view .kpis').textContent(), /בחודש.*בשנה.*עוד ירד החודש/);
-  await page.locator('.fixed-view .row', { hasText: 'משכנתא' }).click();
+  assert.equal(await page.getByRole('tab', { name: 'קבועים' }).count(), 0, 'the "קבועים" tab is gone');
+  await page.click('text=12 החודשים האחרונים');
+  const badged = page.locator('.list .row-fixed', { hasText: 'משכנתא' }).first();
+  await badged.waitFor();
+  assert.equal(await page.locator('.list .row-fixed', { hasText: /שופרסל|ארומה/ }).count(), 0, 'the supermarket and the café are not monthly payments');
+  // The badge opens the sheet with that payment picked.
+  await badged.locator('.fx-badge').click();
+  await page.waitForSelector('.fx-chart');
+  assert.match(await page.locator('.fx-chart-head b').textContent(), /משכנתא/);
+  assert.equal(await page.locator('.fx-chips .chip[aria-pressed="true"]').textContent(), 'משכנתא');
+  assert.match(await page.locator('.sheet .kpis').textContent(), /בחודש.*בשנה.*עוד צפוי החודש/);
+  assert.equal(await page.locator('.fx-months span').count(), 12);
+  // The chart reads like Hebrew: the oldest month on the right, the newest on the left.
+  const xs = await page.locator('.fx-months span').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
+  assert.ok(xs[0] > xs[11], 'oldest month on the right');
+  const pts = (await page.locator('.fx-line').getAttribute('points')).trim().split(' ').map((p) => Number(p.split(',')[0]));
+  assert.ok(pts[0] > pts[pts.length - 1], 'the line goes from right (old) to left (new)');
+  // "All" shows every fixed payment together; a payment opens its lines.
+  await page.click('.fx-chips >> text=הכול');
+  assert.match(await page.locator('.fx-chart-head b').textContent(), /כל הקבועים/);
+  await page.locator('.sheet .list .row', { hasText: 'משכנתא' }).click();
+  await page.click('.fx-all');
   await page.locator('.search-summary').waitFor();
   assert.equal(await page.inputValue('input[type="search"]'), 'משכנתא');
+  // The card above the transactions opens the same sheet; the row itself still opens the line.
+  await page.fill('input[type="search"]', '');
+  await page.click('.fx-card');
+  await page.waitForSelector('.fx-chart');
+  await page.click('.sheet button[aria-label="סגירה"]');
+  await page.locator('.list .row-fixed', { hasText: 'משכנתא' }).first().locator('.row-hit').click();
+  await page.waitForSelector('.tx-edit-go');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('an old link to the fixed tab opens the fixed payments sheet', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = collectErrors(page);
+  await mockSupabase(page, makeFakeDb());
+  await signIn(page, server.base);
+  await page.goto(server.base + '/app/#/money/fixed');
+  await page.waitForSelector('.fx-chart');
   assert.deepEqual(errors, []);
   await page.close();
 });
