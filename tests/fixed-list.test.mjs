@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recurringList } from '../public/app/src/domain/fixedList.js';
+import { recurringList, fixedHistory } from '../public/app/src/domain/fixedList.js';
 
 let n = 0;
 const tx = (o) => ({ id: 'r' + (++n), type: 'expense', amount: 100, spread: 'month', nature: 'variable', category_id: 'c', ...o });
@@ -65,4 +65,43 @@ test('the family has the last word: a fixed line counts from one month, "not fix
   assert.deepEqual(all.items.map((r) => r.description).sort(), ['הולמס פלייס', 'מועדון ספורט אלון']);
   const no = new Set([notFixedKey(club[0])]);
   assert.deepEqual(recurringList([gym, ...club], TODAY, { no }).items.map((r) => r.description), ['הולמס פלייס']);
+});
+
+test('price history: 12 months per payment, oldest first, the badge map and a line marked by hand', () => {
+  const rent = ['2025-12-01', '2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01']
+    .map((d, i) => tx({ description: 'העברה לדוד כהן שכירות', amount: i < 7 ? 4000 : 4200, tx_date: d }));
+  const phone = ['2026-09-20', '2026-10-21'].map((d, i) => tx({ description: 'פרטנר תקשורת', amount: i ? 64.9 : 59.9, tx_date: d }));
+  const shop = tx({ description: 'שופרסל דיל', amount: 400, tx_date: '2026-10-03' });
+  const kinder = tx({ description: 'גן ילדים', amount: 1800, tx_date: '2026-11-05', nature: 'fixed' });
+  const txs = [...rent, ...phone, shop, kinder];
+  const r = recurringList(txs, TODAY);
+  const h = fixedHistory(txs, r.items, TODAY);
+  assert.equal(h.months.length, 12);
+  assert.deepEqual([h.months[0].m, h.months[11].m], [11, 10]); // Dec 2025 .. Nov 2026
+  const ri = r.items.findIndex((i) => i.description.includes('שכירות'));
+  const pi = r.items.findIndex((i) => i.description === 'פרטנר תקשורת');
+  assert.deepEqual(h.series[ri], [4000, 4000, 4000, 4000, 4000, 4000, 4000, 4200, 4200, 4200, 4200, 4200]);
+  assert.deepEqual(h.series[pi], [null, null, null, null, null, null, null, null, null, 59.9, 64.9, null]);
+  assert.equal(h.total[11], 4200);
+  // Every rent line has the badge, even those older than three months.
+  assert.ok(rent.every((t) => h.byTx.get(t.id) === ri));
+  assert.equal(h.byTx.get(phone[0].id), pi);
+  assert.equal(h.byTx.has(shop.id), false);
+  // Marked fixed this month, not yet a monthly payment: a badge with no chart.
+  assert.equal(h.byTx.get(kinder.id), -1);
+});
+
+test('price history: the same payee at another price (a one-off fine) is not the payment', () => {
+  const rent = ['2026-08-01', '2026-09-01', '2026-10-01'].map((d) => tx({ description: 'עיריית חיפה ארנונה', amount: 600, tx_date: d }));
+  const fine = tx({ description: 'עיריית חיפה ארנונה', amount: 2500, tx_date: '2026-10-14' });
+  const r = recurringList([...rent, fine], TODAY);
+  const h = fixedHistory([...rent, fine], r.items, TODAY);
+  assert.equal(h.byTx.has(fine.id), false);
+  assert.deepEqual(h.series[0].slice(-4), [600, 600, 600, null]);
+});
+
+test('price history: a salary marked fixed gets no "fixed payment" badge', () => {
+  const pay = tx({ type: 'income', description: 'משכורת', amount: 15000, tx_date: '2026-11-10', nature: 'fixed' });
+  const h = fixedHistory([pay], [], TODAY);
+  assert.equal(h.byTx.has(pay.id), false);
 });

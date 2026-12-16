@@ -18,7 +18,7 @@ export function CreditView({ txs, cards, categories, periodMonths, period, today
   const byId = new Map(categories.map((c) => [c.id, c]));
   const p = r.prev;
   const prevName = p ? monthName(p.month) : '';
-  const fixedNote = r.fixed.count > 0 && html`<span class="faint credit-note">לא כולל ${r.fixed.count === 1 ? 'חיוב קבוע אחד' : r.fixed.count + ' חיובים קבועים'} בכרטיסים (<span class="num">${money(r.fixed.amount)}</span>), כמו מנויים וביטוחים. הם בלשונית "קבועים".</span>`;
+  const fixedNote = r.fixed.count > 0 && html`<span class="faint credit-note">לא כולל ${r.fixed.count === 1 ? 'חיוב קבוע אחד' : r.fixed.count + ' חיובים קבועים'} בכרטיסים (<span class="num">${money(r.fixed.amount)}</span>), כמו מנויים וביטוחים. ברשימת התנועות הם מסומנים בתג "קבוע".</span>`;
   if (!r.rows.length) {
     return html`<div class="stack"><div class="card empty">אין קניות באשראי בתקופה הזו.</div>${fixedNote}</div>`;
   }
