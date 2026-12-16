@@ -702,8 +702,9 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   await page.waitForSelector('.trip-nudge');
   await page.setInputFiles('.trip-nudge input[type=file]', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
   await page.waitForSelector('.trip-table');
-  // The barcodes were asked; by name only what they did not find.
-  assert.deepEqual(asked.codes.sort(), ['7290000000011', '7290000000028', '8611']);
+  // The barcodes were asked (a short store code also as its full barcode);
+  // by name only what they did not find.
+  assert.deepEqual(asked.codes.sort(), ['7290000000011', '7290000000028', '7290000008611', '8611']);
   assert.ok(!asked.names.some((n) => /מיץ|כביסה/.test(n)), 'nothing found by barcode is searched by name');
   assert.match(await page.locator('.trip-table tr', { hasText: 'ג\'ל כביסה' }).textContent(), /במבצע · 2 ב-64.*32\.00.*39\.90/);
   assert.match(await page.locator('.trip-table tr', { hasText: 'מיץ ענבים' }).textContent(), /זול מאצלנו.*9\.60.*11\.90/);
