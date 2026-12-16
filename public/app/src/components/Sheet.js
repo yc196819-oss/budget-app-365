@@ -31,7 +31,7 @@ export function Sheet({ title, onClose, children, full = false }) {
       <span class="sheet-handle"></span>
       <div class="sheet-head">
         <h2>${title}</h2>
-        <button type="button" class="icon-btn" style="width:36px;height:36px" aria-label="סגירה" onClick=${onClose}><${Icon} name="x" size=${18} stroke=${2.2} /></button>
+        <button type="button" class="icon-btn" aria-label="סגירה" onClick=${onClose}><${Icon} name="x" size=${18} stroke=${2.2} /></button>
       </div>
       ${children}
     </div>`;

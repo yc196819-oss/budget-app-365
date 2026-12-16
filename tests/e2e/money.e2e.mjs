@@ -472,7 +472,10 @@ test('fixed payments: no tab; a card and a badge on each monthly line open the s
   await page.click('.fx-card');
   await page.waitForSelector('.fx-chart');
   await page.click('.sheet button[aria-label="סגירה"]');
-  await page.locator('.list .row-fixed', { hasText: 'משכנתא' }).first().locator('.row-hit').click();
+  // Tap the row on its name (the start side), away from the badge's 44px touch area.
+  const hit = page.locator('.list .row-fixed', { hasText: 'משכנתא' }).first().locator('.row-hit');
+  const box = await hit.boundingBox();
+  await hit.click({ position: { x: box.width - 24, y: box.height / 2 } });
   await page.waitForSelector('.tx-edit-go');
   assert.deepEqual(errors, []);
   await page.close();

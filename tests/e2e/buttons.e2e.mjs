@@ -52,17 +52,23 @@ function snapshot(i) {
 }
 function describe(i) {
   const e = document.querySelector('[data-zz-btn="' + i + '"]');
-  const r = e.getBoundingClientRect();
+  // A checkbox or switch inside its row's <label>: the whole row is what you tap.
+  const target = e.tagName === 'INPUT' && e.closest('label') ? e.closest('label') : e;
+  const r = target.getBoundingClientRect();
   const name = (e.getAttribute('aria-label') || e.innerText || e.title || e.className || e.tagName).toString().replace(/\s+/g, ' ').trim().slice(0, 40);
   // A small control may have a bigger touch area drawn by ::before/::after.
   const grow = ['::before', '::after'].map((p) => {
-    const s = getComputedStyle(e, p);
-    if (s.content === 'none' || s.position !== 'absolute') return 0;
-    const t = parseFloat(s.top) || 0, b = parseFloat(s.bottom) || 0;
-    return Math.max(0, -t) + Math.max(0, -b);
+    const s = getComputedStyle(target, p);
+    if (s.content === 'none' || s.position !== 'absolute') return [0, 0];
+    const n = (v) => Math.max(0, -(parseFloat(v) || 0));
+    return [n(s.left) + n(s.right), n(s.top) + n(s.bottom)];
   });
-  const extra = Math.max(...grow);
-  return { name, cls: String(e.className || '').slice(0, 50), w: Math.round(r.width), h: Math.round(r.height + extra), inText: !!e.closest('p') && e.tagName === 'A' };
+  const ew = Math.max(grow[0][0] || 0, grow[1][0] || 0), eh = Math.max(grow[0][1] || 0, grow[1][1] || 0);
+  // The 12 month bars sit side by side in one row: there the WCAG 2.5.8 AA
+  // floor of 24px applies, and each bar is 56px tall.
+  const min = e.closest('.strip') ? 24 : 44;
+  return { name, cls: String(e.className || '').slice(0, 50), w: Math.round(r.width + ew), h: Math.round(r.height + eh), min, // A link or button inside a sentence is exempt (WCAG 2.5.8 "inline").
+  inText: !!e.closest('p') && (e.tagName === 'A' || e.tagName === 'BUTTON') && e.closest('p').textContent.trim().length > e.textContent.trim().length + 10 };
 }
 
 async function pressAll(page, place) {
@@ -88,7 +94,7 @@ async function pressAll(page, place) {
     // Away and up, so the press is never a click.
     await page.mouse.move(2, 2);
     await page.mouse.up();
-    out.push({ place, ...info, feedback: before !== during, spin, small: !info.inText && (info.w < 44 || info.h < 44) });
+    out.push({ place, ...info, feedback: before !== during, spin, small: !info.inText && (info.w < info.min || info.h < info.min) });
   }
   return out;
 }
