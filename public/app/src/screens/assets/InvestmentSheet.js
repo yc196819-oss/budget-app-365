@@ -8,7 +8,7 @@ import { saveRow, deleteRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
 import { TradesBlock } from './TradesBlock.js';
 import { isLongTerm } from '../../domain/assets.js';
-import { feeCost, studyLiquidity, monthsText, DEFAULT_FUND } from '../../domain/longterm.js';
+import { feeCost, studyLiquidity, monthsText, retirement, isPension, DEFAULT_FUND, PENSION_FACTOR } from '../../domain/longterm.js';
 
 const TYPES = ['מניות/ETF', 'קרן כספית', 'קרן/נייר ישראלי', 'קריפטו', 'נדל״ן', 'פנסיה/השתלמות', 'אחר'];
 const toNumber = (v) => { const n = Number(String(v).replace(/[,₪$\s]/g, '')); return Number.isFinite(n) ? n : null; };
@@ -16,7 +16,7 @@ const toNumber = (v) => { const n = Number(String(v).replace(/[,₪$\s]/g, ''));
 // An investment: a symbol and units (live price from the server), or a value
 // typed in by hand. Pension and study funds are investments of type
 // "פנסיה/השתלמות", as in the current app.
-export function InvestmentSheet({ inv, row = null, trades = [], market, pension, feeCols = false, onClose }) {
+export function InvestmentSheet({ inv, row = null, trades = [], market, pension, feeCols = false, retireCol = false, onClose }) {
   const [name, setName] = useState(inv ? inv.name : '');
   const [type, setType] = useState(inv ? inv.asset_type || 'אחר' : pension ? 'פנסיה/השתלמות' : 'מניות/ETF');
   const [symbol, setSymbol] = useState(inv ? inv.symbol || '' : '');
@@ -31,11 +31,15 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
   const [feeDep, setFeeDep] = useState(inv ? pct(inv.fee_deposit) : '');
   const [feeBal, setFeeBal] = useState(inv ? pct(inv.fee_balance) : '');
   const [monthly, setMonthly] = useState(inv && inv.monthly_deposit ? String(inv.monthly_deposit) : '');
+  const [retire, setRetire] = useState(inv && inv.retire_year ? String(inv.retire_year) : '');
   // With buys and sells written, they keep units and cost; the form leaves them alone.
   const traded = trades.length > 0;
   const live = type === 'מניות/ETF' || type === 'קריפטו';
   const longTerm = isLongTerm({ asset_type: type, name });
   const optNum = (v) => (String(v).trim() === '' ? null : toNumber(v));
+  const askRetire = retireCol && isPension({ name, asset_type: type });
+  const retireNum = Number(retire);
+  const retireOk = !String(retire).trim() || (Number.isInteger(retireNum) && retireNum >= 2000 && retireNum <= 2100);
   const sym = symbol.trim().toUpperCase();
   const symOk = !sym || /^[A-Z0-9.\-=^]{1,15}$/.test(sym);
   const preview = inv ? investmentValue({ ...inv, symbol: sym, units: traded ? inv.units : toNumber(units) }, market) : null;
@@ -57,7 +61,8 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
         ...(traded ? {} : { cost: toNumber(cost) || 0 }),
         ...(useSymbol ? {} : { current_value: toNumber(value) || 0, value_updated_at: new Date().toISOString() }),
         ...(longTerm && /^\d{4}-\d{2}-\d{2}$/.test(opened) ? { buy_date: opened } : {}),
-        ...(longTerm && feeCols ? { fee_deposit: optNum(feeDep), fee_balance: optNum(feeBal), monthly_deposit: optNum(monthly) } : {})
+        ...(longTerm && feeCols ? { fee_deposit: optNum(feeDep), fee_balance: optNum(feeBal), monthly_deposit: optNum(monthly) } : {}),
+        ...(askRetire && retireOk ? { retire_year: String(retire).trim() ? retireNum : null } : {})
       });
       onClose();
       showToast(inv ? 'עודכן' : 'נוסף');
@@ -90,11 +95,12 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
         <label class="field"><span>דמי ניהול מהצבירה (% בשנה)</span><input class="input num" inputmode="decimal" value=${feeBal} onInput=${(e) => setFeeBal(e.target.value)} placeholder="למשל: 0.22" /></label>
         <label class="field"><span>הפקדה בחודש (₪, עובד ומעסיק יחד)</span><input class="input num" inputmode="decimal" value=${monthly} onInput=${(e) => setMonthly(e.target.value)} /></label>
       </div>`}
+      ${longTerm && askRetire && html`<label class="field"><span>שנת פרישה (לא חובה, לתחזית הקצבה)</span><input class="input num" inputmode="numeric" maxlength="4" value=${retire} onInput=${(e) => setRetire(e.target.value)} placeholder="למשל: 2050" aria-invalid=${String(!retireOk)} /></label>`}
       ${traded
         ? html`<span class="muted" style="font-size:13px">היחידות וכמה הושקע מתעדכנים לפי הקניות והמכירות למעלה.</span>`
         : html`<label class="field"><span>כמה הושקע בסך הכול (₪, לא חובה)</span><input class="input num" inputmode="decimal" value=${cost} onInput=${(e) => setCost(e.target.value)} /></label>`}
       ${preview && preview.live && html`<span class="muted" style="font-size:13px">לפי המחיר עכשיו: ${money(preview.value)}</span>`}
-      <button type="submit" class="btn" disabled=${busy || !name.trim() || !symOk}>${busy ? 'שומר…' : 'שמירה'}</button>
+      <button type="submit" class="btn" disabled=${busy || !name.trim() || !symOk || !retireOk}>${busy ? 'שומר…' : 'שמירה'}</button>
       ${inv && !confirm && html`<button type="button" class="btn-text" style="color:var(--danger);align-self:flex-start" onClick=${() => setConfirm(true)}>למחוק</button>`}
       ${inv && confirm && html`<div class="prop-note stack" role="alert" style="gap:8px"><span>למחוק את ${inv.name}? היא תצא מהשווי ומהתשואה. אפשר לשחזר מסל המחזור במשך 30 יום.</span>
         <div class="sec-row" style="justify-content:flex-start;gap:16px"><button type="button" class="btn-text" style="color:var(--danger)" onClick=${remove}>כן, למחוק</button><button type="button" class="btn-text" onClick=${() => setConfirm(false)}>ביטול</button></div></div>`}
@@ -124,12 +130,14 @@ function Standing({ row }) {
 function FundFacts({ inv }) {
   const c = feeCost(inv);
   const liq = studyLiquidity(inv);
-  if (!c && !liq) return null;
+  const ret = retirement(inv);
+  if (!c && !liq && !ret) return null;
   const d = (x) => x.getDate() + '.' + (x.getMonth() + 1) + '.' + x.getFullYear();
   return html`<div class="stack fund-facts" style="gap:8px">
     ${liq && html`<div class="prop-note" role="note">${liq.liquid
       ? html`נזילה: אפשר למשוך בלי מס מאז <b class="num">${d(liq.date)}</b>. אפשר גם להשאיר אותה, והחיסכון ממשיך לצבור בלי מס.`
       : html`אפשר למשוך בלי מס מ-<b class="num">${d(liq.date)}</b>, עוד ${monthsText(liq.monthsLeft)}.`}</div>`}
+    ${ret && html`<div class="prop-note" role="note">בפרישה ב-<b class="num">${ret.year}</b> יהיו בקרן בערך <b class="num">${money(ret.end)}</b>, וזה בערך <b class="num">${money(ret.pension)}</b> קצבה בחודש. הכול בכסף של היום, בהנחה של 4% תשואה בשנה${inv.monthly_deposit ? ', אותה הפקדה' : ' ובלי הפקדות חדשות'} ומקדם המרה ${PENSION_FACTOR}. המקדם האמיתי כתוב בדוח השנתי של הקרן.</div>`}
     ${c && html`<div class="prop-note" role="note">דמי הניהול עולים בערך <b class="num">${money(c.year)}</b> בשנה, ובערך <b class="num">${money(c.fees)}</b> ב-${c.years} השנים הבאות (בהנחה של 4% תשואה בשנה${inv.monthly_deposit ? ' ואותה הפקדה' : ''}).${c.vsDefault > 500 ? html` בדמי הניהול של קרנות ברירת המחדל (${DEFAULT_FUND.deposit}% מהפקדה, ${DEFAULT_FUND.balance}% מהצבירה) היו נשארים לכם בעוד ${c.years} שנה בערך <b class="num">${money(c.vsDefault)}</b> יותר. אפשר לבקש מהקרן הנחה, או לבדוק מעבר.` : ''}${c.overMax ? ' המספר שכתבתם גבוה מהתקרה בחוק לקרן פנסיה (6% מהפקדה, 0.5% מהצבירה). כדאי לבדוק אותו שוב.' : ''}</div>`}
   </div>`;
 }

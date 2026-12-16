@@ -143,16 +143,41 @@ test('pension and study fund: what the fees cost, the default funds as a yardsti
   await page.close();
 });
 
+test('retirement year: the pension fund shows what it may hold then and the monthly pension', async () => {
+  const { page, db, errors } = await open();
+  const pensionRow = page.locator('.row', { hasText: 'קרן פנסיה בדויה' });
+  assert.doesNotMatch(await pensionRow.textContent(), /קצבה/);
+  await pensionRow.click();
+  assert.equal(await page.locator('.sheet input[placeholder="למשל: 2050"]').count(), 1, 'asked for a pension');
+  const year = new Date().getFullYear() + 20;
+  await page.fill('.sheet input[placeholder="למשל: 2050"]', '19');
+  assert.equal(await page.locator('.sheet button[type="submit"]').isDisabled(), true, 'not a year');
+  await page.fill('.sheet input[placeholder="למשל: 2050"]', String(year));
+  await page.click('.sheet button[type="submit"]');
+  await page.waitForSelector('.toast');
+  assert.equal(db.tables.investments.find((i) => i.id === 'i5').retire_year, year);
+  assert.match(await pensionRow.textContent(), new RegExp('קצבה בערך ₪[\\d,]+ בחודש מ-' + year));
+  await pensionRow.click();
+  assert.match(await page.locator('.fund-facts').textContent(), new RegExp('בפרישה ב-' + year + ' יהיו בקרן בערך'));
+  await page.keyboard.press('Escape');
+  // A study fund is not a pension: no retirement year.
+  await page.locator('.row', { hasText: 'קרן השתלמות בדויה' }).click();
+  assert.equal(await page.locator('.sheet input[placeholder="למשל: 2050"]').count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('before the fees migration: no fee fields, and saving does not send them', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
   const db = investHousehold(makeFakeDb());
-  for (const i of db.tables.investments) { delete i.fee_deposit; delete i.fee_balance; delete i.monthly_deposit; }
+  for (const i of db.tables.investments) { delete i.fee_deposit; delete i.fee_balance; delete i.monthly_deposit; delete i.retire_year; }
   await mockSupabase(page, db);
   await page.route('**/api/market/quotes**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(INVEST_MARKET) }));
   await signIn(page, server.base);
   await page.goto(server.base + '/app/#/assets/long');
   await page.locator('.row', { hasText: 'קרן פנסיה בדויה' }).click();
   assert.equal(await page.locator('.sheet input[placeholder="למשל: 1"]').count(), 0);
+  assert.equal(await page.locator('.sheet input[placeholder="למשל: 2050"]').count(), 0);
   await page.click('.sheet button[type="submit"]');
   await page.waitForSelector('.toast');
   assert.equal('fee_deposit' in db.tables.investments.find((i) => i.id === 'i5'), false);

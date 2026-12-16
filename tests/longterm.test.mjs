@@ -1,7 +1,7 @@
 // Stage 5 of the investments upgrade: pension fees and study-fund dates. Made-up numbers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { project, feeCost, studyLiquidity, monthsText, hasFeeColumns, isStudyFund, isPension } from '../public/app/src/domain/longterm.js';
+import { project, feeCost, studyLiquidity, monthsText, hasFeeColumns, hasRetireColumn, retirement, PENSION_FACTOR, isStudyFund, isPension } from '../public/app/src/domain/longterm.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, a + ' ≉ ' + b);
 
@@ -51,4 +51,24 @@ test('words and kinds', () => {
   assert.equal(hasFeeColumns([{ id: 1, fee_balance: null }]), true);
   assert.equal(hasFeeColumns([{ id: 1 }]), false);
   assert.equal(hasFeeColumns([]), false);
+});
+
+test('retirement: the fund at the retirement year and the monthly pension it buys', () => {
+  const today = new Date(2026, 11, 16);
+  const fund = { name: 'קרן פנסיה בדויה', asset_type: 'פנסיה/השתלמות', current_value: 240000, monthly_deposit: 3000, fee_deposit: 1, fee_balance: 0.22, retire_year: 2046 };
+  const r = retirement(fund, today);
+  assert.equal(r.year, 2046);
+  assert.equal(r.years, 20);
+  near(r.end, project({ balance: 240000, monthly: 3000, feeDeposit: 1, feeBalance: 0.22, years: 20 }).end);
+  near(r.pension, r.end / PENSION_FACTOR);
+  assert.ok(r.pension > 5000 && r.pension < 9000, String(r.pension));
+  // Higher fees, smaller pension.
+  assert.ok(retirement({ ...fund, fee_deposit: 6, fee_balance: 0.5 }, today).pension < r.pension);
+  // Retiring this year: what is there now.
+  near(retirement({ ...fund, retire_year: 2026 }, today).end, 240000);
+  assert.equal(retirement({ ...fund, retire_year: 2020 }, today), null, 'already past');
+  assert.equal(retirement({ ...fund, retire_year: null }, today), null);
+  assert.equal(retirement({ ...fund, name: 'קרן השתלמות בדויה', retire_year: 2046 }, today), null, 'not a pension');
+  assert.equal(hasRetireColumn([{ retire_year: null }]), true);
+  assert.equal(hasRetireColumn([{ fee_balance: 1 }]), false);
 });

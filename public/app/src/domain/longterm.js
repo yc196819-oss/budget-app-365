@@ -74,5 +74,25 @@ export function monthsText(n) {
   return m ? ys + ' ו' + monthsText(m) : ys;
 }
 
+// Retirement: what a pension fund may hold in the year written as the
+// retirement year, with the same deposit, fees and 4% a year (roughly today's
+// money, since 4% is close to a return after inflation), and the monthly
+// pension that buys. A pension fund pays about 1 shekel a month for every
+// PENSION_FACTOR shekels saved (its "מקדם המרה"; about 200 at 67 in the
+// newer funds; the fund's own number decides). null without a year.
+export const PENSION_FACTOR = 200;
+export function retirement(inv, today = new Date()) {
+  if (!isPension(inv)) return null;
+  const year = Number(inv.retire_year);
+  if (!Number.isInteger(year) || year <= 0) return null;
+  const years = year - today.getFullYear();
+  if (years < 0 || years > 60) return null;
+  const p = project({ balance: inv.current_value, monthly: inv.monthly_deposit, feeDeposit: inv.fee_deposit, feeBalance: inv.fee_balance, years });
+  return { year, years, end: p.end, pension: p.end / PENSION_FACTOR };
+}
+
+// The retirement-year column exists once its migration ran.
+export const hasRetireColumn = (rows = []) => rows.some((r) => r && Object.prototype.hasOwnProperty.call(r, 'retire_year'));
+
 // The fees columns exist once the migration ran (select * brings them back).
 export const hasFeeColumns = (rows = []) => rows.some((r) => r && Object.prototype.hasOwnProperty.call(r, 'fee_balance'));

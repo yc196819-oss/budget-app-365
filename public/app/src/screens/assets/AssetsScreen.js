@@ -18,7 +18,7 @@ import { PropertySheet } from './PropertySheet.js';
 import { useProperties } from '../../data/property.js';
 import { useSnapshots } from '../../data/snapshots.js';
 import { useTrades } from '../../data/trades.js';
-import { hasFeeColumns } from '../../domain/longterm.js';
+import { hasFeeColumns, hasRetireColumn } from '../../domain/longterm.js';
 
 const VIEWS = [{ key: 'daily', label: 'יומיומי' }, { key: 'long', label: 'לטווח ארוך' }];
 // Apartments and mortgages: for now on the owner's board only.
@@ -75,7 +75,7 @@ export function AssetsScreen({ data, userId, owner = false }) {
         ? html`<${PropertiesView} props=${props} today=${today} onOpen=${open} txs=${allTxs} accounts=${data.accounts} />`
         : html`<${LongView} data=${data} investments=${investments} pf=${pf} bench=${bench} snapshots=${snapshots} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
     ${sheet && sheet.kind === 'account' && html`<${AccountSheet} account=${find(data.accounts)} onClose=${close} />`}
-    ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} trades=${sheet.id ? trades.list.filter((t) => t.investment_id === sheet.id) : []} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} feeCols=${hasFeeColumns(data.investments)} onClose=${close} />`}
+    ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} trades=${sheet.id ? trades.list.filter((t) => t.investment_id === sheet.id) : []} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} feeCols=${hasFeeColumns(data.investments)} retireCol=${hasRetireColumn(data.investments)} onClose=${close} />`}
     ${sheet && sheet.kind === 'card' && html`<${CardSheet} card=${find(data.cards)} accounts=${data.accounts} members=${data.members} userId=${userId} onClose=${close} />`}
     ${sheet && sheet.kind === 'loan' && html`<${LoanSheet} loan=${find(data.loans)} today=${today} onClose=${close} />`}
     ${owner && sheet && sheet.kind === 'property' && html`<${PropertySheet} property=${find(props.list)} txs=${allTxs} accounts=${data.accounts} onClose=${close} />`}
