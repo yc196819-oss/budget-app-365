@@ -2784,6 +2784,9 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .row-main .row-sub-fx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fx-badge { pointer-events: auto; flex: none; min-height: 24px; padding: 2px 8px; border: 0; border-radius: 999px; background: var(--accent-tint); color: var(--accent); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .fx-badge .num { color: var(--danger); }
+/* 44px touch area without making the badge look bigger (vertical only, like .chip) */
+.fx-badge { position: relative; min-width: 44px; }
+.fx-badge::after { content: ''; position: absolute; inset: -10px 0; }
 .fx-chart { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); padding: 12px; }
 .fx-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
 .fx-chart-head b { font-weight: 800; }
