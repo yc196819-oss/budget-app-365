@@ -1,6 +1,7 @@
 import { sb } from '../lib/supabase.js';
 import { api } from '../lib/api.js';
 import { certLevel, isCert, searchTerm, chainHe, looser } from '../domain/prices.js';
+import { barcodeForms } from '../domain/receipts.js';
 import { CONFIG } from '../config.js';
 import { readLocal, writeLocal } from '../lib/storage.js';
 
@@ -25,13 +26,22 @@ const gSet = (k, v) => writeLocal('guest:' + k, JSON.stringify(v));
 
 // The products by barcode (for a receipt's lines): { [barcode]: product },
 // in the same shape as searchPrices' products. Read only.
+// A store's short code ("2292999") is also asked as the full barcode
+// ("7290002292999"), and the answer is kept under the code as printed.
 export async function pricesByBarcode(codes) {
-  const list = [...new Set((codes || []).map((c) => String(c || '').replace(/\D/g, '')).filter((c) => c.length >= 4 && c.length <= 14))].slice(0, 200);
-  if (!list.length || GUEST) return {};
-  const { data, error } = await sb.rpc('price_by_barcodes', { p_barcodes: list });
+  const printed = [...new Set((codes || []).map((c) => String(c || '').replace(/\D/g, '')).filter((c) => c.length >= 4 && c.length <= 14))].slice(0, 200);
+  if (!printed.length || GUEST) return {};
+  const asked = new Map();
+  for (const c of printed) for (const b of barcodeForms(c)) if (!asked.has(b)) asked.set(b, c);
+  const { data, error } = await sb.rpc('price_by_barcodes', { p_barcodes: [...asked.keys()] });
   if (error) throw error;
   const out = {};
-  for (const r of data || []) out[r.barcode] = { ...r, names: String(r.names || '').split(' | ').filter(Boolean), offers: (r.offers || []).map((o) => (o && o.chain_name ? { ...o, chain_name: chainHe(o.chain_name) } : o)) };
+  for (const r of data || []) {
+    const p = { ...r, names: String(r.names || '').split(' | ').filter(Boolean), offers: (r.offers || []).map((o) => (o && o.chain_name ? { ...o, chain_name: chainHe(o.chain_name) } : o)) };
+    out[r.barcode] = p;
+    const c = asked.get(r.barcode);
+    if (c && !out[c]) out[c] = p;
+  }
   return out;
 }
 
