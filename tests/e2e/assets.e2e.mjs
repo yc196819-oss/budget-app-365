@@ -175,7 +175,7 @@ test('long term: live price × units × USD rate, pension separately, a fund can
   const fund = db.tables.investments.find((i) => i.name === 'פנסיה מגדל');
   assert.equal(fund.asset_type, 'פנסיה/השתלמות');
   assert.equal(fund.current_value, 210000);
-  assert.match(await page.locator('section.stack', { hasText: 'פנסיה והשתלמות' }).textContent(), /פנסיה מגדל/);
+  assert.match(await page.locator('section.stack:not(.portfolio-card)', { hasText: 'פנסיה והשתלמות' }).textContent(), /פנסיה מגדל/);
   assert.deepEqual(errors.filter((e) => !/502/.test(e)), []);
   await page.close();
 });
