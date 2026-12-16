@@ -4,7 +4,7 @@ import { isLongTerm, investmentValue, gain, changeWhen } from '../../domain/asse
 import { flowsIn, performance, freshness, agoText } from '../../domain/portfolio.js';
 import { PortfolioCard } from './PortfolioCard.js';
 import { WorthChart } from './WorthChart.js';
-import { feeCost, studyLiquidity, monthsText } from '../../domain/longterm.js';
+import { feeCost, studyLiquidity, retirement, monthsText } from '../../domain/longterm.js';
 import { AssetRow } from './AssetRow.js';
 import { saveRow } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
@@ -47,7 +47,9 @@ function Section({ title, list, market, onOpen, empty, addLabel, kind }) {
 function longTermFacts(i) {
   const liq = studyLiquidity(i);
   const c = feeCost(i);
+  const r = retirement(i);
   return [
+    r ? 'קצבה בערך ' + money(r.pension) + ' בחודש מ-' + r.year : null,
     liq ? (liq.liquid ? 'נזילה' : 'נזילה בעוד ' + monthsText(liq.monthsLeft)) : null,
     c ? 'דמי ניהול ' + money(c.year) + ' בשנה' : null
   ];
