@@ -121,3 +121,40 @@ test('portfolio: a study fund is not taxed; nothing to show without investments'
   assert.equal(p.tax, 0);
   assert.deepEqual(p.notes, []);
 });
+
+// ── stage 3: worth over time ──
+import { valueHistory, thin } from '../public/app/src/domain/portfolio.js';
+
+test('history: nights without pension, deposits-only places as put in, today from the screen', () => {
+  const t = new Date(2026, 11, 15);
+  const inv = [
+    { id: 'a', name: 'S&P בדוי', asset_type: 'מניות/ETF', cost: 10000, current_value: 12000, value_updated_at: '2026-12-01', buy_date: '2025-01-01' },
+    { id: 'p', name: 'פנסיה בדויה', asset_type: 'פנסיה/השתלמות', current_value: 90000 },
+    { id: 'dep:x', name: 'בית השקעות בדוי', asset_type: 'לפי ההפקדות', derived: true, cost: 2000, current_value: 2000, lines: [{ date: '2026-06-01', amount: 1000 }, { date: '2026-11-01', amount: 1000 }] }
+  ];
+  const pf = portfolio(inv, null, t);
+  const snaps = [
+    { snap_date: '2026-03-01', detail: [{ id: 'a', value: 10500 }, { id: 'p', value: 85000 }] },
+    { snap_date: '2026-09-01', detail: [{ id: 'a', value: 11000 }, { id: 'p', value: 88000 }] },
+    { snap_date: '2025-01-01', detail: [{ id: 'a', value: 10000 }] }
+  ];
+  const h = valueHistory(snaps, pf, '1y', t);
+  assert.equal(h.enough, true);
+  assert.deepEqual(h.points.map((p) => p.date), ['2026-03-01', '2026-09-01', '2026-12-15']);
+  assert.deepEqual(h.points.map((p) => p.value), [10500, 12000, 14000], 'September: 11,000 + 1,000 put in the place; today: 12,000 + 2,000');
+  assert.deepEqual(h.points.map((p) => p.put), [10000, 11000, 12000]);
+  assert.equal(h.change, 3500);
+  assert.equal(h.deposited, 2000);
+  assert.equal(h.market, 1500);
+  assert.equal(valueHistory(snaps, pf, 'all', t).points.length, 4);
+  assert.equal(valueHistory([], pf, '1y', t).enough, false);
+  assert.equal(valueHistory(snaps, portfolio([], null, t), '1y', t), null);
+});
+
+test('thin keeps the first and the last', () => {
+  const pts = Array.from({ length: 500 }, (_, k) => ({ k }));
+  const out = thin(pts, 50);
+  assert.equal(out.length, 50);
+  assert.equal(out[0].k, 0);
+  assert.equal(out[49].k, 499);
+});

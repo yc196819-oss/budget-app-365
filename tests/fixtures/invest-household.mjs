@@ -37,8 +37,31 @@ export function investHousehold(db, today = new Date()) {
     { id: 'i5', household_id: hid, name: 'קרן פנסיה בדויה', asset_type: 'פנסיה/השתלמות', currency: 'ILS', cost: 0, current_value: 240000, value_updated_at: new Date(today.getFullYear(), today.getMonth() - 2, 1).toISOString(), created_at: '2020-01-01T00:00:00Z' },
     { id: 'i6', household_id: hid, name: 'קרן השתלמות בדויה', asset_type: 'פנסיה/השתלמות', currency: 'ILS', cost: 60000, current_value: 85000, value_updated_at: new Date(today.getFullYear(), today.getMonth() - 1, 1).toISOString(), created_at: '2021-09-01T00:00:00Z' }
   ];
+  db.tables.investment_snapshots = investSnapshots(hid, today);
   db.tables.installments = db.tables.installments || [];
   db.tables.goals = db.tables.goals || [];
   db.tables.loans = db.tables.loans || [];
   return db;
+}
+
+// A made-up year of nightly worth (as the server writes it): the holdings
+// drift up with a dip in the middle; the pension and study fund are in the
+// detail too (the chart leaves them out).
+export function investSnapshots(hid, today = new Date(), days = 400) {
+  const out = [];
+  for (let back = days; back >= 1; back--) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
+    const k = (days - back) / days; // 0 → 1
+    const wave = 1 + 0.06 * Math.sin(k * Math.PI * 3) - (k > 0.45 && k < 0.6 ? 0.07 : 0);
+    const detail = [
+      { id: 'i1', name: 'קרן מחקה בדויה', value: Math.round(118000 * (1 + 0.1 * k) * wave) },
+      { id: 'i2', name: 'S&P 500', value: Math.round(36000 * (1 + 0.23 * k) * wave) },
+      { id: 'i3', name: 'עולמי באירו', value: Math.round(13500 * (1 + 0.15 * k) * wave) },
+      { id: 'i4', name: 'לונדון בדוי', value: Math.round(3400 * (1 + 0.2 * k) * wave) },
+      { id: 'i5', name: 'קרן פנסיה בדויה', value: 230000 },
+      { id: 'i6', name: 'קרן השתלמות בדויה', value: 82000 }
+    ];
+    out.push({ household_id: hid, snap_date: iso(d), total_ils: detail.reduce((s, x) => s + x.value, 0), detail });
+  }
+  return out;
 }
