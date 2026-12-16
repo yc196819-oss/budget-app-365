@@ -19,15 +19,37 @@ export function isLongTerm(inv) {
   return /פנסי|השתלמות|גמל|ביטוח מנהלים/.test(String(inv.asset_type || '') + ' ' + String(inv.name || ''));
 }
 
-// With a live quote and units, the value is units × price (× USD/ILS);
-// otherwise the value typed in by hand.
+// Shekels for one quoted unit. Yahoo quotes each market in its own currency,
+// some in the minor unit: Tel Aviv in agorot (ILA), London in pence (GBp,
+// GBX), Johannesburg in cents (ZAc). The dollar rate comes with the quotes
+// (usdIls), any other in market.fx ({ EUR: 4.02 }). An unknown rate is null:
+// better no live value than a wrong one. Same rules as server/market.js.
+export function quoteRate(currency, market) {
+  const raw = String(currency || 'USD').trim();
+  const minor = { GBp: 'GBP', ZAc: 'ZAR' }[raw] || { ILA: 'ILS', GBX: 'GBP', ZAC: 'ZAR' }[raw.toUpperCase()];
+  const code = minor || raw.toUpperCase();
+  const factor = minor ? 0.01 : 1;
+  const base = code === 'ILS' ? 1 : code === 'USD' ? num(market && market.usdIls) : num(market && market.fx && market.fx[code]);
+  return base > 0 ? base * factor : null;
+}
+
+// With a live quote and units, the value is units × price × the currency's
+// rate; otherwise the value typed in by hand. `at` is when the price is from.
 export function investmentValue(inv, market) {
   const q = market && market.quotes && inv.symbol ? market.quotes[inv.symbol] : null;
   if (q && !q.error && num(inv.units) > 0) {
-    const rate = q.currency === 'ILS' ? 1 : q.currency === 'ILA' ? 0.01 : num(market.usdIls);
-    if (rate > 0) return { value: num(inv.units) * num(q.price) * rate, live: true, changePct: q.changePct ?? null };
+    const rate = quoteRate(q.currency, market);
+    if (rate > 0) return { value: num(inv.units) * num(q.price) * rate, live: true, changePct: q.changePct ?? null, at: q.at || null };
   }
-  return { value: num(inv.current_value), live: false, changePct: null };
+  return { value: num(inv.current_value), live: false, changePct: null, at: inv.value_updated_at || null };
+}
+
+// "היום" only when the price is from today; on a weekend or a holiday the
+// change is from the last trading day.
+export function changeWhen(at, today = new Date()) {
+  if (!at) return 'היום';
+  const d = new Date(at);
+  return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate() ? 'היום' : 'ביום המסחר האחרון';
 }
 
 export function gain(inv, value) {
@@ -177,7 +199,7 @@ export function investDeposits(txs = [], categories = [], today = new Date()) {
   const where = new Map();
   const places = new Map();
   for (const t of deposits) {
-    const k = String(t.description || '').trim() || 'השקעה';
+    const k = placeName(t.description);
     where.set(k, round2((where.get(k) || 0) + num(t.amount)));
     const p = places.get(k) || { name: k, amount: 0, lines: [] };
     p.amount = round2(p.amount + num(t.amount));
@@ -200,13 +222,27 @@ export function investDeposits(txs = [], categories = [], today = new Date()) {
   };
 }
 
+// Where a deposit went, from the line's words. Bank lines often carry a
+// reference or account number that changes every month ("העברה לבית השקעות
+// 4471"); without it, the same place is one place, not one a month.
+export function placeName(description) {
+  const s = String(description || '')
+    .replace(/\d[\d\-/.]{3,}/g, ' ')
+    .replace(/[#*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s || String(description || '').trim() || 'השקעה';
+}
+
 // An investment and a place deposits went to are the same when one name holds the other.
 export const samePlace = (a, b) => { const x = String(a || '').trim(), y = String(b || '').trim(); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
 
 // The investments as the lines tell them, with nothing to type:
-// - one typed in that deposits went to: what was put in is the deposits
-//   (kept up to date), and its value grows by every deposit made after the
-//   value was last written (a value from a live price is left as it is);
+// - one typed in that deposits went to: what was put in grows by every
+//   deposit made after the investment was last written (what was typed
+//   already holds the ones before; the lines may start long after the
+//   investment did), and so does its value (a live price is left as it is);
+//   never less than all the deposits the lines show;
 // - a place deposits went to with no investment yet: it is in the list on its
 //   own, worth what was put in, until a value is written for it.
 export function withDeposits(investments = [], places = []) {
@@ -215,9 +251,13 @@ export function withDeposits(investments = [], places = []) {
     const p = places.find((x) => !used.has(x.name) && samePlace(i.name, x.name));
     if (!p) return i;
     used.add(p.name);
-    const since = i.value_updated_at ? String(i.value_updated_at).slice(0, 10) : null;
-    const after = since ? p.lines.filter((l) => l.date > since).reduce((s, l) => s + l.amount, 0) : 0;
-    return { ...i, cost: p.amount, current_value: i.symbol ? i.current_value : round2(num(i.current_value) + after), fromDeposits: true };
+    const stamp = i.value_updated_at || i.created_at;
+    const since = stamp ? String(stamp).slice(0, 10) : null;
+    const after = since ? round2(p.lines.filter((l) => l.date > since).reduce((s, l) => s + l.amount, 0)) : 0;
+    // What was typed holds the deposits up to then, unless the lines show
+    // more by then (a sum typed long ago and never updated).
+    const cost = since ? round2(Math.max(num(i.cost), round2(p.amount - after)) + after) : Math.max(num(i.cost), p.amount);
+    return { ...i, cost, current_value: i.symbol ? i.current_value : round2(num(i.current_value) + after), fromDeposits: true };
   });
   for (const p of places) {
     if (used.has(p.name)) continue;
