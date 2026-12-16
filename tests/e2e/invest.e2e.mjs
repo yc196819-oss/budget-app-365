@@ -117,3 +117,43 @@ test('a trade is deleted only on a second tap, and units follow', async () => {
   assert.equal(db.tables.investments.find((i) => i.id === 'i2').units, 20);
   await page.close();
 });
+
+test('pension and study fund: what the fees cost, the default funds as a yardstick, and when the study fund is tax-free', async () => {
+  const { page, db, errors } = await open();
+  const pensionRow = page.locator('.row', { hasText: 'קרן פנסיה בדויה' });
+  assert.match(await pensionRow.textContent(), /דמי ניהול ₪1,440 בשנה/, '240,000 × 0.3% + 36,000 × 2%');
+  assert.match(await page.locator('.row', { hasText: 'קרן השתלמות בדויה' }).textContent(), /נזילה בעוד (8|9) חודשים/);
+  await pensionRow.click();
+  const facts = await page.locator('.fund-facts').textContent();
+  assert.match(facts, /דמי הניהול עולים בערך ₪1,440 בשנה/);
+  assert.match(facts, /קרנות ברירת המחדל/);
+  // Lower the fees to the default funds' and the gap goes away.
+  await page.fill('.sheet input[placeholder="למשל: 1"]', '1');
+  await page.fill('.sheet input[placeholder="למשל: 0.22"]', '0.22');
+  await page.click('.sheet button[type="submit"]');
+  await page.waitForSelector('.toast');
+  const p = db.tables.investments.find((i) => i.id === 'i5');
+  assert.equal(p.fee_deposit, 1);
+  assert.equal(p.fee_balance, 0.22);
+  assert.equal(p.monthly_deposit, 3000);
+  await pensionRow.click();
+  assert.doesNotMatch(await page.locator('.fund-facts').textContent(), /קרנות ברירת המחדל/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('before the fees migration: no fee fields, and saving does not send them', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  const db = investHousehold(makeFakeDb());
+  for (const i of db.tables.investments) { delete i.fee_deposit; delete i.fee_balance; delete i.monthly_deposit; }
+  await mockSupabase(page, db);
+  await page.route('**/api/market/quotes**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(INVEST_MARKET) }));
+  await signIn(page, server.base);
+  await page.goto(server.base + '/app/#/assets/long');
+  await page.locator('.row', { hasText: 'קרן פנסיה בדויה' }).click();
+  assert.equal(await page.locator('.sheet input[placeholder="למשל: 1"]').count(), 0);
+  await page.click('.sheet button[type="submit"]');
+  await page.waitForSelector('.toast');
+  assert.equal('fee_deposit' in db.tables.investments.find((i) => i.id === 'i5'), false);
+  await page.close();
+});
