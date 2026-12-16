@@ -257,11 +257,11 @@ export function withDeposits(investments = [], places = []) {
     // What was typed holds the deposits up to then, unless the lines show
     // more by then (a sum typed long ago and never updated).
     const cost = since ? round2(Math.max(num(i.cost), round2(p.amount - after)) + after) : Math.max(num(i.cost), p.amount);
-    return { ...i, cost, current_value: i.symbol ? i.current_value : round2(num(i.current_value) + after), fromDeposits: true };
+    return { ...i, cost, current_value: i.symbol ? i.current_value : round2(num(i.current_value) + after), fromDeposits: true, lines: p.lines };
   });
   for (const p of places) {
     if (used.has(p.name)) continue;
-    out.push({ id: 'dep:' + p.name, name: p.name, asset_type: 'לפי ההפקדות', cost: p.amount, current_value: p.amount, derived: true, first: p.lines.reduce((m, l) => (!m || l.date < m ? l.date : m), '') });
+    out.push({ id: 'dep:' + p.name, name: p.name, asset_type: 'לפי ההפקדות', cost: p.amount, current_value: p.amount, derived: true, lines: p.lines, first: p.lines.reduce((m, l) => (!m || l.date < m ? l.date : m), '') });
   }
   return out;
 }

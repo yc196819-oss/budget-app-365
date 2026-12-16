@@ -2196,6 +2196,15 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .dep-add { font-size: 13px; white-space: nowrap; }
 .dep-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The portfolio at a glance (long-term view). */
+.portfolio-card { gap: 12px; }
+.pf-tax { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; color: var(--muted); }
+.pf-tax b { color: var(--text); font-size: 16px; white-space: nowrap; }
+.pf-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.pf-parts li { display: grid; grid-template-columns: minmax(0, 9.5em) 1fr 3em; align-items: center; gap: 10px; }
+.pf-parts .pf-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-parts b { text-align: left; }
+
 /* A plan card that can be closed (a holiday that does not interest you). */
 .plan-wrap { position: relative; }
 .plan-wrap .plan-card { width: 100%; padding-inline-end: 48px; }

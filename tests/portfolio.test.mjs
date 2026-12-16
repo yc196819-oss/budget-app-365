@@ -1,0 +1,123 @@
+// Stage 2 of the investments upgrade: the portfolio engine. Made-up numbers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { xirr, flowsIn, performance, freshness, agoText, portfolio, groupOf, currencyOf } from '../public/app/src/domain/portfolio.js';
+import { withDeposits } from '../public/app/src/domain/assets.js';
+
+const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, a + ' ≉ ' + b);
+
+test('xirr: one deposit, a year later 10% more', () => {
+  near(xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2026-01-01', amount: 1100 }]), 0.1, 1e-4);
+});
+
+test('xirr: monthly deposits that did not grow are 0%, not a loss or a gain', () => {
+  const f = Array.from({ length: 12 }, (_, k) => ({ date: '2025-' + String(k + 1).padStart(2, '0') + '-01', amount: -500 }));
+  near(xirr([...f, { date: '2026-01-01', amount: 6000 }]), 0, 1e-6);
+});
+
+test('xirr: the same 20% gain is a much higher yearly return when the money came in late', () => {
+  // All in two years ago vs. in equal monthly parts: the same 12,000 → 14,400.
+  const once = xirr([{ date: '2024-01-01', amount: -12000 }, { date: '2026-01-01', amount: 14400 }]);
+  const monthly = xirr([...Array.from({ length: 24 }, (_, k) => ({ date: new Date(Date.UTC(2024, k, 1)).toISOString().slice(0, 10), amount: -500 })), { date: '2026-01-01', amount: 14400 }]);
+  near(once, Math.sqrt(1.2) - 1, 1e-3); // 731 days: 2024 is a leap year
+  assert.ok(monthly > 0.17 && monthly < 0.2, String(monthly));
+});
+
+test('xirr: a loss and no answer', () => {
+  near(xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2026-01-01', amount: 500 }]), -0.5, 1e-4);
+  assert.equal(xirr([{ date: '2025-01-01', amount: -1000 }]), null);
+  assert.equal(xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2026-01-01', amount: -5 }]), null);
+});
+
+test('flows: deposits from the lines, plus what was typed beyond them on the day it was bought', () => {
+  const [inv] = withDeposits([{ id: 'a', name: 'קרן בדויה', cost: 10000, current_value: 12000, value_updated_at: '2026-01-01', buy_date: '2023-05-01' }],
+    [{ name: 'קרן בדויה', amount: 2000, lines: [{ date: '2026-02-01', amount: 1000 }, { date: '2026-03-01', amount: 1000 }] }]);
+  assert.deepEqual(flowsIn(inv), [{ date: '2023-05-01', amount: 10000 }, { date: '2026-02-01', amount: 1000 }, { date: '2026-03-01', amount: 1000 }]);
+  assert.deepEqual(flowsIn({ cost: 0, current_value: 5 }), []);
+});
+
+test('performance: a yearly rate only after a year in; before that, the period', () => {
+  const today = new Date(2026, 5, 1);
+  const short = performance([{ date: '2026-03-01', amount: 1000 }], 1050, today);
+  assert.equal(short.yearly, false);
+  near(short.rate, 5);
+  const long = performance([{ date: '2024-06-01', amount: 1000 }], 1210, today);
+  assert.equal(long.yearly, true);
+  near(long.rate, 10, 0.05);
+  assert.equal(performance([], 100, today), null);
+});
+
+test('freshness: a value typed by hand is old after 90 days; live and derived are never old', () => {
+  const today = new Date(2026, 11, 15);
+  assert.deepEqual(freshness({ value_updated_at: '2026-12-01T10:00:00Z' }, { live: false }, today), { days: 14, stale: false });
+  assert.equal(freshness({ value_updated_at: '2026-08-01' }, { live: false }, today).stale, true);
+  assert.equal(freshness({}, { live: false }, today).stale, true);
+  assert.equal(freshness({ value_updated_at: '2020-01-01' }, { live: true }, today), null);
+  assert.equal(freshness({ derived: true }, { live: false }, today), null);
+  assert.equal(agoText(0), 'עודכן היום');
+  assert.equal(agoText(14), 'עודכן לפני 14 ימים');
+  assert.equal(agoText(61), 'עודכן לפני חודשיים');
+  assert.equal(agoText(130), 'עודכן לפני 4 חודשים');
+  assert.equal(agoText(400), 'עודכן לפני שנה');
+  assert.equal(agoText(null), 'השווי לא עודכן');
+});
+
+test('groups and currencies', () => {
+  assert.equal(groupOf({ asset_type: 'מניות/ETF' }), 'stocks');
+  assert.equal(groupOf({ asset_type: 'קרן/נייר ישראלי' }), 'il');
+  assert.equal(groupOf({ asset_type: 'קרן כספית' }), 'cash');
+  assert.equal(groupOf({ asset_type: 'לפי ההפקדות' }), 'deposits');
+  assert.equal(groupOf({ asset_type: null }), 'other');
+  const m = { quotes: { 'VUSA.L': { currency: 'GBp' }, 'TEVA.TA': { currency: 'ILA' } } };
+  assert.equal(currencyOf({ symbol: 'VUSA.L' }, m), 'GBP');
+  assert.equal(currencyOf({ symbol: 'TEVA.TA' }, m), 'ILS');
+  assert.equal(currencyOf({ symbol: 'SPY', currency: 'USD' }, null), 'USD');
+  assert.equal(currencyOf({ current_value: 5 }, m), 'ILS');
+});
+
+const today = new Date(2026, 11, 15);
+const MKT = { usdIls: 4, quotes: { SPY: { price: 500, currency: 'USD', changePct: 1 } } };
+const INV = [
+  { id: 'a', name: 'S&P בדוי', asset_type: 'מניות/ETF', symbol: 'SPY', units: 10, cost: 15000, buy_date: '2024-12-15' },
+  { id: 'b', name: 'קרן בדויה', asset_type: 'קרן/נייר ישראלי', cost: 4000, current_value: 3000, value_updated_at: '2026-01-01', buy_date: '2025-06-01' },
+  { id: 'c', name: 'כספית בדויה', asset_type: 'קרן כספית', cost: 0, current_value: 2000, value_updated_at: '2026-12-10' },
+  { id: 'p', name: 'פנסיה בדויה', asset_type: 'פנסיה/השתלמות', cost: 0, current_value: 90000 }
+];
+
+test('portfolio: value, today, what is made of, without the pension', () => {
+  const p = portfolio(INV, MKT, today);
+  assert.equal(p.count, 3);
+  assert.equal(p.value, 20000 + 3000 + 2000);
+  near(p.todayMove, 20000 * 1 / 101);
+  assert.deepEqual(p.byGroup.map((g) => g.key), ['stocks', 'il', 'cash']);
+  near(p.byGroup[0].share, 0.8);
+  assert.deepEqual(p.byCurrency.map((c) => c.key), ['USD', 'ILS']);
+  near(p.foreign, 0.8);
+});
+
+test('portfolio: the return counts only what has a known "put in"; tax offsets the loss', () => {
+  const p = portfolio(INV, MKT, today);
+  assert.equal(p.known, 2);
+  near(p.perf.gain, (20000 + 3000) - (15000 + 4000));
+  assert.equal(p.perf.yearly, true);
+  near(p.tax, 4000 * 0.25, 1e-9);
+  near(p.afterTax, 25000 - 1000, 1e-9);
+});
+
+test('portfolio: notes for one investment over 40% and for values not updated in 90 days', () => {
+  const p = portfolio(INV, MKT, today);
+  const conc = p.notes.find((n) => n.kind === 'concentration');
+  assert.equal(conc.id, 'a');
+  near(conc.share, 0.8);
+  const stale = p.notes.find((n) => n.kind === 'stale');
+  assert.deepEqual(stale.ids, ['b']);
+});
+
+test('portfolio: a study fund is not taxed; nothing to show without investments', () => {
+  const p = portfolio([{ id: 's', name: 'השתלמות בדויה (נזילה)', asset_type: 'קרן/נייר ישראלי', cost: 1000, current_value: 2000, buy_date: '2020-01-01', value_updated_at: '2026-12-01' }], null, today);
+  // isLongTerm keeps it with the pension: not in this portfolio at all.
+  assert.equal(p.count, 0);
+  assert.equal(p.perf, null);
+  assert.equal(p.tax, 0);
+  assert.deepEqual(p.notes, []);
+});

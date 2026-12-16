@@ -5,6 +5,7 @@ import { Segmented } from '../../components/Segmented.js';
 import { routeView } from '../../domain/routes.js';
 import { summary, symbolsOf, investDeposits, withDeposits } from '../../domain/assets.js';
 import { useMarket } from '../../data/market.js';
+import { portfolio } from '../../domain/portfolio.js';
 import { AssetsHero } from './AssetsHero.js';
 import { DailyView } from './DailyView.js';
 import { LongView } from './LongView.js';
@@ -45,20 +46,21 @@ export function AssetsScreen({ data, userId, owner = false }) {
   // places money went to listed on their own.
   const investments = withDeposits(data.investments, deposits.places);
   const s = summary({ ...data, investments, market, today, properties: owner && props.status === 'ready' ? props.list : [] });
+  const pf = portfolio(investments, market, today);
   const open = (kind, id = null) => setSheet({ kind, id });
   const close = () => setSheet(null);
   const find = (list) => (sheet && sheet.id ? list.find((r) => r.id === sheet.id) : null);
 
   return html`<div class="stack">
     <${Segmented} variant="tabs" label="תצוגה" value=${view} onChange=${setView} options=${views} />
-    <${AssetsHero} view=${view} s=${s} deposits=${deposits} homes=${view === 'homes' ? propertiesTotals(props.list, today, allTxs) : null} />
+    <${AssetsHero} view=${view} s=${s} pf=${pf} deposits=${deposits} homes=${view === 'homes' ? propertiesTotals(props.list, today, allTxs) : null} />
     ${view === 'daily'
       ? html`<${DailyView} data=${data} today=${today} onOpen=${open} userId=${userId} />`
       : view === 'homes'
         ? html`<${PropertiesView} props=${props} today=${today} onOpen=${open} txs=${allTxs} accounts=${data.accounts} />`
-        : html`<${LongView} data=${data} investments=${investments} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
+        : html`<${LongView} data=${data} investments=${investments} pf=${pf} deposits=${deposits} market=${market} marketError=${marketError} onOpen=${open} />`}
     ${sheet && sheet.kind === 'account' && html`<${AccountSheet} account=${find(data.accounts)} onClose=${close} />`}
-    ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} market=${market} pension=${sheet.kind === 'pension'} onClose=${close} />`}
+    ${sheet && (sheet.kind === 'investment' || sheet.kind === 'pension') && html`<${InvestmentSheet} inv=${find(data.investments)} row=${sheet.id ? pf.rows.find((r) => r.inv.id === sheet.id) || null : null} market=${market} pension=${sheet.kind === 'pension'} onClose=${close} />`}
     ${sheet && sheet.kind === 'card' && html`<${CardSheet} card=${find(data.cards)} accounts=${data.accounts} members=${data.members} userId=${userId} onClose=${close} />`}
     ${sheet && sheet.kind === 'loan' && html`<${LoanSheet} loan=${find(data.loans)} today=${today} onClose=${close} />`}
     ${owner && sheet && sheet.kind === 'property' && html`<${PropertySheet} property=${find(props.list)} txs=${allTxs} accounts=${data.accounts} onClose=${close} />`}
