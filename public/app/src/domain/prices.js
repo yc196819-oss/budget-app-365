@@ -743,6 +743,21 @@ function perKiloAfterAll(c, p, o) {
   return Math.abs(Math.log(o.price / K)) < Math.abs(Math.log(o.price / piece)) ? K : null;
 }
 
+// What `kg` kilos cost at a price a kilo. A deal on one ("49.90 instead of
+// 59.90", need 1) is a lower price a kilo, for every kilo up to its limit; a
+// deal of two or more is for pieces, and does not count for kilos.
+// (2026-12-16: a receipt had Nile perch at the ₪49.90 deal, the list ₪59.90.)
+export function perKiloCost(o, kg, now = new Date(), clubs = null) {
+  const deals = ((o && o.promos) || []).filter((p) => (p.need || 1) <= 1);
+  const d = promoCost({ ...o, promos: deals }, 1, now, clubs);
+  const price = Number(o.price) || 0;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  if (!d.promo) return { cost: r2(price * kg), promo: null, saved: 0, other: d.other };
+  const inDeal = d.promo.max_qty > 0 ? Math.min(kg, d.promo.max_qty) : kg;
+  const cost = r2(inDeal * d.promo.unit_price + (kg - inDeal) * price);
+  return { cost, promo: d.promo, saved: r2(price * kg - cost), other: d.other };
+}
+
 // One of the two has no size in the chains' files ("נרות שבת מס 4" with no
 // weight, for one of 180 grams): at a chain with nothing closer, it stands
 // for the pick when it costs from half to twice what the pick usually does
@@ -811,7 +826,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         continue;
       }
       if (o) {
-        const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? promoCost({ ...o, promos: [] }, kgNeed, now, clubs) : promoCost(o, q, now, clubs);
+        const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? perKiloCost(o, kgNeed, now, clubs) : promoCost(o, q, now, clubs);
         total += d.cost; saved += d.saved;
         lines.push({ id: c.id, product: c.pick, price: o.price, cost: d.cost, promo: d.promo, other: d.other, swap: false });
         continue;
@@ -820,7 +835,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       // Fresh food is counted for what is needed of the product itself (its
       // own size: 600 grams of a salmon sold by the kilo is 0.6 of its price).
       const own = (p, po) => {
-        const d = perKiloAfterAll(c, p, po) ? promoCost({ ...po, promos: [] }, kgNeed, now, clubs) : promoCost(po, qtyOf({ ...c, pick: p }), now, clubs);
+        const d = perKiloAfterAll(c, p, po) ? perKiloCost(po, kgNeed, now, clubs) : promoCost(po, qtyOf({ ...c, pick: p }), now, clubs);
         return { product: p, price: Math.round((d.cost / q) * 100) / 100, paid: po.price, d };
       };
       // (the plain ones first: a jar of salt only where no bag is sold, or
@@ -1009,6 +1024,16 @@ const looseKg = (product) => {
   const has = product ? sizeOfProduct(product) : null;
   return !!has && has.unit === 'kg' && has.qty === 1 && !sizeFromName(product.name) && !/ארוז|מארז|שקית|רשת/.test(product.name || '') && /ק"ג|ק''ג|קג|קילו|kg/i.test(String(product.unit || ''));
 };
+// Meat or fish filed as "1 קילוגרם" with no weight in its name ("פרגיות עוף
+// טרי ארוז"): the butcher's pack, priced by the kilo, so 1.236 kilos cost
+// 1.236 times the price, not two packs (2026-12-16 receipt check).
+const kiloPriced = (product, name = null) => {
+  if (looseKg(product)) return true;
+  const has = sizeOfProduct(product);
+  return !!has && has.unit === 'kg' && has.qty === 1 && !sizeFromName(product.name || '') && aisleOf(name || product.name || '') === 'meat' && aisleOf(product.name || '') === 'meat';
+};
+// A weight in kilos, to the gram.
+const kilos = (kg) => Math.max(0.05, Math.min(99, Math.round(kg * 1000) / 1000));
 // Counted by the piece on a list ("ביצים 12" is twelve eggs).
 const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]חנונ|מלוואח|בורקס|חלות|חלה)/;
 // Nuts, seeds and dried fruit, sold loose by the kilo.
@@ -1076,12 +1101,12 @@ export function count(qtyText, product = null, name = null) {
   // Meat, fish or produce asked by weight, at a chain that files it with no
   // weight ("יחידה", or nothing): its price is per kilo, so 4 kilos are four
   // times the price (not one).
-  if (want && want.unit === 'kg' && product && (!has || (has.unit === 'unit' && has.qty <= 1)) && !sizeFromName(product.name || '') && (isFresh(name || '') || isFresh(product.name || ''))) return Math.max(0.1, Math.min(99, Math.round(want.qty * 10) / 10));
+  if (want && want.unit === 'kg' && product && (!has || (has.unit === 'unit' && has.qty <= 1)) && !sizeFromName(product.name || '') && (isFresh(name || '') || isFresh(product.name || ''))) return kilos(want.qty);
   if (!want || !has || want.unit !== has.unit || want.unit === 'unit' || !(has.qty > 0)) return 1;
   // Loose produce sold by the kilo (a price per kilo, no package size in the
   // name): 1.5 kilos are 1.5 times the price, not 2.
-  if (each && product && !looseKg(product) && want.unit === 'kg') return packs(want.qty, has.qty);
-  if (product && looseKg(product)) return Math.max(0.1, Math.min(99, Math.round((want.qty / has.qty) * 10) / 10));
+  if (product && kiloPriced(product, name)) return kilos(want.qty / has.qty);
+  if (each && product && want.unit === 'kg') return packs(want.qty, has.qty);
   return Math.max(1, Math.min(99, Math.ceil(want.qty / has.qty - 0.05)));
 }
 
