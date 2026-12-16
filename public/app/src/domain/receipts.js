@@ -21,6 +21,16 @@ export function shortName(name) {
   return out.join(' ').trim();
 }
 
+// The barcodes a code printed on a receipt may stand for. Israeli stores
+// print their own products (meat, fish, deli) by a short code: "2292999" is
+// the barcode 7290002292999, "58979" is 7290000058979. A full barcode
+// (12-14 digits) is itself only.
+export function barcodeForms(code) {
+  const c = String(code || '').replace(/\D/g, '');
+  if (c.length < 4 || c.length > 14) return [];
+  return c.length <= 10 ? [c, '729' + c.padStart(10, '0')] : [c];
+}
+
 // The receipt's lines as finished list items (bought on its date): each
 // name once, so "what you usually buy" learns them.
 export function historyItems(receipt) {

@@ -8,6 +8,7 @@
     "start": "node budget-ai-server.js",
     "start:ai": "node budget-ai-server.js",
     "design:check": "node scripts/design-check.mjs",
+    "motion:check": "node scripts/motion-check.mjs",
     "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.e2e.mjs\""
   },
   "keywords": [],

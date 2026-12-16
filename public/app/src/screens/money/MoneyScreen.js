@@ -6,7 +6,9 @@ import { PeriodBar } from './PeriodBar.js';
 import { ListView } from './ListView.js';
 import { CategoriesView } from './CategoriesView.js';
 import { ReportView } from './ReportView.js';
-import { FixedView } from './FixedView.js';
+import { FixedSheet } from './FixedSheet.js';
+import { recurringList, fixedHistory } from '../../domain/fixedList.js';
+import { money } from '../../domain/format.js';
 import { TxSheet } from './TxSheet.js';
 import { Icon } from '../../components/Icon.js';
 import { TransferSheet } from '../home/TransferSheet.js';
@@ -15,7 +17,7 @@ import { ManageCategories } from './ManageCategories.js';
 import { monthsBack } from '../../domain/money.js';
 import { routeView } from '../../domain/routes.js';
 
-const VIEWS = [{ key: 'list', label: 'תנועות' }, { key: 'cats', label: 'קטגוריות' }, { key: 'fixed', label: 'קבועים' }, { key: 'report', label: 'דוח' }];
+const VIEWS = [{ key: 'list', label: 'תנועות' }, { key: 'cats', label: 'קטגוריות' }, { key: 'report', label: 'דוח' }];
 
 export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
   // The household's months (from the day its month starts).
@@ -25,9 +27,31 @@ export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
   // The search in "transactions" lives here, so a transaction can open "every purchase at this place".
   const [query, setQuery] = useState('');
   // #/money/manage opens the categories with "manage categories" on top.
+  // #/money/fixed (the old "fixed" tab) opens the fixed payments over the transactions.
   const [view, setView] = useState(() => (routeView(location.hash) === 'manage' ? 'cats' : VIEWS.some((v) => v.key === routeView(location.hash)) ? routeView(location.hash) : 'list'));
-  // One sheet at a time: { kind: 'tx', id } | { kind: 'cat', id } | { kind: 'manage' } | null
-  const [sheet, setSheet] = useState(() => (routeView(location.hash) === 'manage' ? { kind: 'manage' } : null));
+  // One sheet at a time: { kind: 'tx', id } | { kind: 'cat', id } | { kind: 'manage' } | { kind: 'fixed', pick } | null
+  const [sheet, setSheet] = useState(() => (routeView(location.hash) === 'manage' ? { kind: 'manage' } : routeView(location.hash) === 'fixed' ? { kind: 'fixed', pick: null } : null));
+  // Monthly payments (domain/fixedList.js): the badge on their lines, the
+  // card above the transactions and the sheet with the price chart.
+  const startDay = data.monthStartDay || 1;
+  const fx = useMemo(() => {
+    const txs = data.txs || [];
+    const today = new Date();
+    const fixed = recurringList(txs, today, { startDay, no: new Set(data.dupeOk || []) });
+    const hist = fixedHistory(txs, fixed.items, today, { startDay });
+    // The badge: which payment a line is, and on the newest line of a
+    // payment that went up, by how much.
+    const byId = new Map(txs.map((t) => [t.id, t]));
+    const marks = new Map();
+    for (const [id, index] of hist.byTx) marks.set(id, { index: index >= 0 ? index : null, up: 0 });
+    fixed.items.forEach((it, i) => {
+      if (it.before == null || !(it.amount > it.before)) return;
+      const mine = [...hist.byTx].filter(([, k]) => k === i).map(([id]) => byId.get(id)).filter(Boolean);
+      const latest = mine.sort((a, b) => String(b.tx_date).localeCompare(String(a.tx_date)))[0];
+      if (latest) marks.set(latest.id, { index: i, up: Math.round((it.amount - it.before) * 100) / 100 });
+    });
+    return { fixed, hist, marks };
+  }, [data.txs, startDay, data.dupeOk]);
 
   if (data.status === 'loading' || data.status === 'idle') return html`<${Loading} label="טוען את התנועות…" />`;
   if (data.status === 'error') {
@@ -45,14 +69,17 @@ export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
   const common = { txs: data.txs, categories: data.categories, budgets: data.budgets, periodMonths, period };
 
   return html`<div class="stack">
-    ${view !== 'fixed' && html`<${PeriodBar} months=${months} period=${period} index=${index} onPeriod=${setPeriod} onIndex=${pickIndex} txs=${data.txs} />`}
+    ${html`<${PeriodBar} months=${months} period=${period} index=${index} onPeriod=${setPeriod} onIndex=${pickIndex} txs=${data.txs} />`}
     <${Segmented} variant="tabs" label="תצוגה" value=${view} onChange=${setView} options=${VIEWS} />
+    ${view === 'list' && fx.fixed.items.length > 0 && html`<${FixedCard} fixed=${fx.fixed} onOpen=${() => setSheet({ kind: 'fixed', pick: null })} />`}
     ${view === 'list' && (data.transfers || []).length > 0 && html`<button type="button" class="btn-text tr-money-link" onClick=${() => setSheet({ kind: 'transfers' })}><${Icon} name="swap" size=${15} />${(data.transfers || []).length === 1 ? 'תנועה אחת היא העברה בין החשבונות שלכם' : (data.transfers || []).length + ' תנועות הן העברות בין החשבונות שלכם'}, ולא נספרות ›</button>`}
     ${view === 'list' && html`<${ListView} txs=${data.txs} months=${months} period=${period} index=${index} categoriesById=${categoriesById} onOpen=${openTx} onAdd=${onAdd} onImport=${onImport} query=${query} onQuery=${setQuery}
+      fixedMarks=${fx.marks} onFixed=${(pick) => setSheet({ kind: 'fixed', pick })}
       noIncome=${!data.txs.some((t) => t.type === 'income')} onAddIncome=${onAddIncome} onImportBank=${() => onImport((data.accounts || []).find((a) => !a.cards_only) || null)} />`}
     ${view === 'cats' && html`<${CategoriesView} ...${common} cards=${data.cards || []} onOpenCategory=${(id) => setSheet({ kind: 'cat', id })} onManage=${() => setSheet({ kind: 'manage' })} />`}
     ${view === 'report' && html`<${ReportView} ...${common} />`}
-    ${view === 'fixed' && html`<${FixedView} txs=${data.txs} categoriesById=${categoriesById} startDay=${data.monthStartDay || 1} dupeOk=${data.dupeOk} onPayee=${(q) => { setView('list'); setPeriod('year'); setQuery(q); }} />`}
+    ${sheet && sheet.kind === 'fixed' && html`<${FixedSheet} fixed=${fx.fixed} hist=${fx.hist} pick=${fx.fixed.items[sheet.pick] ? sheet.pick : null}
+      onPayee=${(q) => { setSheet(null); setView('list'); setPeriod('year'); setQuery(q); }} onClose=${() => setSheet(null)} />`}
     ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)}
       waiting=${waiting.filter((t) => t.id !== sheetTx.id)} onNext=${(id) => setSheet({ kind: 'tx', id })}
       onMerchant=${(q) => { setSheet(null); setView('list'); setPeriod('year'); setQuery(q); }} />`}
@@ -60,4 +87,15 @@ export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
     ${sheet && sheet.kind === 'manage' && html`<${ManageCategories} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)} />`}
     ${sheet && sheet.kind === 'cat' && html`<${CategorySheet} categoryId=${sheet.id} ...${common} months=${months} onOpenTx=${openTx} onClose=${() => setSheet(null)} />`}
   </div>`;
+}
+
+// Above the transactions: every monthly payment in one line. Opens the sheet.
+function FixedCard({ fixed, onOpen }) {
+  const n = fixed.items.length, rises = fixed.rises.length;
+  return html`<button type="button" class="card fx-card" onClick=${onOpen}>
+    <span class="fx-card-icon" aria-hidden="true"><${Icon} name="swap" size=${18} /></span>
+    <span class="fx-card-main"><b>קבועים: <span class="num">${money(fixed.monthly)}</span> בחודש</b>
+      <span>${n === 1 ? 'תשלום אחד' : n + ' תשלומים'}${fixed.left > 0 ? html` · עוד <span class="num">${money(fixed.left)}</span> צפוי החודש` : ''}${rises > 0 ? html` · <span class="fx-rises">${rises === 1 ? 'אחד התייקר' : rises + ' התייקרו'}</span>` : ''}</span></span>
+    <span class="fx-card-go" aria-hidden="true">‹</span>
+  </button>`;
 }

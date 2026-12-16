@@ -10,7 +10,7 @@ import { money, signed } from '../../domain/format.js';
 const FILTERS = [{ key: 'all', label: 'הכול' }, { key: 'expense', label: 'הוצאות' }, { key: 'income', label: 'הכנסות' }, { key: 'fixed', label: 'קבועות' }];
 
 // noIncome: no income at all yet (only card statements): said why, and how to add it.
-export function ListView({ txs, months, period, index, categoriesById, onOpen, onAdd, onImport, query: outerQuery, onQuery, noIncome = false, onAddIncome = null, onImportBank = null }) {
+export function ListView({ txs, months, period, index, categoriesById, onOpen, onAdd, onImport, query: outerQuery, onQuery, noIncome = false, onAddIncome = null, onImportBank = null, fixedMarks = null, onFixed = null }) {
   const [ownQuery, setOwnQuery] = useState('');
   const query = onQuery ? outerQuery || '' : ownQuery;
   const setQuery = onQuery || setOwnQuery;
@@ -19,7 +19,9 @@ export function ListView({ txs, months, period, index, categoriesById, onOpen, o
   const today = new Date();
 
   const inPeriod = period === 'year' ? txs.filter((t) => months.some((mo) => inMonth(t, mo))) : txs.filter((t) => inMonth(t, months[index]));
-  const visible = filterTxs(inPeriod, { query, filter, categoriesById });
+  // "קבועות": the lines with the "קבוע" badge (found monthly), and those marked fixed.
+  const byMarks = filter === 'fixed' && fixedMarks;
+  const visible = filterTxs(inPeriod, { query, filter: byMarks ? 'all' : filter, categoriesById }).filter((t) => !byMarks || fixedMarks.has(t.id) || t.nature === 'fixed');
   const filtering = !!query.trim() || filter !== 'all';
   const exp = inPeriod.filter((t) => t.type !== 'income').reduce((s, t) => s + Number(t.amount), 0);
   const inc = inPeriod.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
@@ -61,7 +63,7 @@ export function ListView({ txs, months, period, index, categoriesById, onOpen, o
     ${!visible.length && !(filter === 'income' && noIncome) && html`<div class="empty">לא נמצאו תנועות. נסו חיפוש אחר.</div>`}
     ${groups.map((g) => html`<div key=${g.key}>
       <div class="group-head"><span>${g.label}</span><span class="num">${signed(g.net)}</span></div>
-      <div class="list">${g.items.map((tx) => html`<${TxRow} key=${tx.id} tx=${tx} categoriesById=${categoriesById} showDate=${period === 'year'} onOpen=${onOpen} />`)}</div>
+      <div class="list">${g.items.map((tx) => html`<${TxRow} key=${tx.id} tx=${tx} categoriesById=${categoriesById} showDate=${period === 'year'} onOpen=${onOpen} fixed=${fixedMarks && fixedMarks.get(tx.id)} onFixed=${onFixed} />`)}</div>
     </div>`)}
     ${more > 0 && html`<button type="button" class="btn btn-ghost" onClick=${() => setShownMonths(shownMonths + 3)}>להציג עוד ${Math.min(3, more)} חודשים</button>`}
     <button type="button" class="btn btn-dashed" onClick=${onImport}><${Icon} name="upload" size=${18} />העלאת פירוט כרטיס</button>

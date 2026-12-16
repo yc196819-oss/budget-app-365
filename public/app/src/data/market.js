@@ -21,3 +21,20 @@ export function useMarket(symbols) {
   }, [key]);
   return { market: state, error };
 }
+
+// Ten years of monthly closes of the benchmark indexes (S&P 500, TA-125) and
+// of the dollar, for "what if the same deposits went into an index". Once per
+// visit: the server keeps them for 12 hours.
+let benchCache = null;
+export function useBenchmarks(enabled) {
+  const [state, setState] = useState(benchCache);
+  useEffect(() => {
+    if (!enabled || benchCache) return undefined;
+    let alive = true;
+    api('/api/market/history?b=sp500,ta125')
+      .then((data) => { benchCache = data; if (alive) setState(data); })
+      .catch(() => { /* no comparison then */ });
+    return () => { alive = false; };
+  }, [enabled]);
+  return state;
+}

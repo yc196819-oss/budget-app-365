@@ -1,0 +1,7 @@
+{
+  "note": "Raw durations/easings per CSS file outside the motion tokens. May only go down. Update with: npm run motion:check -- --update",
+  "files": {
+    "public/app/styles/components.css": 51,
+    "public/app/styles/motion.css": 2
+  }
+}
