@@ -213,6 +213,9 @@ const ENDING = /^(י|ימ|ים|ות|ה|ת|יה|יות|ית|יימ|יים|יי|י
 function whole(w, nameWords) {
   return nameWords.some((n) => (n.startsWith(w) && ENDING.test(n.slice(w.length))) || (n.length > 2 && 'הובלמש'.includes(n[0]) && n.slice(1).startsWith(w) && ENDING.test(n.slice(1 + w.length))));
 }
+// A label a butcher's name starts with: "בשר מס' 9 אסאדו", "נתחי פרגית".
+const MEAT_LABEL = /^(בשר|נתח|נתחי)$/;
+const leadWords = (nw) => (MEAT_LABEL.test(nw[0] || '') ? nw.slice(1).filter((w) => !/\d/.test(w) && w !== 'מס') : nw);
 // How well a product matches: 0 when a typed word is missing; more when the
 // name starts with the first typed word ("חלב 3%" is milk, not chocolate milk).
 export function score(query, product) {
@@ -230,7 +233,9 @@ export function score(query, product) {
     if (q.some((w) => w.length >= 3 && !whole(w, nw))) s -= 0.7;
     // The name starts with the first typed word (also after one prefix
     // letter, and "וופלים" for "ופלים").
-    if (nw[0] && hit(q[0], [nw[0]])) s += 1;
+    // (After a meat label, "בשר מס' 9 אסאדו" starts with "אסאדו".)
+    const lead = leadWords(nw);
+    if (lead[0] && hit(q[0], [lead[0]])) s += 1;
     s += Math.max(0, 0.5 - (nw.length - q.length) * 0.05);
     best = Math.max(best, s);
   }
@@ -439,7 +444,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     // and only what is named for it first ("תפוחים ירוקים", not "סיידר תפוחים").
     // One sold by the piece or the bunch (a head of garlic, coriander) is
     // fine too; a small pack by weight is not.
-    const pack = byWeight && ((sz && !(sz.unit === 'kg' && sz.qty >= 0.9) && !(sz.unit === 'unit' && sz.qty <= 1)) || !hit(qWords[0], words(p.name).slice(0, 1)));
+    const pack = byWeight && ((sz && !(sz.unit === 'kg' && sz.qty >= 0.9) && !(sz.unit === 'unit' && sz.qty <= 1)) || !hit(qWords[0], leadWords(words(p.name)).slice(0, 1)));
     // (A pack of fruit or vegetables is left out: no plain one means "sold
     // by weight", not a cake that has apples in its name.)
     const odd = special(p.name, query);

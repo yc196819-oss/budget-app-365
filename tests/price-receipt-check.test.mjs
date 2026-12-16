@@ -67,3 +67,15 @@ test('one deal on several products is counted for all of them together (6 for �
   const row1 = basket(chooseAll(items, cat, 'any'), () => 1, NOW).find((r) => r.chain === 'a');
   assert.equal(row1.total, 10.9);
 });
+
+test('a butcher name after a meat label is the meat itself ("בשר מס\' 9 אסאדו" is asado)', () => {
+  // As high as a name that starts with it, not a weak match.
+  assert.ok(score('אסאדו', { name: "בשר מס' 9 אסאדו עם עצם" }) >= 2);
+  const cat = { 'אסאדו': [
+    prod('1', 'אסאדו עם עצם טרי', 1, 'ק"ג', [['a', 89.9], ['b', 99.9]]),
+    prod('2', 'אסאדו פרוס קפוא', 1, 'יחידה', [['b', 89.9]]),
+    prod('3', "בשר מס' 9 אסאדו עם עצם", 1, 'יחידה', [['b', 79.9]])
+  ] };
+  const ch = chooseAll([{ id: 1, name: 'אסאדו' }], cat, 'any');
+  assert.ok(ch[0].pool.some((p) => p.barcode === '3'), 'in the pool');
+});
