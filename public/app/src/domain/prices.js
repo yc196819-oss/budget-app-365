@@ -630,8 +630,23 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
   return items.map((it) => {
     const products = catalog[it.name] || [];
     const term = (products[0] && products[0].by) || searchTerm(it.name);
-    return { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name) }), query: it.name };
+    const c = { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name) }), query: it.name };
+    // Asked by weight ("230 גרם"): the weight is what is bought, whatever
+    // package or bin it comes from.
+    const kg = askedKg(it.qty);
+    if (kg && c.pick && !c.byWeight) c.kg = kg;
+    return c;
   });
+}
+
+// The weight a list asks for, in kilos ("230 גרם", "0.5 ק"ג", "חצי קילו"),
+// or null when it asks for something else (packs, pieces, liters).
+export function askedKg(qtyText) {
+  const t = String(qtyText || '').trim().replace(/^חצי\s+/, '0.5 ').replace(/^(קילו|ק"ג)$/, '1 ק"ג');
+  const m = /^(\d+(?:[.,]\d+)?)\s*(\S.*)$/.exec(t);
+  if (!m) return null;
+  const s = size(Number(m[1].replace(',', '.')), m[2].trim());
+  return s && s.unit === 'kg' && s.qty > 0 ? s.qty : null;
 }
 
 // Chains a family that relies on a Haredi kashrut does not shop at: open on
@@ -815,6 +830,25 @@ function cheapestPlain(c, chain, q, now, clubs) {
   return best;
 }
 
+// The weight asked of a product (c.kg) at a chain: of the same plain kind
+// (or, when the pick is not plain, the close matches), the cheapest way to
+// buy it there, a kilo price times the weight or whole packs.
+function weighedCost(c, chain, qtyOf, now, clubs) {
+  const list = c.plain && c.plain.length ? c.plain : [c.pick, ...(c.pool || [])];
+  let best = null;
+  for (const p of new Set(list)) {
+    const po = offerAt(p, chain);
+    if (!po || tooDear(c, p, po)) continue;
+    const n = qtyOf({ ...c, pick: p });
+    const z = sizeOfProduct(p);
+    // (only what is sold by weight: a pack with no weight is not "230 grams")
+    if (!z || z.unit !== 'kg' || !(n > 0)) continue;
+    const d = kiloPriced(p, c.query) ? perKiloCost(po, n, now, clubs) : promoCost(po, n, now, clubs);
+    if (!best || d.cost < best.d.cost - 0.005 || (Math.abs(d.cost - best.d.cost) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d };
+  }
+  return best;
+}
+
 // What the list costs at each chain, cheapest chain first. At a chain that
 // does not sell the exact product picked, the cheapest equivalent product it
 // does sell is counted (a "swap", shown as such), so a chain is not left out
@@ -843,6 +877,16 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       // Asked plainly ("שמן זית", no brand, not chosen by hand): the
       // chain's own cheapest plain one of about the same size, whichever
       // brand it is. Not "a similar product": it is what was asked for.
+      // Asked by weight, not fresh produce (nuts, spices, sweets from the
+      // bin): what that weight costs at the chain, from the bin by the kilo
+      // or in packs, whichever is cheaper (2026-12-17: 230 grams of gummies
+      // were ₪90, as packs, for ₪10.35 from the bin).
+      const byKg = c.kg && !c.byWeight && weighedCost(c, chain, qtyOf, now, clubs);
+      if (byKg) {
+        total += byKg.d.cost; saved += byKg.d.saved;
+        lines.push({ id: c.id, product: byKg.product, price: byKg.paid, cost: byKg.d.cost, promo: byKg.d.promo, other: byKg.d.other, swap: false, ...(byKg.product !== c.pick ? { cheaper: true } : {}) });
+        continue;
+      }
       const cheap = !c.byWeight && c.status === 'auto' && cheapestPlain(c, chain, q, now, clubs);
       if (cheap) {
         // (counted for the picked size, as a swap is)
@@ -1168,7 +1212,7 @@ export function count(qtyText, product = null, name = null) {
 // open: the open items ({ id, name, barcode, qty }); catalog: searchPrices'
 // answer; the rest: the family's settings. priced: how many have a price.
 export function listCost(open, catalog, { area = null, pref = 'any', strict = false, shown = [], clubs = null, now = new Date() } = {}) {
-  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
+  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode, qty: i.qty })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
   const qtyOf = (c) => count((open.find((i) => i.id === c.id) || {}).qty, c.pick, c.query);
   const chains = basket(choices, qtyOf, now, clubs);
   const priced = choices.filter((c) => c.pick).length;
