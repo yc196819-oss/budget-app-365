@@ -569,6 +569,8 @@ const GENERIC = [
   [/^(בשר לצלי|בשר לצלייה|בשר לצליה|בשר לשבת)$/, 'צלי כתף'], [/^(עוגה פרווה|עוגה לשבת)$/, 'עוגת שיש'], [/^(מעדנים|מעדן)$/, 'מעדן חלב'],
   // ("חומוס" on a list is the spread, not dry chickpeas; "טוסט" the bread,
   // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
+  // (Pineapple in a can is sold as "אננס חתוך במיץ" or "אננס בסירופ".)
+  [/^אננס (בקופס[הא]|משומר|בפחית|בשימורים|שימורים)$/, 'אננס במיץ'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
@@ -597,7 +599,9 @@ export function plainName(name) {
 }
 // plainOnly: without the bare-word defaults (a looser search never narrows).
 export function searchTerm(name, { plainOnly = false } = {}) {
-  const n = plainName(name);
+  // Nuts and seeds as the bins are labeled: "אגוזי מלך" is sold as "אגוז
+  // מלך", "גרעיני אבטיח" as "גרעין אבטיח" (and the search finds both).
+  const n = plainName(name).replace(/^אגוזי(?=\s)/, 'אגוז').replace(/^גרעיני(?=\s)/, 'גרעין');
   for (const [re, to] of AS_SOLD) if (re.test(n)) return isFresh(to) ? freshTerm(to) : to;
   if (!plainOnly) for (const [re, to] of BY_DEFAULT) if (re.test(n)) return to;
   // Fresh food: each word's base, so the plural finds the single
@@ -624,6 +628,9 @@ export function looser(term) {
   const plain = t.split(' ').filter((w) => !/^(אדום|אדומה|ירוק|ירוקה|צהוב|צהובה|כתום|כתומה|סגול|סגולה|לבן|לבנה)$/.test(w));
   if (plain.length >= 2 && plain.length < t.split(' ').length) return plain.join(' ');
   const w = t.split(' ');
+  // A brand after the kind of drink ("בירה קרומבאכר"): the brand alone, as
+  // the chains name it.
+  if (w.length >= 2 && /^(בירה|יין|וודקה|ויסקי|ליקר)$/.test(w[0])) return w.slice(1).join(' ');
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
