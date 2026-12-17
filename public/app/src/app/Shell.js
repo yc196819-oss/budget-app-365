@@ -2,7 +2,7 @@ import { html } from '../lib/html.js';
 import { partnerWord, genderOf } from '../domain/people.js';
 import { track, setScreen, deviceKind } from '../lib/telemetry.js';
 import { Loading } from '../components/Loading.js';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { tabLabel, TABS } from '../domain/routes.js';
 import { dateLabel, initials } from '../domain/format.js';
 import { readLocal, writeLocal } from '../lib/storage.js';
@@ -52,6 +52,30 @@ export function applyTheme(theme) {
   else delete document.documentElement.dataset.theme;
 }
 
+// Screens seen since the app opened.
+const SEEN = new Set();
+function finishEntrances(main) {
+  for (const a of main.getAnimations({ subtree: true })) {
+    const t = a.effect && a.effect.getTiming();
+    // CSS entrances only: loops keep going, and transitions answer a press.
+    if (a.animationName && t && t.iterations !== Infinity) a.finish();
+  }
+}
+function revisitScreen(main) {
+  if (!main || typeof main.getAnimations !== 'function') return;
+  finishEntrances(main);
+  // Cards that mount a moment later (after the cached data is read) skip their
+  // entrance too, caught the moment they are added, before they are drawn.
+  if (typeof MutationObserver === 'function') {
+    const mo = new MutationObserver(() => finishEntrances(main));
+    mo.observe(main, { childList: true, subtree: true });
+    setTimeout(() => mo.disconnect(), 400);
+  }
+  const screen = main.querySelector(':scope > :not(.topbar):not(.demo-bar)');
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (screen && !calm) screen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+}
+
 export function Shell({ tab, session }) {
   setScreen(tab);
   // One overlay at a time: 'profile' | 'add' | 'voice' | 'import' | 'learn' | 'advisor' | 'talk' | null.
@@ -98,6 +122,13 @@ export function Shell({ tab, session }) {
   // Answers to my requests I have not opened yet.
   const answers = useFeedbackUnread(session.user.id);
   const [visit, setVisit] = useState(0);
+  // First time on a screen is a show; coming back is about speed. On a screen
+  // already seen since the app opened, its entrance (cards rising one by one,
+  // bars growing) is skipped, and the screen just fades in. Loops ("loading")
+  // keep going. See revisitScreen().
+  const mainRef = useRef(null);
+  const again = useMemo(() => { const seen = SEEN.has(tab); SEEN.add(tab); return seen; }, [tab, visit]);
+  useLayoutEffect(() => { if (again) revisitScreen(mainRef.current); }, [tab, visit]);
   useEffect(() => {
     const on = (e) => {
       // The advisor's own window has no screens: the app opens in another tab, there.
@@ -249,7 +280,7 @@ export function Shell({ tab, session }) {
   return html`
     <div class=${'shell' + (tab === 'shop' ? ' on-shop' : '') + (desktop && navMini ? ' nav-mini' : '') + (desktop && !railOn ? ' no-rail' : '') + (floating && floatOpen ? ' float-open' : '')}>
       <${Sidebar} tabs=${tabs} mini=${navMini} onMini=${() => setMini(!navMini)} tab=${tab} badges=${{ ...badges, profile: answers }} profile=${profile} onAdd=${() => setOverlay('add')} onImport=${session.household ? () => openImport(null) : null} onLearn=${() => setOverlay('learn')} onProfile=${() => { setProfileView('main'); setOverlay('profile'); }} />
-      <main class="shell-main">
+      <main class="shell-main" ref=${mainRef}>
         ${IS_DEMO && html`<div class="demo-bar" role="note">חשבון הדמו · מה שמשנים כאן נשמר בחשבון הדמו<button type="button" onClick=${() => window.close()}>לסגור את הלשונית</button></div>`}
         <header class="topbar">
           <div class="topbar-title"><small>${dateLabel(new Date())}${data.refreshing && data.status === 'ready' ? html` <span class="refreshing" role="status"><span class="spinner" aria-hidden="true"></span> מתעדכן…</span>` : ''}</small><h1>${title}</h1></div>

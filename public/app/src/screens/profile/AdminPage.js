@@ -15,7 +15,7 @@ const whole = (n) => n.toLocaleString('en-US');
 export function PageHero({ icon, title, big = null, unit = '', line = '', tone = '', minis = [], children = null }) {
   return html`<div class=${'admin-page-hero' + (tone ? ' is-' + tone : '')}>
     <span class="bt-head"><span class="bt-ic" aria-hidden="true"><${Icon} name=${icon} size=${16} /></span><h3 class="bt-t" id="adm-open">${title}</h3></span>
-    ${big != null && html`<span class="bt-big"><b class="num">${typeof big === 'number' ? html`<${CountUp} value=${big} format=${whole} duration=${900} />` : big}</b>${unit && html`<span>${unit}</span>`}</span>`}
+    ${big != null && html`<span class="bt-big"><b class="num">${typeof big === 'number' ? html`<${CountUp} id=${'admin:' + title} value=${big} format=${whole} />` : big}</b>${unit && html`<span>${unit}</span>`}</span>`}
     ${line && html`<span class="bt-say">${line}</span>`}
     ${children}
   </div>
