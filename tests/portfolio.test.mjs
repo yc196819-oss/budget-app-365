@@ -209,6 +209,62 @@ test('opening trade: what was held before trades, at what was typed', () => {
   assert.equal(openingTrade({ id: 'a', units: 0, cost: 5 }), null);
 });
 
+// ── trades written out of date order ──
+import { replay, heldOn, tradeChange } from '../public/app/src/domain/portfolio.js';
+
+const T = (trade_date, side, units, price, id) => ({ id, trade_date, side, units, price, fx: 1, fees: 0 });
+
+test('a sale written after a later buy books the gain and cost of its own day', () => {
+  const list = [T('2026-01-01', 'buy', 10, 100, 'a'), T('2026-06-01', 'buy', 10, 200, 'b')];
+  const sale = T('2026-03-01', 'sell', 5, 150);
+  const ch = tradeChange(list, { add: [sale] });
+  assert.deepEqual(ch.broken, []);
+  near(ch.realized, 5 * 150 - 5 * 100); // 250, not 0 against today's average of 150
+  near(ch.pos.cost, 500 + 2000);
+  assert.equal(ch.pos.units, 15);
+});
+
+test('a sale of more than was held on its day is stopped, even if there is enough today', () => {
+  const list = [T('2026-01-01', 'buy', 10, 100, 'a'), T('2026-06-01', 'buy', 10, 200, 'b')];
+  const sale = T('2026-03-01', 'sell', 15, 150);
+  const ch = tradeChange(list, { add: [sale] });
+  assert.equal(ch.broken.length, 1);
+  assert.equal(ch.broken[0].trade, sale);
+  assert.equal(ch.broken[0].held, 10);
+  assert.equal(heldOn(list, '2026-03-01'), 10);
+  assert.equal(heldOn(list, '2026-06-01'), 20);
+  assert.equal(heldOn(list, '2025-12-31'), 0);
+});
+
+test('an early sale that leaves a later sale short is stopped, and names the later one', () => {
+  const later = T('2026-09-01', 'sell', 10, 300, 'c');
+  const list = [T('2026-01-01', 'buy', 10, 100, 'a'), later];
+  const ch = tradeChange(list, { add: [T('2026-03-01', 'sell', 4, 150)] });
+  assert.equal(ch.broken[0].trade, later);
+  assert.equal(ch.broken[0].held, 6);
+});
+
+test('deleting a buy a later sale needs is stopped; deleting one it does not need is fine', () => {
+  const list = [T('2026-01-01', 'buy', 10, 100, 'a'), T('2026-02-01', 'buy', 5, 120, 'b'), T('2026-03-01', 'sell', 12, 150, 'c')];
+  assert.equal(tradeChange(list, { drop: ['b'] }).broken[0].trade.id, 'c');
+  const ok = tradeChange(list, { drop: ['c'] });
+  assert.deepEqual(ok.broken, []);
+  assert.equal(ok.pos.units, 15);
+});
+
+test('a sale already broken before does not stop a new, unrelated trade', () => {
+  const list = [T('2026-01-01', 'buy', 1, 100, 'a'), T('2026-02-01', 'sell', 5, 100, 'old')];
+  const ch = tradeChange(list, { add: [T('2026-04-01', 'buy', 2, 100)] });
+  assert.deepEqual(ch.broken, []);
+  assert.equal(ch.pos.units, 3);
+});
+
+test('same day: trades keep the order they were written in', () => {
+  const steps = replay([T('2026-01-01', 'buy', 10, 100, 'a'), T('2026-01-01', 'sell', 10, 120, 'b'), T('2026-01-01', 'buy', 3, 90, 'c')]).steps;
+  assert.deepEqual(steps.map((s) => s.trade.id), ['a', 'b', 'c']);
+  assert.ok(steps.every((s) => !s.error));
+});
+
 // ── stage 6: the same deposits in an index ──
 import { benchmark } from '../public/app/src/domain/portfolio.js';
 import { createRequire } from 'node:module';
