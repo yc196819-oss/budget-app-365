@@ -103,6 +103,43 @@ test('buys and sells: the first one opens the position, a sale books its gain, u
   await page.close();
 });
 
+test('a sale written late, dated before a later buy, counts what was held on its day', async () => {
+  const { page, db, errors } = await open();
+  await page.locator('.row', { hasText: 'S&P 500' }).click();
+  // Today: 10 more at 700 (20 were bought on 10.1.2024 for 38,000).
+  await page.click('.sheet >> text=+ קנייה או מכירה');
+  let inputs = page.locator('.trade-form input[inputmode="decimal"]');
+  await inputs.nth(0).fill('10');
+  await inputs.nth(1).fill('700');
+  await page.click('.trade-form >> text=לרשום קנייה');
+  await page.waitForSelector('.trade-list li >> nth=1');
+  // Then a sale from mid-2025, before that buy.
+  await page.click('.sheet >> text=+ קנייה או מכירה');
+  await page.click('.trade-form >> text=מכירה');
+  await page.fill('.trade-form input[type="date"]', '2025-06-01');
+  inputs = page.locator('.trade-form input[inputmode="decimal"]');
+  await inputs.nth(0).fill('25');
+  await page.waitForSelector('.trade-form [role="alert"]');
+  assert.match(await page.locator('.trade-form [role="alert"]').textContent(), /ב-1\.6\.2025 היו רק 20 יחידות/);
+  assert.equal(await page.locator('.trade-form .btn').isDisabled(), true, '30 today, but 20 on that day');
+  await inputs.nth(0).fill('5');
+  await inputs.nth(1).fill('600');
+  await page.click('.trade-form >> text=לרשום מכירה');
+  await page.waitForSelector('.toast >> text=המכירה נרשמה');
+  // 5 × 600 × 3.7 = 11,100 less 5 at that day's 1,900 each; not today's average.
+  assert.match(await page.locator('.toast', { hasText: 'המכירה נרשמה' }).textContent(), /רווח שמומש: ₪1,600/);
+  const inv = db.tables.investments.find((i) => i.id === 'i2');
+  assert.equal(inv.units, 25);
+  assert.equal(inv.cost, 38000 - 9500 + 25900);
+  // Deleting the opening buy would leave that sale with nothing to sell.
+  await page.locator('.trade-del').last().click();
+  await page.click('.trade-list >> text=למחוק?');
+  await page.waitForSelector('.toast >> text=אי אפשר למחוק');
+  assert.equal(db.tables.investment_trades.filter((t) => t.investment_id === 'i2').length, 3);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('a trade is deleted only on a second tap, and units follow', async () => {
   const { page, db } = await open();
   await page.locator('.row', { hasText: 'S&P 500' }).click();
