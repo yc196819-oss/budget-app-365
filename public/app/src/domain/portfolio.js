@@ -284,16 +284,46 @@ export function applyTrade(pos, t) {
   return { units: units + u, cost: cost + tradeShekels(t) + num(t.fees), realized: 0 };
 }
 
-// All the trades of one investment, oldest first, as a position:
-// { units, cost, realized, avg }.
-export function position(trades = []) {
+// Trades oldest first. On the same day they keep the order they were
+// written in (the list comes from the database by date, then by when it was
+// written, and a new trade is added at the end).
+const byDate = (trades) => trades.slice().sort((a, b) => (a.trade_date < b.trade_date ? -1 : a.trade_date > b.trade_date ? 1 : 0));
+
+// The trades of one investment played in date order. Each step has what was
+// held just before it and the gain it booked; a sale of more than was held
+// on its day is { error: 'too-many' } and is left out of the position.
+// { pos: { units, cost, realized, avg }, steps: [{ trade, held, realized | error }] }
+export function replay(trades = []) {
   let pos = { units: 0, cost: 0, realized: 0 };
-  for (const t of trades.slice().sort((a, b) => (a.trade_date < b.trade_date ? -1 : a.trade_date > b.trade_date ? 1 : 0))) {
+  const steps = [];
+  for (const t of byDate(trades)) {
     const next = applyTrade(pos, t);
-    if (next.error) continue;
+    if (next.error) { steps.push({ trade: t, held: pos.units, error: next.error }); continue; }
+    steps.push({ trade: t, held: pos.units, realized: next.realized });
     pos = { units: next.units, cost: next.cost, realized: pos.realized + next.realized };
   }
-  return { ...pos, avg: pos.units > 0 ? pos.cost / pos.units : 0 };
+  return { pos: { ...pos, avg: pos.units > 0 ? pos.cost / pos.units : 0 }, steps };
+}
+
+// All the trades of one investment, oldest first, as a position:
+// { units, cost, realized, avg }.
+export function position(trades = []) { return replay(trades).pos; }
+
+// Units held at the end of a day: after every trade on that day or before.
+export const heldOn = (trades = [], day) => position(trades.filter((t) => t.trade_date <= day)).units;
+
+// What changes when trades are added (add) or taken out (drop: ids) of the
+// list, replayed by date, so a sale written late is measured against what
+// was held on its own day. Sales that were fine and no longer are come back
+// in broken ({ trade, held }), the earliest first; sales that were already
+// broken before do not stop the change.
+// { pos, realized (the gain booked by the added trades), broken }
+export function tradeChange(trades = [], { add = [], drop = [] } = {}) {
+  const before = new Set(replay(trades).steps.filter((s) => s.error === 'too-many').map((s) => s.trade));
+  const after = replay(trades.filter((t) => !drop.includes(t.id)).concat(add));
+  const broken = after.steps.filter((s) => s.error === 'too-many' && !before.has(s.trade)).map((s) => ({ trade: s.trade, held: s.held }));
+  const realized = after.steps.filter((s) => add.includes(s.trade) && !s.error).reduce((n, s) => n + s.realized, 0);
+  return { pos: after.pos, realized, broken };
 }
 
 // The trade that opens a position written before trades existed: what is
