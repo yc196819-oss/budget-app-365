@@ -2648,6 +2648,13 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .phone-how code { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); }
 .phone-note { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
 .phone-note + .phone-note { border-top: 1px solid var(--line); }
+/* WhatsApp (profile) */
+.wa-code { padding: 12px 14px; border-radius: var(--radius-m); background: var(--accent-tint); gap: 10px; }
+.wa-digits { font-size: 30px; font-weight: 800; letter-spacing: 0.08em; text-align: center; color: var(--text); }
+.wa-example { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 0; }
+.wa-example + .wa-example { border-top: 1px solid var(--line); }
+.wa-view a.btn { text-decoration: none; }
+.wa-bubble { font-size: 15px; padding: 6px 12px; border-radius: var(--radius-s); border-start-start-radius: 4px; background: var(--income-tint); color: var(--text); }
 .phone-raw { font-size: 12px; overflow-wrap: anywhere; }
 
 /* Owner's dashboard: the kashrut review tab */

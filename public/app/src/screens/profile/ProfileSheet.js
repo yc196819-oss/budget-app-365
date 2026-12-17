@@ -19,6 +19,8 @@ import { AdminView } from './AdminView.js';
 import { FeedbackView } from './FeedbackView.js';
 import { SecurityView } from './SecurityView.js';
 import { PhoneView } from './PhoneView.js';
+import { WhatsAppView } from './WhatsAppView.js';
+import { whatsappStatus } from '../../data/whatsapp.js';
 import { telemetryOn, setTelemetry } from '../../lib/telemetry.js';
 import { useOwner } from '../../lib/owner.js';
 
@@ -47,6 +49,9 @@ export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTh
     setWeekly(on);
     try { await setWeeklyMail(userId, on); } catch (_e) { setWeekly(!on); showToast('לא נשמר. נסו שוב.'); }
   };
+  // WhatsApp shows only where the server offers it (see server/whatsapp.js).
+  const [waOn, setWaOn] = useState(false);
+  useEffect(() => { if (hid) whatsappStatus(hid).then((s) => setWaOn(!!s.available)).catch(() => setWaOn(false)); }, [hid]);
   const isAdmin = useOwner(profile.email);
   if (view === 'memories') {
     return html`<${Sheet} title="מה היועץ יודע עלינו" onClose=${onClose}><${MemoriesView} hid=${hid} userId=${userId} onBack=${() => setView('main')} /><//>`;
@@ -59,6 +64,9 @@ export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTh
   }
   if (view === 'security') {
     return html`<${Sheet} title="האבטחה שלך" onClose=${onClose}><${SecurityView} onBack=${() => setView('main')} onOpenData=${hid ? () => setView('data') : null} /><//>`;
+  }
+  if (view === 'whatsapp' && hid) {
+    return html`<${Sheet} title="וואטסאפ" onClose=${onClose}><${WhatsAppView} hid=${hid} onBack=${() => setView('main')} /><//>`;
   }
   if (view === 'phone') {
     return html`<${Sheet} title="תשלומים מהטלפון" onClose=${onClose}><${PhoneView} hid=${hid} onBack=${() => setView('main')} /><//>`;
@@ -106,6 +114,7 @@ export function ProfileSheet({ answers = 0, start = 'main', profile, theme, onTh
       <button type="button" class="btn btn-ghost" onClick=${() => setView('security')}><${Icon} name="shield" />האבטחה שלך: כניסה בשני שלבים ומכשירים</button>
       <${InstallCard} always=${true} />
       ${hid && html`<${PushToggle} userId=${userId} hid=${hid} />`}
+      ${hid && waOn && html`<button type="button" class="btn btn-ghost" onClick=${() => setView('whatsapp')}><${Icon} name="chat" />וואטסאפ: לרשום הוצאות וקניות מהצ׳אט</button>`}
       ${hid && html`<button type="button" class="btn btn-ghost" onClick=${() => setView('memories')}><${Icon} name="book" />מה היועץ יודע עלינו</button>`}
       ${hid && html`<button type="button" class="btn btn-ghost" onClick=${() => setView('data')}><${Icon} name="box" />המידע שלנו: קבצים, ייצוא ושחזור</button>`}
       ${hid && html`<${InviteButton} hid=${hid} userId=${userId} />`}

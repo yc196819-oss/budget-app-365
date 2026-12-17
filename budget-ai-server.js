@@ -121,7 +121,8 @@ app.use(cors((req, callback) => {
   }
   callback(null, { origin: allow });
 }));
-app.use(express.json({ limit: '2mb' }));
+// (The WhatsApp webhook is signed over its exact bytes: they are kept for it.)
+app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { if (req.originalUrl && req.originalUrl.startsWith('/api/whatsapp/webhook')) req.rawBody = buf; } }));
 
 // AI requests: long text is cut before any prompt is built, and past a daily
 // cap for the whole service the AI is not called until tomorrow (server/limits.js).
@@ -4605,6 +4606,192 @@ app.delete('/api/capture/key', requireAuth, captureReadLimiter, async (req, res)
     return res.status(500).json({ error: err.message || 'failed' });
   }
 });
+
+// ── WhatsApp (server/whatsapp.js, server/whatsappBot.mjs) ──
+// A person links their phone with a code from the app, then writes to the
+// app's WhatsApp number: "קפה 18", "לקנות חלב", "כמה נשאר". Without the
+// WHATSAPP_* settings (or the whatsapp_links table) none of it shows.
+// Until WHATSAPP_OPEN=1 only the owner's accounts are offered it (Meta's
+// test number reaches only a few phones).
+const whatsapp = require('./server/whatsapp');
+const waGuard = whatsapp.guard();
+const waLast = new Map(); // phone hash → { kind, ids, at }: what "בטל" undoes
+const WA_UNDO_MS = 30 * 60 * 1000;
+let waBotModule = null;
+const waBot = () => (waBotModule = waBotModule || import('./server/whatsappBot.mjs'));
+const waLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.authUserId || req.ip });
+
+async function waAvailable(userId) {
+  const cfg = whatsapp.config();
+  return !!(supabaseAdmin && cfg.ready && (cfg.open || (await isAdmin(userId))));
+}
+
+// (Without the settings the answer is "not offered", before any sign-in check.)
+const waConfigured = (req, res, next) => (supabaseAdmin && whatsapp.config().ready ? next() : res.json({ available: false }));
+app.get('/api/whatsapp/status', waConfigured, requireAuth, waLimiter, async (req, res) => {
+  try {
+    const hid = String(req.query.householdId || '');
+    if (!(await waAvailable(req.authUserId))) return res.json({ available: false });
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const { data, error } = await supabaseAdmin.from('whatsapp_links').select('phone_last4,linked_at,last_used_at').eq('household_id', hid).eq('user_id', req.authUserId).not('phone_hash', 'is', null).is('revoked_at', null).order('linked_at', { ascending: false }).limit(1);
+    // Before the table exists: not offered.
+    if (error) return res.json({ available: false });
+    return res.json({ available: true, phone: whatsapp.config().displayPhone, link: (data && data[0]) || null });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+// A new code (valid 15 minutes): any earlier code of this person here stops working.
+app.post('/api/whatsapp/code', requireAuth, waLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || '');
+    if (!(await waAvailable(req.authUserId))) return res.status(404).json({ error: 'not available' });
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const now = new Date().toISOString();
+    await supabaseAdmin.from('whatsapp_links').update({ revoked_at: now }).eq('household_id', hid).eq('user_id', req.authUserId).is('phone_hash', null).is('revoked_at', null);
+    let code = '';
+    for (let i = 0; i < 5 && !code; i++) {
+      const c = whatsapp.newCode();
+      const { data: taken } = await supabaseAdmin.from('whatsapp_links').select('id').eq('code_hash', whatsapp.codeHash(c)).is('revoked_at', null).gt('code_expires_at', now).limit(1);
+      if (!(taken && taken.length)) code = c;
+    }
+    if (!code) throw new Error('no free code');
+    const { error } = await supabaseAdmin.from('whatsapp_links').insert({ household_id: hid, user_id: req.authUserId, code_hash: whatsapp.codeHash(code), code_expires_at: whatsapp.codeExpiry() });
+    if (error) throw error;
+    const cfg = whatsapp.config();
+    return res.json({ code, minutes: whatsapp.CODE_MINUTES, link: whatsapp.waLink(cfg.displayPhone, whatsapp.codeMessage(code)) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+app.delete('/api/whatsapp/link', requireAuth, waLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || req.query.householdId || '');
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    await supabaseAdmin.from('whatsapp_links').update({ revoked_at: new Date().toISOString() }).eq('household_id', hid).eq('user_id', req.authUserId).is('revoked_at', null);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+// Meta checks the webhook once, when it is set up.
+app.get('/api/whatsapp/webhook', (req, res) => {
+  const challenge = whatsapp.verifyChallenge(req.query, whatsapp.config().verifyToken);
+  if (!challenge) return res.status(403).end();
+  res.type('text/plain').send(challenge);
+});
+
+// Messages from WhatsApp: answered after the 200, so Meta does not send them again.
+app.post('/api/whatsapp/webhook', (req, res) => {
+  const cfg = whatsapp.config();
+  if (!cfg.ready || !supabaseAdmin) return res.status(404).end();
+  if (!whatsapp.signatureOk(req.rawBody, req.headers['x-hub-signature-256'], cfg.appSecret)) return res.status(401).end();
+  res.sendStatus(200);
+  for (const m of whatsapp.readIncoming(req.body)) {
+    waHandle(cfg, m).catch((err) => {
+      reportServerError(err, 'whatsapp');
+      whatsapp.send(cfg, m.from, 'משהו השתבש אצלנו ולא נשמר. נסו שוב עוד דקה.').catch(() => {});
+    });
+  }
+});
+
+// The household's rows the bot needs: the last 6 months of transactions (for
+// categories and the month), categories, budgets, its month start, rented
+// apartments' accounts and the open shopping list.
+async function waContext(hid, userId) {
+  const now = Date.now();
+  const today = new Date(israelDateOf(now) + 'T00:00:00');
+  const since = new Date(today.getFullYear(), today.getMonth() - 6, 1);
+  const sinceIso = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-01';
+  const txs = [];
+  for (let from = 0; from < 6000; from += 1000) {
+    const { data, error } = await supabaseAdmin.from('transactions').select('*').eq('household_id', hid).gte('tx_date', sinceIso).order('tx_date', { ascending: false }).range(from, from + 999);
+    if (error) throw error;
+    txs.push(...data);
+    if (data.length < 1000) break;
+  }
+  const [cats, budgets, startDay, props, items, me] = await Promise.all([
+    supabaseAdmin.from('categories').select('id,name,parent_id,kind').eq('household_id', hid),
+    supabaseAdmin.from('category_budgets').select('category_id,monthly_amount').eq('household_id', hid),
+    supabaseAdmin.from('households').select('month_start_day').eq('id', hid).maybeSingle(),
+    supabaseAdmin.from('properties').select('account_id,home').eq('household_id', hid),
+    supabaseAdmin.from('shopping_items').select('id,name,qty,aisle,done,cleared_at,list_id').eq('household_id', hid).is('cleared_at', null).limit(500),
+    supabaseAdmin.from('memberships').select('display_name').eq('household_id', hid).eq('user_id', userId).maybeSingle()
+  ]);
+  return {
+    today,
+    txs,
+    categories: cats.data || [],
+    budgets: budgets.data || [],
+    startDay: (!startDay.error && startDay.data && startDay.data.month_start_day) || 1,
+    aptAccounts: props.error ? [] : (props.data || []).filter((p) => !p.home && p.account_id).map((p) => p.account_id),
+    items: items.data || [],
+    name: ops.firstName((me.data && me.data.display_name) || '')
+  };
+}
+const israelDateOf = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+
+async function waHandle(cfg, m) {
+  if (!waGuard.firstTime(m.id) || !waGuard.allowed(m.from)) return;
+  const bot = await waBot();
+  const reply = (text) => whatsapp.send(cfg, m.from, text);
+  const ph = whatsapp.phoneHash(m.from, cfg.phoneKey);
+  const nowIso = new Date().toISOString();
+  const { data: link, error: linkErr } = await supabaseAdmin.from('whatsapp_links').select('id,household_id,user_id').eq('phone_hash', ph).is('revoked_at', null).maybeSingle();
+  if (linkErr) throw linkErr;
+
+  if (!link) {
+    const code = whatsapp.codeFrom(m.text);
+    if (!code) return reply(bot.NOT_LINKED);
+    const { data: pend } = await supabaseAdmin.from('whatsapp_links').select('id,household_id,user_id').eq('code_hash', whatsapp.codeHash(code)).is('phone_hash', null).is('revoked_at', null).gt('code_expires_at', nowIso).maybeSingle();
+    if (!pend) return reply(bot.BAD_CODE);
+    const { error } = await supabaseAdmin.from('whatsapp_links').update({ phone_hash: ph, phone_last4: whatsapp.last4(m.from), linked_at: nowIso, last_used_at: nowIso, code_hash: null, code_expires_at: null }).eq('id', pend.id);
+    if (error) throw error;
+    const { data: me } = await supabaseAdmin.from('memberships').select('display_name').eq('household_id', pend.household_id).eq('user_id', pend.user_id).maybeSingle();
+    return reply(bot.linkedText(ops.firstName((me && me.display_name) || '')));
+  }
+
+  supabaseAdmin.from('whatsapp_links').update({ last_used_at: nowIso }).eq('id', link.id).then(() => {}, () => {});
+  if (m.kind !== 'text') return reply(bot.NOT_TEXT);
+  if (whatsapp.codeFrom(m.text)) return reply(bot.ALREADY_LINKED);
+  const hid = link.household_id;
+  const ctx = await waContext(hid, link.user_id);
+  const d = bot.decide(m.text, ctx);
+
+  if (d.kind === 'unlink') {
+    await supabaseAdmin.from('whatsapp_links').update({ revoked_at: nowIso }).eq('id', link.id);
+    waLast.delete(ph);
+    return reply(d.reply);
+  }
+  if (d.kind === 'undo') {
+    const last = waLast.get(ph);
+    waLast.delete(ph);
+    if (!last || Date.now() - last.at > WA_UNDO_MS) return reply(bot.undoText([], ctx));
+    const table = last.kind === 'money' ? 'transactions' : 'shopping_items';
+    const { data: gone, error } = await supabaseAdmin.from(table).delete().eq('household_id', hid).in('id', last.ids).select(last.kind === 'money' ? 'id,description,amount' : 'id,name');
+    if (error) throw error;
+    return reply(bot.undoText(gone || [], ctx));
+  }
+  if (d.kind === 'money') {
+    const rows = d.rows.map((r) => ({ ...r, household_id: hid, created_by: link.user_id }));
+    const { data, error } = await supabaseAdmin.from('transactions').insert(rows).select('id');
+    if (error) throw error;
+    waLast.set(ph, { kind: 'money', ids: (data || []).map((r) => r.id), at: Date.now() });
+    return reply(d.reply);
+  }
+  if (d.kind === 'shop' && d.items.length) {
+    const rows = d.items.map((i) => ({ household_id: hid, name: i.name, qty: i.qty, aisle: i.aisle, added_by: link.user_id }));
+    const { data, error } = await supabaseAdmin.from('shopping_items').insert(rows).select('id');
+    if (error) throw error;
+    waLast.set(ph, { kind: 'shop', ids: (data || []).map((r) => r.id), at: Date.now() });
+    pushToShopper(hid, link.user_id, ctx.name, d.items.map((i) => i.name)).catch(() => {});
+    return reply(d.reply);
+  }
+  return reply(d.reply);
+}
 
 // Serves the frontend from this same service, so there's only one Render
 // service (and one cold-start) instead of two. Registered after every /api/*
