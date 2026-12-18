@@ -680,8 +680,8 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   await page.route('**/rest/v1/rpc/price_by_barcodes', (r) => {
     asked.codes = JSON.parse(r.request().postData()).p_barcodes;
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-      { barcode: '7290000000011', name: 'מיץ ענבים טבעי 1 ליטר', names: '', qty: 1, unit: 'ליטר', offers: [off(11.9)] },
-      { barcode: '7290000000028', name: 'ג\'ל כביסה 5 ליטר', names: '', qty: 5, unit: 'ליטר', offers: [off(39.9, [{ text: '2 ב-64', unit_price: 32, need: 2, everyone: true }])] }
+      { barcode: '7290001000011', name: 'מיץ ענבים טבעי 1 ליטר', names: '', qty: 1, unit: 'ליטר', offers: [off(11.9)] },
+      { barcode: '7290001000028', name: 'ג\'ל כביסה 5 ליטר', names: '', qty: 5, unit: 'ליטר', offers: [off(39.9, [{ text: '2 ב-64', unit_price: 32, need: 2, everyone: true }])] }
     ]) });
   });
   await page.route('**/rest/v1/rpc/price_search', (r) => {
@@ -692,8 +692,8 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
   });
   await page.route('**/api/receipts/scan', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ store: 'רשת א', date: '2026-11-07', total: 200, items: [
-    { name: 'מיץ ענבים', code: '7290000000011', qty: 1, price: 9.6 },
-    { name: 'ג\'ל כביסה', code: '7290000000028', qty: 1, price: 32 },
+    { name: 'מיץ ענבים', code: '7290001000011', qty: 1, price: 9.6 },
+    { name: 'ג\'ל כביסה', code: '7290001000028', qty: 1, price: 32 },
     { name: 'דג פילה', code: '8611', qty: 1.5, price: 90, unit_price: 60, weighed: true },
     { name: 'שקית', qty: 1, price: 0.6 }
   ] }) }));
@@ -704,7 +704,7 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   await page.waitForSelector('.trip-table');
   // The barcodes were asked (a short store code also as its full barcode);
   // by name only what they did not find.
-  assert.deepEqual(asked.codes.sort(), ['7290000000011', '7290000000028', '7290000008611', '8611']);
+  assert.deepEqual(asked.codes.sort(), ['7290000008611', '7290001000011', '7290001000028', '8611']);
   assert.ok(!asked.names.some((n) => /מיץ|כביסה/.test(n)), 'nothing found by barcode is searched by name');
   assert.match(await page.locator('.trip-table tr', { hasText: 'ג\'ל כביסה' }).textContent(), /במבצע · 2 ב-64.*32\.00.*39\.90/);
   assert.match(await page.locator('.trip-table tr', { hasText: 'מיץ ענבים' }).textContent(), /זול מאצלנו.*9\.60.*11\.90/);
@@ -713,7 +713,7 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   assert.match(await page.locator('.trip-sum').textContent(), /3\/4\s*מוצרים הושוו/);
   // 9.60 + 32 + 60×1.5 = 131.60 paid; 11.90 + 39.90 + 59.90×1.5 = 141.65 regular.
   assert.match(await page.locator('.trip-fair').textContent(), /על 3 המוצרים שהושוו שילמתם ₪131\.60.*₪141\.65.*חסכתם ₪10\.05/);
-  assert.equal(db.tables.shop_receipts[0].items[0].code, '7290000000011', 'the barcodes are kept with the receipt');
+  assert.equal(db.tables.shop_receipts[0].items[0].code, '7290001000011', 'the barcodes are kept with the receipt');
   assert.deepEqual(errors, []);
   await page.close();
 });
