@@ -579,6 +579,8 @@ const GENERIC = [
   // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
   // (Pineapple in a can is sold as "אננס חתוך במיץ" or "אננס בסירופ".)
   [/^אננס (בקופס[הא]|משומר|בפחית|בשימורים|שימורים)$/, 'אננס במיץ'],
+  // (Jelly powder is sold as "גלי בטעם תות", without the geresh or "אבקת".)
+  [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, 'גלי בטעם'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
@@ -641,7 +643,8 @@ export function looser(term) {
   const w = t.split(' ');
   // A brand after the kind of drink ("בירה קרומבאכר"): the brand alone, as
   // the chains name it.
-  if (w.length >= 2 && /^(בירה|יין|וודקה|ויסקי|ליקר)$/.test(w[0])) return w.slice(1).join(' ');
+  // (Also a dessert by its brand: "מעדן גמדים" is sold as "מארז גמדים".)
+  if (w.length >= 2 && /^(בירה|יין|וודקה|ויסקי|ליקר|מעדן|מעדני)$/.test(w[0])) return w.slice(1).join(' ');
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
