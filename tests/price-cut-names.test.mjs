@@ -17,6 +17,7 @@ test('a name cut at 20 letters still has the typed word its last word starts', (
 test('a long last word is tried by its start before it is dropped', () => {
   assert.equal(looser('נקניקיות עוף פיקנטיות'), 'נקניקיות עוף פיקנ');
   assert.equal(looser('חצאי אפרסק בסירופ'), 'חצאי אפרסק'); // 6 letters: dropped as before
+  assert.equal(looser('עוגיות שוקולדיות'), null); // two words: the kind is not cut
 });
 
 test('meat asked by weight, no plain kind at the chain: its close match by the kilo', () => {
