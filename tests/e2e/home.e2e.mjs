@@ -224,3 +224,28 @@ test('with reduced motion the finished picture shows at once', async () => {
   assert.equal(await page.locator('.splash-word').evaluate((el) => getComputedStyle(el).opacity), '1');
   await context.close();
 });
+
+test('round 6 (Shabbat 3): an overdraft typed as the bank shows it, or with the "במינוס" button', async () => {
+  const db = makeFakeDb();
+  const { page } = await open(390, db);
+  await page.click('text=לעדכן יתרה');
+  const box = page.locator('input[aria-label="יתרה בעו״ש"]');
+  await box.fill('בערך אלף');
+  assert.match(await page.locator('.cash .error').textContent(), /לא הבנתי את הסכום/);
+  assert.equal(await page.locator('.cash button[type="submit"]').isDisabled(), true);
+  // "3,200-" as Israeli bank apps write an overdraft.
+  await box.fill('3,200-');
+  await page.click('.cash button[type="submit"]');
+  await page.waitForSelector('text=כסף פנוי בחשבון');
+  assert.equal(db.tables.bank_accounts[0].balance, -3200);
+  // A number pad with no minus key: the button.
+  await page.click('text=לעדכן יתרה');
+  await page.fill('input[aria-label="יתרה בעו״ש"]', '1,750');
+  await page.click('.cash .cash-minus');
+  assert.equal(await page.locator('input[aria-label="יתרה בעו״ש"]').inputValue(), '-1,750');
+  await page.click('.cash button[type="submit"]');
+  await page.waitForSelector('text=כסף פנוי בחשבון');
+  assert.equal(db.tables.bank_accounts[0].balance, -1750);
+  assert.match(await page.locator('.cash').textContent(), /עו״ש −₪1,750/, 'the overdraft keeps its minus');
+  await page.close();
+});

@@ -5,7 +5,8 @@ import { saveRow, archiveCard } from '../../data/household.js';
 import { cleanLast4, billingDayValid } from '../../domain/cards.js';
 import { showToast } from '../../lib/toast.js';
 
-const toNumber = (v) => { const n = Number(String(v).replace(/[,₪\s]/g, '')); return Number.isFinite(n) ? n : null; };
+import { typedAmount } from '../../domain/typed.js';
+const toNumber = (v) => { const n = typedAmount(v); return Number.isFinite(n) ? n : null; };
 
 // A credit card: name, last 4 digits, whose it is, when it is charged, its
 // limit and the account it is charged to. Never the full number or the PIN.
@@ -20,7 +21,7 @@ export function CardSheet({ card, accounts, members, userId, onClose }) {
   const [sure, setSure] = useState(false);
   const digits = cleanLast4(last4);
   const lim = limit.trim() === '' ? null : toNumber(limit);
-  const ok = name.trim() && digits !== null && billingDayValid(day) && account && (lim === null || lim >= 0);
+  const ok = name.trim() && digits !== null && billingDayValid(day) && account && (limit.trim() === '' || (lim !== null && lim >= 0));
 
   const save = async (e) => {
     e.preventDefault();
@@ -67,7 +68,8 @@ export function CardSheet({ card, accounts, members, userId, onClose }) {
         </select></label>`}
       <label class="field"><span>יום החיוב בחודש</span><input class="input num" inputmode="numeric" value=${day} onInput=${(e) => setDay(e.target.value.replace(/\D/g, '').slice(0, 2))} />
         ${!billingDayValid(day) && html`<span class="hint" style="color:var(--danger)">יום בין 1 ל-28</span>`}</label>
-      <label class="field"><span>מסגרת אשראי (לא חובה)</span><input class="input num" inputmode="decimal" value=${limit} onInput=${(e) => setLimit(e.target.value)} placeholder="למשל 15,000" /></label>
+      <label class="field"><span>מסגרת אשראי (לא חובה)</span><input class="input num" inputmode="decimal" value=${limit} onInput=${(e) => setLimit(e.target.value)} placeholder="למשל 15,000" aria-invalid=${String(!(lim === null || lim >= 0) || (limit.trim() !== '' && lim === null))} />
+        ${limit.trim() !== '' && (lim === null || lim < 0) && html`<span class="hint" style="color:var(--danger)">כתבו רק מספר, למשל 15,000 או 15 אלף</span>`}</label>
       ${accounts.length > 1 && html`<label class="field"><span>יורד מחשבון</span>
         <select class="input" value=${account} onChange=${(e) => setAccount(e.target.value)}>${accounts.map((a) => html`<option value=${a.id}>${a.name}</option>`)}</select></label>`}
       <span class="hint">לא שומרים כאן מספר כרטיס מלא, תוקף, CVV או קוד סודי. את הקוד הסודי עדיף לשמור במנהל הסיסמאות של הטלפון.</span>

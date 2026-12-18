@@ -9,7 +9,8 @@ import { parseAmount } from './statement.js';
 // not an amount, so a form can say so instead of saving 0 or nothing.
 export function typedAmount(v) {
   let s = String(v == null ? '' : v).replace(/ש["״]?ח|שקלים|שקל/g, ' ').trim();
-  if (!s) return null;
+  // Only a sign so far (the "במינוס" button before the digits): nothing yet.
+  if (!s || /^[-−]$/.test(s)) return null;
   // "45 אלף" is 45,000.
   const k = s.match(/^([\d.,]+)\s*(?:אלף|K)$/i);
   if (k) { const n = parseAmount(k[1]); return n === null ? NaN : n * 1000; }
