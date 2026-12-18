@@ -208,3 +208,25 @@ test('round 2 (Shabbat 3): on a day the quotes server is down, the last prices s
   assert.match(row, /מחיר אחרון שנשמר/);
   await page.close();
 });
+
+test('round 5 (Shabbat 3): a loan is deleted only after a second tap; "1,450 בחודש" in its note becomes a plan', async () => {
+  const { page, db } = await open('#/assets');
+  await page.locator('.row', { hasText: 'הלוואת רכב' }).click();
+  await page.click('.sheet .loan-hint');
+  assert.equal(await page.locator('.sheet input[placeholder="למשל: 500"]').inputValue(), '1450');
+  await page.waitForSelector('.loan-preview');
+  assert.match(await page.locator('.loan-preview').textContent(), /29 תשלומים של ₪1,450/);
+  await page.click('.sheet button[type="submit"]');
+  await page.waitForSelector('.toast');
+  assert.equal(db.tables.loans.find((l) => l.id === 'l1').monthly_amount, 1450);
+  await page.waitForSelector('.sheet', { state: 'detached' });
+  await page.locator('.row', { hasText: 'אחי' }).click();
+  await page.click('.sheet >> text=למחוק');
+  assert.ok(db.tables.loans.some((l) => l.id === 'l2'), 'one tap does not delete');
+  await page.click('.sheet >> text=ביטול');
+  await page.click('.sheet >> text=למחוק');
+  await page.click('.sheet >> text=כן, למחוק');
+  await page.waitForSelector('.toast');
+  assert.equal(db.tables.loans.some((l) => l.id === 'l2'), false);
+  await page.close();
+});
