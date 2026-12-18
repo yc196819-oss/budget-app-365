@@ -75,3 +75,21 @@ test('round 3 (pension, the "Shaked" family): each fund is held to its own fee c
   assert.equal(feeCost(gemel).overMax, false);
   assert.equal(isPension({ name: 'קרן פנסיה וגמל בדויה', asset_type: T }), true);
 });
+
+import { accountFlows, withAccount, propertyView } from '../public/app/src/domain/property.js';
+
+test('round 4 (property, the "Golan" family): an apartment account opened last month is that month, not a third of it', () => {
+  const today = new Date('2026-12-18T10:00:00Z');
+  const tx = [
+    { account_id: 'apt', type: 'income', amount: 4800, description: 'העברה מ דייר בדוי', tx_date: '2026-11-02' },
+    { account_id: 'apt', type: 'expense', amount: 420, description: 'ארנונה עירייה בדויה', tx_date: '2026-11-06' },
+    { account_id: 'apt', type: 'income', amount: 4800, description: 'העברה מ דייר בדוי', tx_date: '2026-12-02' }
+  ];
+  const f = accountFlows(tx, 'apt', { today });
+  // Before: { months: 1, income: 1600, expense: 140 }, and the screen said "average of 1 months".
+  assert.deepEqual(f, { months: 1, income: 4800, expense: 420, mortgage: 0 });
+  assert.equal(propertyView(withAccount({ rented: true, value: 1500000 }, f), today).cashMonth, 4380);
+  // Lines from two months back with a quiet month between: two months, the quiet one counts.
+  const g = accountFlows([{ account_id: 'apt', type: 'income', amount: 5000, description: 'דייר', tx_date: '2026-10-03' }], 'apt', { today });
+  assert.deepEqual(g, { months: 2, income: 2500, expense: 0, mortgage: 0 });
+});
