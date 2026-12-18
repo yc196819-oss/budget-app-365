@@ -211,7 +211,13 @@ export function accountFlows(transactions, accountId, { months = 3, today = new 
     else expense += a;
   }
   if (!seen.size) return { months: 0, income: 0, expense: 0, mortgage: 0 };
-  return { months: seen.size, income: r2(income / months), expense: r2(expense / months), mortgage: r2(mortgage / months) };
+  // Divided by the months since the account's first line in the window, not
+  // always by `months`: an account whose lines start last month is that
+  // month's rent, not a third of it. A quiet month in between still counts.
+  const first = [...seen].sort()[0];
+  const [fy, fm] = first.split('-').map(Number), [ey, em] = end.split('-').map(Number);
+  const span = Math.max(1, Math.min(months, (ey - fy) * 12 + (em - fm)));
+  return { months: span, income: r2(income / span), expense: r2(expense / span), mortgage: r2(mortgage / span) };
 }
 
 // The apartment as its account shows it: the rent and the costs from there
