@@ -872,6 +872,9 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       const q = qtyOf(c);
       const o0 = offerAt(c.pick, chain);
       const o = o0 && !tooDear(c, c.pick, o0) ? o0 : null;
+      // (Fresh food sold by the kilo: a deal on one kilo is a lower price a
+      // kilo, for any weight up to its limit; 2026-12-17 receipt: tomatoes
+      // at the ₪4.90 deal, 848 grams.)
       // (Fresh food: the kilos needed, asked as if the pick were sold loose.)
       const kgNeed = c.byWeight ? qtyOf({ ...c, pick: { name: c.pick.name, qty: 1, unit: 'קילוגרם', offers: [] } }) : 0;
       // Asked plainly ("שמן זית", no brand, not chosen by hand): the
@@ -895,7 +898,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         continue;
       }
       if (o) {
-        const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? perKiloCost(o, kgNeed, now, clubs) : promoCost(o, q, now, clubs);
+        const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? perKiloCost(o, kgNeed, now, clubs) : c.byWeight && looseKg(c.pick) ? perKiloCost(o, q, now, clubs) : promoCost(o, q, now, clubs);
         total += d.cost; saved += d.saved;
         lines.push({ id: c.id, product: c.pick, price: o.price, cost: d.cost, promo: d.promo, other: d.other, swap: false });
         continue;
@@ -904,7 +907,10 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       // Fresh food is counted for what is needed of the product itself (its
       // own size: 600 grams of a salmon sold by the kilo is 0.6 of its price).
       const own = (p, po) => {
-        const d = perKiloAfterAll(c, p, po) ? perKiloCost(po, kgNeed, now, clubs) : promoCost(po, qtyOf({ ...c, pick: p }), now, clubs);
+        const n = qtyOf({ ...c, pick: p });
+        // (A deal a kilo, "עגבניה ב-4.90", is for 850 grams too: the price
+        // a kilo is lower, not "buy one kilo".)
+        const d = perKiloAfterAll(c, p, po) ? perKiloCost(po, kgNeed, now, clubs) : looseKg(p) ? perKiloCost(po, n, now, clubs) : promoCost(po, n, now, clubs);
         return { product: p, price: Math.round((d.cost / q) * 100) / 100, paid: po.price, d };
       };
       // (the plain ones first: a jar of salt only where no bag is sold, or
