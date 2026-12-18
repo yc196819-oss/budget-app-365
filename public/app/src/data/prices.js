@@ -1,6 +1,6 @@
 import { sb } from '../lib/supabase.js';
 import { api } from '../lib/api.js';
-import { certLevel, isCert, searchTerm, chainHe, looser } from '../domain/prices.js';
+import { certLevel, isCert, searchTerm, chainHe, looser, score } from '../domain/prices.js';
 import { barcodeForms } from '../domain/receipts.js';
 import { CONFIG } from '../config.js';
 import { readLocal, writeLocal } from '../lib/storage.js';
@@ -83,7 +83,10 @@ export async function searchPrices(names) {
   // What found nothing as written ("חלות לשבת", "קולה 1.5 ליטר שישייה"):
   // once more, looser, for the item as it was written.
   const again = new Map();
-  for (const t of terms) { if (!found.get(t).length) { const l = looser(t); if (l && !again.has(l)) again.set(l, t); } }
+  // (Also what found only other things: "חצאי אפרסק בסירופ" found
+  // products none of which has all its words and a price; 2026-12-17.)
+  // (Those others are dropped: none of them is the item.)
+  for (const t of terms) { if (!found.get(t).some((r) => score(t, r) > 0 && (r.offers || []).some((o) => o && o.price > 0))) { const l = looser(t); if (l && !again.has(l)) { again.set(l, t); found.set(t, []); } } }
   if (again.size) { try { await run([...again.keys()], (l) => again.get(l)); } catch (_e) { /* the first answers stand */ } }
   return Object.fromEntries(list.map((n) => [n, found.get(searchTerm(n)) || []]));
 }
