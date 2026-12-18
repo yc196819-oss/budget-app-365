@@ -1,0 +1,77 @@
+// Shabbat 2026-12-18/19: 15 rounds on areas not tested before. Each round is
+// a made-up household (names and sums invented) and what it found.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { typedAmount, amountOk } from '../public/app/src/domain/typed.js';
+import { agoText } from '../public/app/src/domain/portfolio.js';
+
+test('round 1 (investments, the "Nahari" family): amounts are read the way people type them', () => {
+  assert.equal(typedAmount('12,000 ש״ח'), 12000);
+  assert.equal(typedAmount('12000 ש"ח'), 12000);
+  assert.equal(typedAmount('100 שח'), 100);
+  assert.equal(typedAmount('₪ 8,400.50'), 8400.5);
+  assert.equal(typedAmount('$1,234.5'), 1234.5);
+  assert.equal(typedAmount('45 אלף'), 45000);
+  assert.equal(typedAmount('3,200-'), -3200);
+  assert.equal(typedAmount('−3,200'), -3200);
+  assert.equal(typedAmount(''), null);
+  assert.ok(Number.isNaN(typedAmount('בערך מאה')));
+  assert.equal(amountOk(''), true);
+  assert.equal(amountOk('', { empty: false }), false);
+  assert.equal(amountOk('בערך'), false);
+  assert.equal(amountOk('-50'), false);
+  assert.equal(amountOk('-50', { negative: true }), true);
+});
+
+test('round 1: a value a month and a half old is "לפני חודש", not "לפני 1 חודשים"', () => {
+  assert.equal(agoText(45), 'עודכן לפני חודש');
+  assert.equal(agoText(60), 'עודכן לפני חודשיים');
+  assert.equal(agoText(120), 'עודכן לפני 4 חודשים');
+});
+
+import { investmentValue, withLastKnown, keepLastKnown, summary } from '../public/app/src/domain/assets.js';
+import { freshness } from '../public/app/src/domain/portfolio.js';
+
+test('round 2 (investments, the "Tamir" family): a day without live prices shows the last known worth, not 0', () => {
+  const inv = { id: 'x', name: 'קרן סל בדויה', asset_type: 'מניות/ETF', symbol: 'SPY', units: 10, currency: 'USD', cost: 15000, current_value: 0 };
+  const good = { usdIls: 3.6, fx: {}, fetchedAt: '2026-12-10T08:00:00Z', quotes: { SPY: { symbol: 'SPY', price: 500, currency: 'USD', changePct: 0.4 } } };
+  const kept = keepLastKnown(good, null);
+  assert.equal(kept.quotes.SPY.price, 500);
+  // Before: the server down meant 0 for the investment and for net worth.
+  assert.equal(investmentValue(inv, null).value, 0);
+  const down = withLastKnown(null, kept);
+  const v = investmentValue(inv, down);
+  assert.equal(v.value, 18000);
+  assert.equal(v.live, false);
+  assert.equal(v.lastKnown, true);
+  assert.equal(summary({ investments: [inv], market: down, today: new Date(2026, 11, 18) }).invest, 18000);
+  assert.deepEqual(freshness(inv, v, new Date(2026, 11, 18)), { days: 8, stale: false });
+  // One symbol missed by the server: the kept price fills it in, the rest stay live.
+  const partial = withLastKnown({ usdIls: 3.7, quotes: { SPY: { symbol: 'SPY', error: 'timeout' }, QQQ: { symbol: 'QQQ', price: 400, currency: 'USD' } } }, kept);
+  assert.equal(investmentValue(inv, partial).value, 18000);
+  assert.equal(investmentValue({ ...inv, symbol: 'QQQ' }, partial).live, true);
+  // A fresh answer replaces the kept price; errors never do.
+  assert.equal(keepLastKnown({ usdIls: 3.7, quotes: { SPY: { error: 'x' } } }, kept).quotes.SPY.price, 500);
+  assert.equal(withLastKnown(null, null), null);
+});
+
+import { feeCost, isPension, isGemel, retirement } from '../public/app/src/domain/longterm.js';
+
+test('round 3 (pension, the "Shaked" family): each fund is held to its own fee cap; a provident fund is not a pension', () => {
+  const T = 'פנסיה/השתלמות';
+  // A study fund at 0.7% of the balance is legal (cap 1.05%): before, it was told it is over the pension cap.
+  const study = feeCost({ name: 'קרן השתלמות בדויה', asset_type: T, current_value: 85000, fee_balance: 0.7 });
+  assert.equal(study.overMax, false);
+  assert.equal(study.cap.label, 'לקרן השתלמות');
+  assert.equal(feeCost({ name: 'קרן השתלמות בדויה', asset_type: T, current_value: 85000, fee_balance: 1.2 }).overMax, true);
+  // A pension fund keeps its own cap (0.5%).
+  assert.equal(feeCost({ name: 'קרן פנסיה בדויה', asset_type: T, current_value: 200000, fee_balance: 0.7 }).overMax, true);
+  // "קופת גמל להשקעה" shares the type, but pays no pension.
+  const gemel = { name: 'קופת גמל להשקעה בדויה', asset_type: T, current_value: 50000, fee_balance: 0.8, retire_year: 2050 };
+  assert.equal(isGemel(gemel), true);
+  assert.equal(isPension(gemel), false);
+  assert.equal(retirement(gemel, new Date(2026, 11, 18)), null);
+  assert.equal(feeCost(gemel).vsDefault, undefined);
+  assert.equal(feeCost(gemel).overMax, false);
+  assert.equal(isPension({ name: 'קרן פנסיה וגמל בדויה', asset_type: T }), true);
+});

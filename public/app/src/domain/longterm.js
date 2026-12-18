@@ -10,13 +10,27 @@
 
 const num = (v) => Number(v) || 0;
 export const PENSION_MAX = { deposit: 6, balance: 0.5 };
+// A study fund, a provident fund (קופת גמל) and managers' insurance may
+// charge up to 4% of each deposit and 1.05% a year of the balance.
+export const GEMEL_MAX = { deposit: 4, balance: 1.05 };
 export const DEFAULT_FUND = { deposit: 1, balance: 0.22 };
 export const PROJECTION_YEARS = 20;
 export const ASSUMED_RETURN = 0.04; // a year, after inflation-ish: only to compare fees
 
 // The app has one type for both ("פנסיה/השתלמות"), so the name tells them apart.
 export const isStudyFund = (inv) => /השתלמות/.test(String(inv.name || ''));
-export const isPension = (inv) => !isStudyFund(inv) && /פנסי|ביטוח מנהלים/.test(String(inv.name || '') + ' ' + String(inv.asset_type || ''));
+// A provident fund ("קופת גמל", "גמל להשקעה") is not a pension: it pays no
+// monthly pension, so no pension forecast and no pension fee yardstick,
+// even though it shares the type "פנסיה/השתלמות".
+export const isGemel = (inv) => !isStudyFund(inv) && /גמל/.test(String(inv.name || '')) && !/פנסי/.test(String(inv.name || ''));
+export const isPension = (inv) => !isStudyFund(inv) && !isGemel(inv) && /פנסי|ביטוח מנהלים/.test(String(inv.name || '') + ' ' + String(inv.asset_type || ''));
+// The legal fee cap for this kind of fund, and its name for the message.
+export function feeCap(inv) {
+  if (isPension(inv) && !/ביטוח מנהלים/.test(String(inv.name || ''))) return { ...PENSION_MAX, label: 'לקרן פנסיה' };
+  if (isStudyFund(inv)) return { ...GEMEL_MAX, label: 'לקרן השתלמות' };
+  if (/ביטוח מנהלים/.test(String(inv.name || ''))) return { ...GEMEL_MAX, label: 'לביטוח מנהלים' };
+  return { ...GEMEL_MAX, label: 'לקופת גמל' };
+}
 
 // Month by month for `years`: the deposit less its fee goes in, the balance
 // earns the return and pays its yearly fee by twelfths.
@@ -44,7 +58,8 @@ export function feeCost(inv) {
   const balance = num(inv.current_value), monthly = num(inv.monthly_deposit);
   const yearNow = balance * (num(fb) / 100) + monthly * 12 * (num(fd) / 100);
   const mine = project({ balance, monthly, feeDeposit: fd, feeBalance: fb });
-  const out = { year: yearNow, fees: mine.fees, end: mine.end, years: PROJECTION_YEARS, overMax: num(fd) > PENSION_MAX.deposit || num(fb) > PENSION_MAX.balance };
+  const cap = feeCap(inv);
+  const out = { year: yearNow, fees: mine.fees, end: mine.end, years: PROJECTION_YEARS, cap, overMax: num(fd) > cap.deposit || num(fb) > cap.balance };
   if (isPension(inv)) {
     const ref = project({ balance, monthly, feeDeposit: Math.min(num(fd), DEFAULT_FUND.deposit), feeBalance: Math.min(num(fb), DEFAULT_FUND.balance) });
     out.vsDefault = ref.end - mine.end; // > 0: the default funds' fees leave more
