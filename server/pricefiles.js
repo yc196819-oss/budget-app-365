@@ -4,6 +4,7 @@
 // its full price file, and keep each product by its barcode, so the same
 // product is compared at every chain. Free; no outside service.
 const zlib = require('zlib');
+const { chainCode } = require('./chainCode');
 
 // Chains on the shared price site (one login name each, no password).
 const CERBERUS = [
@@ -65,9 +66,11 @@ function parsePriceFile(xml, chain) {
   let m;
   while ((m = re.exec(xml))) {
     const it = m[1];
-    const code = tag(it, 'ItemCode').replace(/\D/g, '');
+    const printed = tag(it, 'ItemCode').replace(/\D/g, '');
     const price = Number(tag(it, 'ItemPrice'));
-    if (!/^[0-9]{8,14}$/.test(code) || !(price > 0 && price < 100000)) continue;
+    if (!/^[0-9]{8,14}$/.test(printed) || !(price > 0 && price < 100000)) continue;
+    // (A chain's own code for loose produce: kept as that chain's alone.)
+    const code = chainCode(printed, chain.key);
     const unit = tag(it, 'UnitOfMeasure') || tag(it, 'UnitQty');
     out.push({
       barcode: code,

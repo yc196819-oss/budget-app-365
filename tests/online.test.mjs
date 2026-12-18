@@ -28,13 +28,13 @@ test('online: an online warehouse is never the branch near the family', () => {
 });
 
 test('online: a zipped price file (not gzipped) is read, with the short field names', () => {
-  const xml = '<Root><Items><Item><ItemCode>7290000000011</ItemCode><ItemNm>חלב 3%</ItemNm><ItemPrice>6.2</ItemPrice><Quantity>1</Quantity><UnitQty>ליטר</UnitQty></Item></Items></Root>';
+  const xml = '<Root><Items><Item><ItemCode>7290001000011</ItemCode><ItemNm>חלב 3%</ItemNm><ItemPrice>6.2</ItemPrice><Quantity>1</Quantity><UnitQty>ליטר</UnitQty></Item></Items></Root>';
   const data = zlib.deflateRawSync(Buffer.from(xml));
   const name = Buffer.from('PriceFull.xml');
   const head = Buffer.alloc(30);
   head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(8, 8); head.writeUInt32LE(data.length, 18); head.writeUInt16LE(name.length, 26);
   const rows = parsePriceFile(gunzip(Buffer.concat([head, name, data])), { key: 'a', name: 'א' });
-  assert.deepEqual(rows.map((r) => [r.barcode, r.itemName, r.price]), [['7290000000011', 'חלב 3%', 6.2]]);
+  assert.deepEqual(rows.map((r) => [r.barcode, r.itemName, r.price]), [['7290001000011', 'חלב 3%', 6.2]]);
 });
 
 test('online: compared as a chain of its own, everywhere, with what to know', () => {
@@ -68,7 +68,7 @@ test('online: the delivery is part of what the list costs there', async () => {
 test('online on the server: kept apart from the shop, and not retried on its own', () => {
   const prices = require('../server/prices.js');
   assert.deepEqual(prices.retryLater([{ key: 'a', error: 'fetch failed' }, { key: 'a-online', error: 'fetch failed', online: true }]), ['a']);
-  const r = prices.catalogRows([{ barcode: '7290000000011', itemName: 'חלב', price: 5, chainKey: 'rami-levy-online', chainName: 'רמי לוי אונליין' }, { barcode: '7290000000011', itemName: 'חלב', price: 6, chainKey: 'rami-levy', chainName: 'רמי לוי' }]);
+  const r = prices.catalogRows([{ barcode: '7290001000011', itemName: 'חלב', price: 5, chainKey: 'rami-levy-online', chainName: 'רמי לוי אונליין' }, { barcode: '7290001000011', itemName: 'חלב', price: 6, chainKey: 'rami-levy', chainName: 'רמי לוי' }]);
   assert.deepEqual(r.offers.map((o) => [o.chain, o.price]).sort(), [['rami-levy', 6], ['rami-levy-online', 5]]);
 });
 

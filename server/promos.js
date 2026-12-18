@@ -4,6 +4,8 @@
 // how many must be bought ("2 ב-15"), until when, and the products. Read
 // here into one row per product and deal. Pure.
 
+const { chainCode } = require('./chainCode');
+
 // A tag's text. (Each tag's pattern made once: a big branch's file has
 // thousands of deals, and making it anew each time took half a minute.)
 const TAGS = new Map();
@@ -59,7 +61,9 @@ const when = (s) => {
 // The file into deals, each with its products: [{ id, text, everyone,
 // coupon, minBuy, starts, ends, gift, items: [{ barcode, minQty, maxQty,
 // price, rate, weighted }] }].
-function parsePromoFile(xml) {
+// chainKey: whose file it is (its own codes for loose produce are kept as
+// that chain's alone, as its prices are; server/chainCode.js).
+function parsePromoFile(xml, chainKey = null) {
   const out = [];
   const re = /<Promotion>([\s\S]*?)<\/Promotion>/gi;
   let m;
@@ -81,8 +85,9 @@ function parsePromoFile(xml) {
     let x;
     while ((x = ri.exec(p))) {
       const it = x[1] || x[2] || '';
-      const barcode = tag(it, 'ItemCode').replace(/\D/g, '');
-      if (!/^[0-9]{8,14}$/.test(barcode)) continue;
+      const printed = tag(it, 'ItemCode').replace(/\D/g, '');
+      if (!/^[0-9]{8,14}$/.test(printed)) continue;
+      const barcode = chainCode(printed, chainKey);
       items.push({
         barcode,
         minQty: num(tag(it, 'MinQty')) || dealMin || 1,
