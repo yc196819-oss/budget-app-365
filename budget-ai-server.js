@@ -2368,9 +2368,13 @@ async function runFreeLoad(resume = null) {
     const made = await Promise.resolve(supabaseAdmin.from('price_load_runs').insert({ started_at: startedAt, ended_at: null, added: 0, error: loadResume.runningMark(0), chains: [] }).select('id').single()).catch(() => ({}));
     runId = made && made.data && made.data.id ? made.data.id : null;
   }
-  const save = () => (runId ? Promise.resolve(supabaseAdmin.from('price_load_runs').update({ added: seedJob.added, error: loadResume.runningMark(resumes), chains: seedJob.chainsDone }).eq('id', runId)).then(() => {}, () => {}) : Promise.resolve());
+  // The note names the chain being read (seedJob.currentKey): if the server
+  // stops while reading it, the next start does not read it first again.
+  const note = () => loadResume.runningMark(resumes, Date.now(), seedJob.currentKey);
+  const save = () => (runId ? Promise.resolve(supabaseAdmin.from('price_load_runs').update({ added: seedJob.added, error: note(), chains: seedJob.chainsDone }).eq('id', runId)).then(() => {}, () => {}) : Promise.resolve());
+  const reading = (k) => { seedJob.currentKey = k; return runId ? Promise.resolve(supabaseAdmin.from('price_load_runs').update({ error: note() }).eq('id', runId)).then(() => {}, () => {}) : Promise.resolve(); };
   // Alive every minute, also through the long waits before a retry.
-  const beat = runId ? setInterval(() => { Promise.resolve(supabaseAdmin.from('price_load_runs').update({ error: loadResume.runningMark(resumes) }).eq('id', runId)).then(() => {}, () => {}); }, loadResume.HEARTBEAT_MS) : null;
+  const beat = runId ? setInterval(() => { Promise.resolve(supabaseAdmin.from('price_load_runs').update({ error: note() }).eq('id', runId)).then(() => {}, () => {}); }, loadResume.HEARTBEAT_MS) : null;
   if (beat && beat.unref) beat.unref();
   if (resumes) console.log('prices: going on with the load of ' + startedAt + ' (' + chainsDone.length + ' done, restart ' + resumes + ')');
   try {
@@ -2389,7 +2393,8 @@ async function runFreeLoad(resume = null) {
       seedJob.part++;
       seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
       // Done before the restart, all but its online shop.
-      if (!step.chain) { seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); continue; }
+      if (!step.chain) { await reading(online.onlineKey(key)); seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); continue; }
+      await reading(key);
       let [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
       // A chain that failed (a site busy for a moment) is asked once more.
       if (r.error) { await new Promise((ok) => setTimeout(ok, 5000)); [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap }); }
@@ -2403,8 +2408,9 @@ async function runFreeLoad(resume = null) {
       console.log('prices:', r.key, r.count, error || 'ok');
       await save();
       // Its online shop, when it has one: a price of its own.
-      if (step.online) { seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); }
+      if (step.online) { await reading(online.onlineKey(key)); seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); }
     }
+    seedJob.currentKey = null;
     // A site that did not answer at all (a few minutes down at night), or had
     // no files yet, gets more tries at the end. A site that refuses us (403)
     // would only fail again.
@@ -2418,6 +2424,7 @@ async function runFreeLoad(resume = null) {
       const late = wait === LATE_RETRY_MS;
       for (const key of again) {
         seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
+        await reading(key);
         const [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
         // Failed again: said so, so the morning check knows it was tried.
         if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
@@ -2431,12 +2438,16 @@ async function runFreeLoad(resume = null) {
         await save();
       }
     }
+    await reading(null);
     // Every chain's branches, then the branches families live near (their
     // chain's prices read back from the catalog).
     await saveStores().catch((e) => console.error('stores failed:', e.message));
     await locateStores().catch((e) => console.error('branch points failed:', e.message));
     await refreshAreas().catch((e) => console.error('areas refresh failed:', e.message));
-    await loadLocal(null).catch((e) => console.error('local prices failed:', e.message));
+    // Branches that could not be read join the night's record (the morning
+    // try reads them again, and the owner's card shows them).
+    const branchFails = await loadLocal(null).catch((e) => { console.error('local prices failed:', e.message); return null; });
+    if (branchFails && branchFails.length) { seedJob.chainsDone.push(...branchFails); await save(); }
     // Prices of a chain that left (or a product it stopped selling) older
     // than two weeks are not shown as today's price.
     await supabaseAdmin.from('price_offers').delete().lt('seen_at', new Date(Date.now() - 14 * 86400000).toISOString());
@@ -2457,6 +2468,7 @@ async function runFreeLoad(resume = null) {
   if (beat) clearInterval(beat);
   seedJob.running = false;
   seedJob.current = null;
+  seedJob.currentKey = null;
   seedJob.endedAt = new Date().toISOString();
   // Kept, so how each chain did can be read the next morning (no table: skipped).
   const record = { started_at: seedJob.startedAt, ended_at: seedJob.endedAt, added: seedJob.added, error: seedJob.error, chains: seedJob.chainsDone };
@@ -2481,7 +2493,15 @@ async function resumeFreeLoad(tries = 8) {
     console.error('prices: the load of ' + run.started_at + ' is not picked up: ' + plan.error);
     await Promise.resolve(supabaseAdmin.from('price_load_runs').update({ ended_at: new Date().toISOString(), error: plan.error, added: loadResume.addedOf(run.chains) }).eq('id', run.id)).then(() => {}, () => {});
   }
-  if (plan.act === 'resume') runFreeLoad({ id: run.id, startedAt: run.started_at, chains: Array.isArray(run.chains) ? run.chains : [], resumes: plan.resumes });
+  if (plan.act === 'resume') {
+    // The chain it stopped on is put down as failed instead of read first.
+    const mark = loadResume.readMark(run.error);
+    const cur = mark && mark.current;
+    const chain = cur ? pricefiles.CHAINS.find((c) => c.key === cur || online.onlineKey(c.key) === cur) : null;
+    const name = chain ? (chain.key === cur ? chain.name : online.onlineName(chain.name)) : cur;
+    if (cur) console.error('prices: the server stopped while reading ' + cur + '; it is not read first again');
+    runFreeLoad({ id: run.id, startedAt: run.started_at, chains: loadResume.skipCrashed(Array.isArray(run.chains) ? run.chains : [], cur, name), resumes: plan.resumes });
+  }
   return plan;
 }
 async function checkCoverage() {
@@ -2502,9 +2522,12 @@ async function runMorningRetry() {
   if (seedJob.running) return { skipped: 'running' };
   const { data: run } = await supabaseAdmin.from('price_load_runs').select('id,started_at,chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
   if (!run || Date.now() - Date.parse(run.started_at) > 12 * 3600000) return { skipped: 'no run' };
-  const chains = Array.isArray(run.chains) ? run.chains : [];
+  let chains = Array.isArray(run.chains) ? run.chains : [];
   const keys = prices.retryLater(chains);
-  if (!keys.length) return { retried: [] };
+  // Branches near families that the night could not read (by day their
+  // sites answer).
+  const branches = prices.branchRetry(chains);
+  if (!keys.length && !branches.length) return { retried: [] };
   seedJob.running = true;
   const out = [];
   try {
@@ -2525,6 +2548,15 @@ async function runMorningRetry() {
       if (at >= 0) chains[at] = entry;
       out.push({ key, count: entry.count || 0, error: entry.error || null });
       console.log('prices (morning):', key, entry.count || 0, entry.error || 'ok');
+    }
+    if (branches.length) {
+      const still = await loadLocal(null, branches).catch((e) => { console.error('morning branches failed:', e.message); return null; });
+      chains = prices.afterBranchRetry(chains, branches, still);
+      for (const b of branches) {
+        const e = chains.find((c) => c && c.key === 'branch:' + b.chain + '/' + b.store_id);
+        out.push({ key: e ? e.key : b.chain + '/' + b.store_id, count: 0, error: e ? e.error || null : null });
+        console.log('prices (morning branch):', b.chain + '/' + b.store_id, (e && e.error) || 'ok');
+      }
     }
     await supabaseAdmin.from('price_load_runs').update({ chains }).eq('id', run.id).then(() => {}, () => {});
   } catch (err) {
@@ -2596,15 +2628,19 @@ async function refreshAreas() {
 // The prices at the branches families live near: kept only where a branch
 // differs from its chain's general price (so the catalog stays small).
 // `rows`: the chains' general prices just loaded, or none (then read).
+// Returns the branches that could not be read (prices.branchEntry), for the
+// night's record and the morning try; null when it did not run now.
 const localJob = { running: false, again: false };
+const BRANCH_RETRY_MS = Number(process.env.PRICE_BRANCH_RETRY_MS || 5000);
 async function loadLocal(rows = null, only = null) {
   // One at a time; a request while one runs is done right after it (all
   // families' branches, so none is missed).
-  if (localJob.running) { localJob.again = true; return; }
+  if (localJob.running) { localJob.again = true; return null; }
   localJob.running = true;
+  const failed = [];
   try {
     const { data: wanted } = await supabaseAdmin.from('household_stores').select('chain,store_id').limit(2000);
-    const pairs = [...new Map((wanted || []).filter((w) => !only || only.some((o) => o.chain === w.chain && o.store_id === w.store_id)).map((w) => [w.chain + '|' + w.store_id, w])).values()];
+    const pairs = [...new Map((wanted || []).filter((w) => !only || only.some((o) => o.chain === w.chain && String(o.store_id) === String(w.store_id))).map((w) => [w.chain + '|' + w.store_id, w])).values()];
     const general = new Map();
     for (const r of rows || []) {
       const m = general.get(r.chainKey) || new Map();
@@ -2622,7 +2658,13 @@ async function loadLocal(rows = null, only = null) {
         const base = general.get(w.chain);
         const at = new Date().toISOString();
         const diff = new Map();
-        const branch = await pricefiles.storePrices(priceFetch, chain, w.store_id);
+        // A site busy for a moment is asked once more. If it still fails, the
+        // branch keeps its last prices (nothing is deleted before a read).
+        let branch;
+        try { branch = await pricefiles.storePrices(priceFetch, chain, w.store_id); } catch (e) {
+          await new Promise((ok) => setTimeout(ok, BRANCH_RETRY_MS));
+          branch = await pricefiles.storePrices(priceFetch, chain, w.store_id);
+        }
         // The branch's own deals (they differ between branches).
         await savePromos(w.chain, w.store_id, branch, String(w.store_id)).catch((e) => console.error('deals ' + w.chain + '/' + w.store_id + ':', e.message));
         for (const x of branch) {
@@ -2631,9 +2673,16 @@ async function loadLocal(rows = null, only = null) {
         }
         await supabaseAdmin.from('price_store_offers').delete().eq('chain', w.chain).eq('store_id', w.store_id);
         const out = [...diff].map(([barcode, price]) => ({ barcode, chain: w.chain, store_id: w.store_id, price: Math.round(price * 100) / 100, seen_at: at }));
-        for (let i = 0; i < out.length; i += 1000) await supabaseAdmin.from('price_store_offers').insert(out.slice(i, i + 1000));
-      } catch (e) { console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message); }
+        for (let i = 0; i < out.length; i += 1000) {
+          const { error } = await supabaseAdmin.from('price_store_offers').insert(out.slice(i, i + 1000));
+          if (error) throw new Error('save: ' + error.message);
+        }
+      } catch (e) {
+        console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message);
+        failed.push(prices.branchEntry(chain, w.store_id, e.message));
+      }
     }
+    return failed;
   } finally {
     localJob.running = false;
     if (localJob.again) { localJob.again = false; loadLocal().catch((e) => console.error('local prices failed:', e.message)); }

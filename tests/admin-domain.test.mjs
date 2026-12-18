@@ -59,6 +59,16 @@ test('main screen: the night load in a few words', () => {
   assert.equal(night(null), null);
 });
 
+test('main screen: a branch that could not be read shows among the failed, not as a chain', () => {
+  const now = new Date('2026-12-01T10:00:00Z');
+  const run = (chains) => ({ mainChains: 8, lastRun: { ended_at: '2026-12-01T02:00:00Z', added: 900, error: null, chains } });
+  const r = night(run([{ key: 'a', name: 'א', count: 5 }, { key: 'branch:a/48', branch: true, name: 'א (סניף 48)', count: 0, error: 'fetch failed' }, { key: 'branch:a/7', branch: true, name: 'א (סניף 7)', count: 0, error: null }]), now);
+  assert.equal(r.status, 'partial');
+  assert.equal(r.ok, 1);
+  assert.equal(r.total, 1);
+  assert.deepEqual(r.failed, ['א (סניף 48)']);
+});
+
 test('main screen: today or this week, from the same numbers', () => {
   const s = { active: { day: 4, week: 9 }, funnel: { byDay: { '2026-11-30': 2, '2026-12-01': 1 } },
     daily: [{ day: '2026-11-30', active: 6, cost: 0.2 }, { day: '2026-12-01', active: 4, cost: 0.1 }] };
