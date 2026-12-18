@@ -534,7 +534,13 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   const plainOf = (xs) => (xs[0] && xs[0].plain ? near.filter((x) => x.plain && xs.includes(x)).map((x) => x.p) : null);
   if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max, g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
   const maybe = strict ? [] : close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
-  if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), hint: maybe[0].h === 0 };
+  // (Here too the chain's own cheapest plain one stands for a plain pick, of
+  // the same standing: nobody marked its kashrut either, and a name that
+  // speaks of their certifier only for such a pick. 2026-12-18 receipt:
+  // white flour was ₪7.50 at Rami Levy, the chain's own one ₪3.48.)
+  const h0 = maybe.length ? maybe[0].h : 1;
+  const plainMaybe = maybe.length && maybe[0].plain ? near.filter((x) => x.plain && unknownKashrut(x.p) && (h0 === 1 || hintFits(x.p, pref))).map((x) => x.p) : null;
+  if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), plain: plainMaybe, hint: maybe[0].h === 0 };
   return { query, status: 'unsure', pick: null, options, pool: [] };
 }
 // Nobody said what kashrut it has (not "another kashrut", not "not kosher").
@@ -922,7 +928,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         lines.push({ id: c.id, product: byKg.product, price: byKg.paid, cost: byKg.d.cost, promo: byKg.d.promo, other: byKg.d.other, swap: false, ...(byKg.product !== c.pick ? { cheaper: true } : {}) });
         continue;
       }
-      const cheap = !c.byWeight && c.status === 'auto' && cheapestPlain(c, chain, q, now, clubs);
+      const cheap = !c.byWeight && (c.status === 'auto' || c.status === 'unverified') && cheapestPlain(c, chain, q, now, clubs);
       if (cheap) {
         // (counted for the picked size, as a swap is)
         const counted = Math.round(cheap.per * 100) / 100 * q;
