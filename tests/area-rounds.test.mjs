@@ -207,3 +207,23 @@ test('round 13 (auth, the new user "Dana"): sign-in errors in plain Hebrew, by c
   assert.match(authErrorText({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' }, 'x').text, /אין חיבור/);
   assert.equal(authErrorText({ message: 'something new' }, 'ההרשמה נכשלה. נסו שוב.').text, 'ההרשמה נכשלה. נסו שוב.');
 });
+
+import { toCsv, txRows, TX_COLUMNS, TX_HEADERS } from '../public/app/src/domain/exporting.js';
+import { parseCsv } from '../public/app/src/domain/statement.js';
+
+test('round 14 (profile → my data, the "Hadad" family): the exported sheet reads in Hebrew, and comes back the same', () => {
+  const cats = [{ id: 'f', name: 'אוכל' }, { id: 's', name: 'משכורת' }];
+  const txs = [
+    { tx_date: '2026-12-01', type: 'income', amount: 11800, description: 'משכורת חברה בדויה', category_id: 's', nature: 'fixed', source: 'pdf', payment_method: 'transfer' },
+    { tx_date: '2026-12-03', type: 'expense', amount: 412.9, description: 'סופר בדוי', category_id: 'f', nature: 'variable', source: 'manual', payment_method: 'credit' }
+  ];
+  const csv = toCsv(txRows(txs, cats), TX_COLUMNS, TX_HEADERS);
+  const rows = parseCsv(csv);
+  assert.deepEqual(rows[0].slice(0, 4), ['תאריך', 'תיאור', 'חובה (הוצאה)', 'זכות (הכנסה)']);
+  assert.deepEqual(rows[1].slice(0, 6), ['2026-12-03', 'סופר בדוי', '412.9', '', 'אוכל', '']);
+  assert.ok(rows[2].includes('קבוע') && rows[2].includes('העברה'));
+  // Before: one "amount" column, so summing it added the salary to the spending,
+  // and uploading the file back turned the salary into an expense.
+  const back = rowsToTransactions(rows);
+  assert.deepEqual(back.map((t) => [t.date, t.amount, t.type]), [['2026-12-03', 412.9, 'expense'], ['2026-12-01', 11800, 'income']]);
+});

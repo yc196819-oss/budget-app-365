@@ -50,8 +50,9 @@ test('export: two files, everything as JSON and the transactions as a CSV for Ex
   assert.equal(all.tables.categories.length, 6);
   assert.deepEqual(all.failed, []);
   const csv = byName['budget-transactions.csv'];
-  assert.ok(csv.startsWith('﻿tx_date,type,amount,description,category'));
-  assert.match(csv, /,expense,280,סונול,רכב,/);
+  // In Hebrew, money out in חובה and money in in זכות (round 14, Shabbat 3).
+  assert.ok(csv.startsWith('﻿תאריך,תיאור,חובה (הוצאה),זכות (הכנסה),קטגוריה'));
+  assert.match(csv, /,סונול,280,,רכב,/);
   assert.equal(csv.trim().split('\r\n').length, all.tables.transactions.length + 1);
   assert.deepEqual(errors, []);
   await page.close();
