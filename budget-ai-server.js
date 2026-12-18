@@ -4740,6 +4740,11 @@ app.get('/sw.js', (req, res) => {
 // A file shared to the app reaches here only when the app's service worker
 // is not there yet: nothing is kept, the app says to share it again.
 app.post('/app/share-target', (_req, res) => res.redirect(303, '/app/?action=shared-lost'));
+// The app's modules and styles: packed once, served from memory
+// (server/staticCache.js). Everything else as before.
+const appFiles = require('./server/staticCache').makeStaticCache(NEW_APP_DIR, ['src', 'styles']);
+app.use('/app', appFiles);
+if (process.env.NODE_ENV === 'production') appFiles.warm();
 app.use(express.static(PUBLIC_DIR, { index: false }));
 // The new app uses hash routes (/app/#/money), so every other GET under /app
 // gets its shell.
