@@ -595,6 +595,10 @@ const GENERIC = [
   [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, 'גלי בטעם'],
   // (Dish soap is "נוזל כלים" at the chains; tinned corn "תירס מתוק".)
   [/^(סבון כלים|סבון לכלים)$/, 'נוזל כלים'], [/^חלב (סויה|שקדים|שיבולת שועל|אורז|קוקוס)$/, 'משקה $1'], [/^תירס (שימורים|בשימורים|בקופסה|קופסה|משומר|בפחית|פחית)$/, 'תירס מתוק'],
+  // (White cheese is "גבינה 5% תנובה" at the chains, without "לבנה": "גבינה
+  // לבנה 5%" found an olive one at one chain only; the bare word is the 5%
+  // cup. Chocolate spread is "ממרח שוקולד". 2026-12-18, round 7.)
+  [/^גבינה לבנה (\d+%)$/, 'גבינה $1'], [/^גבינה לבנה$/, 'גבינה 5%'], [/^(שוקולד למריחה|שוקולד ממרח)$/, 'ממרח שוקולד'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
@@ -603,7 +607,9 @@ const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // A cup of cottage or white cheese is the 250 gram one (not the 100 gram
 // mini cup that is cheapest as a package).
 // (Milk is the liter carton: "חלב" × 3 is not three 2-liter bottles.)
-const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^חלב( 3%)?$/, { unit: 'l', qty: 1 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה לבנה$/, { unit: 'kg', qty: 0.25 }]];
+// (Tuna is the 160 gram tin: "טונה" × 4 is four tins, not four packs of
+// four; 2026-12-18, round 7.)
+const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^חלב( 3%)?$/, { unit: 'l', qty: 1 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה (לבנה|\d+%)$/, { unit: 'kg', qty: 0.25 }], [/^טונה( בשמן| במים)?$/, { unit: 'kg', qty: 0.16 }]];
 // A chain's name as people know it: some old rows say "Osher Ad (אושר עד)".
 export function chainHe(name) {
   const m = /^[A-Za-z][^(]*\(([^)]+)\)\s*$/.exec(String(name || '').trim());
@@ -881,6 +887,17 @@ function unsizedPlain(c, p, chain) {
 // The cheapest plain product of the item a chain sells, from 80% to 125% of
 // the picked size, counted for the picked size (a 700 gram ketchup for a 750
 // gram one costs 750/700 of its price). null when the chain sells none.
+// A pack of k of the picked size (k from 2 to 12, within 10%, or 15% when
+// its name says it is a pack: four 140 gram tins for a 160 gram one), when at
+// least k are asked: 0 otherwise.
+function timesPick(pick, p, q) {
+  const a = sizeOfProduct(pick), b = sizeOfProduct(p);
+  if (!a || !b || a.unit !== b.unit || a.unit === 'unit' || !(a.qty > 0)) return 0;
+  const x = b.qty / a.qty, k = Math.round(x);
+  // (a name that says it is a pack may be a little off: four tins of 140)
+  const tol = /\d\s*[*xX×]\s*\d|רביעי|שישי|שלישי|מארז/.test(p.name || '') ? 0.15 : 0.1;
+  return k >= 2 && k <= 12 && k <= q && Math.abs(x - k) <= k * tol ? k : 0;
+}
 function cheapestPlain(c, chain, q, now, clubs) {
   if (!c.plain || !c.plain.length) return null;
   let best = null;
@@ -889,10 +906,14 @@ function cheapestPlain(c, chain, q, now, clubs) {
     // stands for it when every word asked is in its name and it costs about
     // what the pick does; 2026-12-17: Rami Levy's own red grape juice.)
     const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p) || unsizedPlain(c, p, chain);
-    const po = r && offerAt(p, chain);
+    // (Several of the item, and a pack of that many of it: four tins of tuna
+    // are one pack of four where a chain sells mostly those; 2026-12-18,
+    // round 7: four single tins at ₪15.50 for a ₪25.90 four-pack.)
+    const k = r ? 0 : timesPick(c.pick, p, q);
+    const po = (r || k) && offerAt(p, chain);
     if (!po || tooDear(c, p, po)) continue;
-    const d = promoCost(po, q, now, clubs);
-    const per = (d.cost / q) * r;
+    const d = k ? promoCost(po, Math.ceil(q / k - 0.001), now, clubs) : promoCost(po, q, now, clubs);
+    const per = k ? d.cost / q : (d.cost / q) * r;
     // (Five times what the pick costs is another product, not its plain
     // stand-in: a ₪99.90 aged wine for kiddush wine; 2026-12-18.)
     const t = typicalPrice(c.pick);
