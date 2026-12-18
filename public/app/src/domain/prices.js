@@ -607,6 +607,10 @@ const GENERIC = [
   // (Foil is "רדיד אלומיניום" at the chains, sandwich bags "שקיות אוכל";
   // 2026-12-18, round 8.)
   [/^(נייר כסף|נייר אלומיניום)$/, 'רדיד אלומיניום'], [/^שקיות (ל?סנדוויץ['׳]?|לאוכל)$/, 'שקיות אוכל'],
+  // (Labaneh is "לאבנה" at the chains (the bare "לבנה" found a goat one at
+  // ₪69 a kilo); vanilla for baking is the vanilla sugar; pickles are
+  // "מלפפון חמוץ"; frozen berries "מיקס פירות יער". 2026-12-18, round 9.)
+  [/^לבנה$/, 'לאבנה'], [/^וניל$/, 'סוכר וניל'], [/^חמוצים$/, 'מלפפון חמוץ'], [/^פירות יער (קפואים|מוקפאים)$/, 'מיקס פירות יער'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 // Words people often spell otherwise than the chains do.
@@ -1271,6 +1275,15 @@ const kilos = (kg) => Math.max(0.05, Math.min(99, Math.round(kg * 1000) / 1000))
 const BY_KILO_COUNT = /^(תפוח(?:י)? אדמה|גזר|גזרים|בטטה|בטטות)/;
 // Counted by the piece on a list ("ביצים 12" is twelve eggs).
 const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]חנונ|מלוואח|בורקס|חלות|חלה)/;
+// About what one piece of a baked good weighs, in grams (a "ביס" or mini
+// one about a third of it).
+const BAKED = [[/^קרואסו[ןנ]/, 70], [/^רוגל/, 30], [/^בורקס/, 90], [/^ג['׳]חנו[ןנ]/, 150], [/^מלוואח/, 120], [/^בייגל(?!ה)/, 100], [/^לחמני/, 80], [/^(עוגיי?ה|עוגיות)/, 15], [/^(סופגני)/, 80]];
+function bakedGrams(name, productName) {
+  const n = plainName(name).trim();
+  const hit = BAKED.find(([re]) => re.test(n));
+  if (!hit) return 0;
+  return /(^|\s)(ביס|מיני|קטן|קטנים|קטנות)(\s|$)/.test(productName + ' ' + n) ? Math.round(hit[1] / 3) : hit[1];
+}
 // Nuts, seeds and dried fruit, sold loose by the kilo.
 const NUTS = /פיצוח|גרעינ|אגוז|בוטנ|שקד|קשיו|פיסטוק|צימוק|פירות יבשים|תמר|חמוציות|מיקס/;
 // `name`: the item as the list says it ("4 עגבניות" is counted in tomatoes).
@@ -1327,6 +1340,12 @@ export function count(qtyText, product = null, name = null) {
   t = t.replace(/^(\d{1,2})\s*[-–]\s*(\d{1,2})$/, '$2');
   // "חצי קילו" is half a kilo.
   t = t.replace(/^חצי\s+/, '0.5 ').replace(/^(קילו|ק"ג)$/, '1 ק"ג');
+  // Baked goods sold loose by the kilo, asked in pieces ("קרואסון" × 6): a
+  // weight of that many, not six kilos (2026-12-18, round 9: ₪324 for six
+  // croissants at ₪54 a kilo).
+  const baked = product && looseKg(product) && /^×?\s*(\d{1,2})$/.exec(t);
+  const g = baked && bakedGrams(name || product.name || '', product.name || '');
+  if (g) return kilos((Number(baked[1]) * g) / 1000);
   let m = /^×\s*(\d+)$/.exec(t);
   if (m) return Math.max(1, Math.min(99, Number(m[1])));
   m = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(t);
