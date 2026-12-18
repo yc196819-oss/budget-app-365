@@ -88,19 +88,30 @@ function parsePriceFile(xml, chain) {
 // wrote it so (some branch lists are).
 // The first file inside a ZIP (some branches' files are zipped, not gzipped:
 // Rami Levy's online warehouse read as nothing before).
-function unzipFirst(buf) {
+// The biggest real file today is about 20 MB unpacked (Tiv Taam). Stop
+// Market's deals file unpacks to about 1 GB (14.7 MB packed): unpacking it
+// ran the server (512 MB) out of memory, four nights in December, and the
+// night's load stopped after 10 of 30 chains. A file past this is refused.
+const MAX_UNPACKED = 80 * 1024 * 1024;
+const TOO_BIG = 'file too big (over ' + Math.round(MAX_UNPACKED / 1048576) + ' MB unpacked)';
+function unzipFirst(buf, max = MAX_UNPACKED) {
   if (!(buf.length > 30 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 3 && buf[3] === 4)) return null;
   const method = buf.readUInt16LE(8);
   const size = buf.readUInt32LE(18);
   const start = 30 + buf.readUInt16LE(26) + buf.readUInt16LE(28);
   const data = size > 0 ? buf.subarray(start, start + size) : buf.subarray(start);
-  if (method === 0) return Buffer.from(data);
-  if (method === 8) return zlib.inflateRawSync(data, { finishFlush: zlib.constants.Z_SYNC_FLUSH });
+  if (method === 0) { if (data.length > max) throw new Error(TOO_BIG); return Buffer.from(data); }
+  if (method === 8) return zlib.inflateRawSync(data, { finishFlush: zlib.constants.Z_SYNC_FLUSH, maxOutputLength: max });
   return null;
 }
-function gunzip(buf) {
+function gunzip(buf, max = MAX_UNPACKED) {
   let b = buf;
-  try { b = unzipFirst(buf) || zlib.gunzipSync(buf); } catch (_e) { /* not packed */ }
+  try { b = unzipFirst(buf, max) || zlib.gunzipSync(buf, { maxOutputLength: max }); } catch (e) {
+    // Too big: said so (the chain keeps its prices, without its deals).
+    if (e && (e.code === 'ERR_BUFFER_TOO_LARGE' || e.message === TOO_BIG)) throw new Error(TOO_BIG);
+    /* not packed */
+  }
+  if (b.length > max) throw new Error(TOO_BIG);
   if ((b[0] === 0xff && b[1] === 0xfe) || (b.length > 3 && b[1] === 0 && b[3] === 0)) return b.toString('utf16le').replace(/^\uFEFF/, '');
   return b.toString('utf8').replace(/^\uFEFF/, '');
 }
@@ -452,4 +463,4 @@ async function storePrices(fetchFn, chain, storeId) {
 // One branch's deals (the newest full deals file of that branch), as text.
 const storePromos = (fetchFn, chain, storeId) => storeFile(fetchFn, chain, storeId, 'PromoFull');
 
-module.exports = { unzipFirst, gunzip, storePromos, storeFile, fileName, parseBlobList, haziList, superpharmList, pageHint, parsePriceFile, parseStores, storeOfFile, shufersal, cerberus, bina, own, ownList, allChains, chainStores, storePrices, CERBERUS, BINA, OWN, CHAINS };
+module.exports = { MAX_UNPACKED, unzipFirst, gunzip, storePromos, storeFile, fileName, parseBlobList, haziList, superpharmList, pageHint, parsePriceFile, parseStores, storeOfFile, shufersal, cerberus, bina, own, ownList, allChains, chainStores, storePrices, CERBERUS, BINA, OWN, CHAINS };

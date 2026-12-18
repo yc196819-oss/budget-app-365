@@ -28,18 +28,37 @@ const MAX_AGE_MS = 10 * 3600 * 1000;
 const MAX_RESUMES = 3;
 const GAVE_UP = 'נעצרה באמצע: השרת הופעל מחדש';
 
-function runningMark(resumes, now = Date.now()) {
+// The note also names the chain being read right now, if any:
+//   "לא הסתיימה · 2026-12-16T01:45:00.000Z · stop-market"
+function runningMark(resumes, now = Date.now(), current = null) {
   const n = Number(resumes) || 0;
-  return MARK + (n ? ' (המשך ' + n + ')' : '') + ' · ' + new Date(now).toISOString();
+  const cur = current && /^[\w-]{1,40}$/.test(current) ? ' · ' + current : '';
+  return MARK + (n ? ' (המשך ' + n + ')' : '') + ' · ' + new Date(now).toISOString() + cur;
 }
 
-// The note back: { resumes, at } (at in ms), or null when it is not one.
+// The note back: { resumes, at, current } (at in ms), or null when it is not one.
 function readMark(error) {
-  const m = /^לא הסתיימה(?: \(המשך (\d+)\))? · (\S+)$/.exec(String(error || ''));
+  const m = /^לא הסתיימה(?: \(המשך (\d+)\))? · (\S+?)(?: · ([\w-]{1,40}))?$/.exec(String(error || ''));
   if (!m) return null;
   const at = Date.parse(m[2]);
   if (!Number.isFinite(at)) return null;
-  return { resumes: Number(m[1] || 0), at };
+  return { resumes: Number(m[1] || 0), at, current: m[3] || null };
+}
+
+// The chain the server was reading when it stopped is not read again first
+// thing: a file that brings the server down (Stop Market's 1 GB deals file,
+// December 2026) did so four times in a row, and the 20 chains after it were
+// never read. It is put down as failed, so the retry at the end tries it once
+// more; if the server stops in that retry too, it is not tried again.
+//   done: the record's chains; current: the chain in the note; name: its name.
+const CRASHED = 'השרת נפל בזמן הקריאה';
+function skipCrashed(done, current, name = current) {
+  const list = (done || []).filter(Boolean);
+  if (!current) return list;
+  const at = list.findIndex((c) => c.key === current);
+  if (at < 0) return [...list, { key: current, name, count: 0, error: CRASHED, ...(/-online$/.test(current) ? { online: true } : {}) }];
+  if (!list[at].error) return list;
+  return list.map((c, i) => (i === at ? { ...c, error: CRASHED, retried: true, retriedLate: true } : c));
 }
 
 // What to do with the latest record when the server starts:
@@ -80,4 +99,4 @@ function addedOf(done) {
   return (done || []).filter((c) => c && !c.error && !c.online).reduce((s, c) => s + (Number(c.count) || 0), 0);
 }
 
-module.exports = { MARK, HEARTBEAT_MS, STALE_MS, MAX_AGE_MS, MAX_RESUMES, GAVE_UP, runningMark, readMark, resumePlan, pendingSteps, addedOf };
+module.exports = { CRASHED, skipCrashed, MARK, HEARTBEAT_MS, STALE_MS, MAX_AGE_MS, MAX_RESUMES, GAVE_UP, runningMark, readMark, resumePlan, pendingSteps, addedOf };
