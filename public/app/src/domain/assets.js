@@ -159,6 +159,16 @@ export function loanDueIn(l, mo) {
   return { amount: payAmount(amount, monthly, k), n: k + 1, count, date: payDate(f, k) };
 }
 
+// A monthly payment written in a loan's note ("1,450 בחודש", "₪800 לחודש",
+// "החזר חודשי 1200"), or null.
+export function monthlyFromNote(note) {
+  const t = String(note || '');
+  const m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(?:₪|ש["״]?ח|שקל(?:ים)?)?\s*(?:בחודש|לחודש|כל חודש)/) || t.match(/(?:החזר|תשלום)\s+חודשי\s*(?:של)?\s*₪?\s*(\d[\d,]*(?:\.\d+)?)/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ''));
+  return n > 0 ? n : null;
+}
+
 // properties: the family's apartments (their value is had, their mortgage owed).
 export function summary({ accounts = [], investments = [], loans = [], installments = [], cards = [], txs = [], market = null, today, properties = [] }) {
   const cash = sum(accounts.filter((a) => a.balance !== null && a.balance !== undefined && a.balance !== ''), (a) => num(a.balance));

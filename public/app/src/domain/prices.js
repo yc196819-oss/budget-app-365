@@ -1198,7 +1198,8 @@ const NUTS = /פיצוח|גרעינ|אגוז|בוטנ|שקד|קשיו|פיסטו
 // (2026-12-17: ₪29.90 for a kilo of fresh garlic, the till ₪2.90).
 const ONE_HEAD = /^שום$/;
 export function count(qtyText, product = null, name = null) {
-  let t = String(qtyText || '').trim();
+  // "×2 תבניות" (how the advisor's week writes it) is "2 תבניות".
+  let t = String(qtyText || '').trim().replace(/^[×x]\s*(\d+(?:[.,]\d+)?)\s+(?=\D)/, '$1 ');
   if (!t && ONE_HEAD.test(plainName(name || ''))) t = "1 יח'";
   // Fresh food counted in pieces or bunches ("4 יח'", "1 צרור") and
   // sold by weight: the pieces are a weight first. Four tomatoes are about
