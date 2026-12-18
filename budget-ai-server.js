@@ -2444,7 +2444,10 @@ async function runFreeLoad(resume = null) {
     await saveStores().catch((e) => console.error('stores failed:', e.message));
     await locateStores().catch((e) => console.error('branch points failed:', e.message));
     await refreshAreas().catch((e) => console.error('areas refresh failed:', e.message));
-    await loadLocal(null).catch((e) => console.error('local prices failed:', e.message));
+    // Branches that could not be read join the night's record (the morning
+    // try reads them again, and the owner's card shows them).
+    const branchFails = await loadLocal(null).catch((e) => { console.error('local prices failed:', e.message); return null; });
+    if (branchFails && branchFails.length) { seedJob.chainsDone.push(...branchFails); await save(); }
     // Prices of a chain that left (or a product it stopped selling) older
     // than two weeks are not shown as today's price.
     await supabaseAdmin.from('price_offers').delete().lt('seen_at', new Date(Date.now() - 14 * 86400000).toISOString());
@@ -2519,9 +2522,12 @@ async function runMorningRetry() {
   if (seedJob.running) return { skipped: 'running' };
   const { data: run } = await supabaseAdmin.from('price_load_runs').select('id,started_at,chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
   if (!run || Date.now() - Date.parse(run.started_at) > 12 * 3600000) return { skipped: 'no run' };
-  const chains = Array.isArray(run.chains) ? run.chains : [];
+  let chains = Array.isArray(run.chains) ? run.chains : [];
   const keys = prices.retryLater(chains);
-  if (!keys.length) return { retried: [] };
+  // Branches near families that the night could not read (by day their
+  // sites answer).
+  const branches = prices.branchRetry(chains);
+  if (!keys.length && !branches.length) return { retried: [] };
   seedJob.running = true;
   const out = [];
   try {
@@ -2542,6 +2548,15 @@ async function runMorningRetry() {
       if (at >= 0) chains[at] = entry;
       out.push({ key, count: entry.count || 0, error: entry.error || null });
       console.log('prices (morning):', key, entry.count || 0, entry.error || 'ok');
+    }
+    if (branches.length) {
+      const still = await loadLocal(null, branches).catch((e) => { console.error('morning branches failed:', e.message); return null; });
+      chains = prices.afterBranchRetry(chains, branches, still);
+      for (const b of branches) {
+        const e = chains.find((c) => c && c.key === 'branch:' + b.chain + '/' + b.store_id);
+        out.push({ key: e ? e.key : b.chain + '/' + b.store_id, count: 0, error: e ? e.error || null : null });
+        console.log('prices (morning branch):', b.chain + '/' + b.store_id, (e && e.error) || 'ok');
+      }
     }
     await supabaseAdmin.from('price_load_runs').update({ chains }).eq('id', run.id).then(() => {}, () => {});
   } catch (err) {
@@ -2613,15 +2628,19 @@ async function refreshAreas() {
 // The prices at the branches families live near: kept only where a branch
 // differs from its chain's general price (so the catalog stays small).
 // `rows`: the chains' general prices just loaded, or none (then read).
+// Returns the branches that could not be read (prices.branchEntry), for the
+// night's record and the morning try; null when it did not run now.
 const localJob = { running: false, again: false };
+const BRANCH_RETRY_MS = Number(process.env.PRICE_BRANCH_RETRY_MS || 5000);
 async function loadLocal(rows = null, only = null) {
   // One at a time; a request while one runs is done right after it (all
   // families' branches, so none is missed).
-  if (localJob.running) { localJob.again = true; return; }
+  if (localJob.running) { localJob.again = true; return null; }
   localJob.running = true;
+  const failed = [];
   try {
     const { data: wanted } = await supabaseAdmin.from('household_stores').select('chain,store_id').limit(2000);
-    const pairs = [...new Map((wanted || []).filter((w) => !only || only.some((o) => o.chain === w.chain && o.store_id === w.store_id)).map((w) => [w.chain + '|' + w.store_id, w])).values()];
+    const pairs = [...new Map((wanted || []).filter((w) => !only || only.some((o) => o.chain === w.chain && String(o.store_id) === String(w.store_id))).map((w) => [w.chain + '|' + w.store_id, w])).values()];
     const general = new Map();
     for (const r of rows || []) {
       const m = general.get(r.chainKey) || new Map();
@@ -2639,7 +2658,13 @@ async function loadLocal(rows = null, only = null) {
         const base = general.get(w.chain);
         const at = new Date().toISOString();
         const diff = new Map();
-        const branch = await pricefiles.storePrices(priceFetch, chain, w.store_id);
+        // A site busy for a moment is asked once more. If it still fails, the
+        // branch keeps its last prices (nothing is deleted before a read).
+        let branch;
+        try { branch = await pricefiles.storePrices(priceFetch, chain, w.store_id); } catch (e) {
+          await new Promise((ok) => setTimeout(ok, BRANCH_RETRY_MS));
+          branch = await pricefiles.storePrices(priceFetch, chain, w.store_id);
+        }
         // The branch's own deals (they differ between branches).
         await savePromos(w.chain, w.store_id, branch, String(w.store_id)).catch((e) => console.error('deals ' + w.chain + '/' + w.store_id + ':', e.message));
         for (const x of branch) {
@@ -2648,9 +2673,16 @@ async function loadLocal(rows = null, only = null) {
         }
         await supabaseAdmin.from('price_store_offers').delete().eq('chain', w.chain).eq('store_id', w.store_id);
         const out = [...diff].map(([barcode, price]) => ({ barcode, chain: w.chain, store_id: w.store_id, price: Math.round(price * 100) / 100, seen_at: at }));
-        for (let i = 0; i < out.length; i += 1000) await supabaseAdmin.from('price_store_offers').insert(out.slice(i, i + 1000));
-      } catch (e) { console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message); }
+        for (let i = 0; i < out.length; i += 1000) {
+          const { error } = await supabaseAdmin.from('price_store_offers').insert(out.slice(i, i + 1000));
+          if (error) throw new Error('save: ' + error.message);
+        }
+      } catch (e) {
+        console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message);
+        failed.push(prices.branchEntry(chain, w.store_id, e.message));
+      }
     }
+    return failed;
   } finally {
     localJob.running = false;
     if (localJob.again) { localJob.again = false; loadLocal().catch((e) => console.error('local prices failed:', e.message)); }
