@@ -88,7 +88,10 @@ export function parseCsv(text) {
 // own header, so the header is looked for again on every row.
 
 const DATE_WORDS = ['תאריך עסקה', 'תאריך רכישה', 'תאריך העסקה', 'תאריך ערך', 'תאריך', 'date'];
-const DESC_WORDS = ['שם בית העסק', 'שם בית עסק', 'בית העסק', 'בית עסק', 'שם העסק', 'תיאור', 'פרטים', 'הפעולה', 'description', 'merchant'];
+// Banks name the line's text differently: "תיאור התנועה" (Leumi, Discount),
+// "פרטים" / "הפעולה" (Hapoalim), "סוג תנועה" (Mizrahi), and "תאור" without
+// the yod (some banks write it so).
+const DESC_WORDS = ['שם בית העסק', 'שם בית עסק', 'בית העסק', 'בית עסק', 'שם העסק', 'תיאור', 'תאור', 'פרטים', 'הפעולה', 'סוג תנועה', 'סוג הפעולה', 'description', 'details', 'merchant'];
 const CHARGE_WORDS = ['סכום חיוב', 'סכום לחיוב', 'סכום החיוב', 'סכום בש"ח', 'סכום בש״ח', 'סכום'];
 const DEBIT_WORDS = ['חובה'];
 const CREDIT_WORDS = ['זכות'];
@@ -119,10 +122,13 @@ export function detectHeader(row) {
   const debit = findCol(header, DEBIT_WORDS);
   const credit = findCol(header, CREDIT_WORDS);
   if (date < 0 || desc < 0 || date === desc) return null;
+  // A second text column, for a line whose first is empty (Hapoalim leaves
+  // "פרטים" empty on a plain transfer; "הפעולה" still says "העברה").
+  const desc2 = header.findIndex((h, i) => i !== desc && i !== date && h && DESC_WORDS.some((w) => h.includes(w.toLowerCase())));
   if (amount < 0 && debit < 0) return null;
   // One bank column for both ("זכות/חובה"): a signed amount, minus = money out.
-  if (debit >= 0 && debit === credit) return { date, desc, amount: -1, debit: -1, credit: -1, signed: debit, card: findCol(header, CARD_COL_WORDS) };
-  return { date, desc, amount, debit, credit, card: findCol(header, CARD_COL_WORDS) };
+  if (debit >= 0 && debit === credit) return { date, desc, desc2, amount: -1, debit: -1, credit: -1, signed: debit, card: findCol(header, CARD_COL_WORDS) };
+  return { date, desc, desc2, amount, debit, credit, card: findCol(header, CARD_COL_WORDS) };
 }
 
 export function rowsToTransactions(rows) {
@@ -138,7 +144,7 @@ export function rowsToTransactions(rows) {
     const title = line.match(/כרטיס[^\d]{0,20}(\d{4})(?!\d)/);
     if (title && !normalizeDate(row[cols ? cols.date : 0])) { titled = title[1]; continue; }
     if (!cols) continue;
-    const description = clean(row[cols.desc]);
+    const description = clean(row[cols.desc]) || (cols.desc2 >= 0 ? clean(row[cols.desc2]) : '');
     const date = normalizeDate(row[cols.date]);
     if (!date || !description || SKIP_ROW.test(description)) continue;
     let value;
