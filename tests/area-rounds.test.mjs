@@ -54,3 +54,24 @@ test('round 2 (investments, the "Tamir" family): a day without live prices shows
   assert.equal(keepLastKnown({ usdIls: 3.7, quotes: { SPY: { error: 'x' } } }, kept).quotes.SPY.price, 500);
   assert.equal(withLastKnown(null, null), null);
 });
+
+import { feeCost, isPension, isGemel, retirement } from '../public/app/src/domain/longterm.js';
+
+test('round 3 (pension, the "Shaked" family): each fund is held to its own fee cap; a provident fund is not a pension', () => {
+  const T = 'פנסיה/השתלמות';
+  // A study fund at 0.7% of the balance is legal (cap 1.05%): before, it was told it is over the pension cap.
+  const study = feeCost({ name: 'קרן השתלמות בדויה', asset_type: T, current_value: 85000, fee_balance: 0.7 });
+  assert.equal(study.overMax, false);
+  assert.equal(study.cap.label, 'לקרן השתלמות');
+  assert.equal(feeCost({ name: 'קרן השתלמות בדויה', asset_type: T, current_value: 85000, fee_balance: 1.2 }).overMax, true);
+  // A pension fund keeps its own cap (0.5%).
+  assert.equal(feeCost({ name: 'קרן פנסיה בדויה', asset_type: T, current_value: 200000, fee_balance: 0.7 }).overMax, true);
+  // "קופת גמל להשקעה" shares the type, but pays no pension.
+  const gemel = { name: 'קופת גמל להשקעה בדויה', asset_type: T, current_value: 50000, fee_balance: 0.8, retire_year: 2050 };
+  assert.equal(isGemel(gemel), true);
+  assert.equal(isPension(gemel), false);
+  assert.equal(retirement(gemel, new Date(2026, 11, 18)), null);
+  assert.equal(feeCost(gemel).vsDefault, undefined);
+  assert.equal(feeCost(gemel).overMax, false);
+  assert.equal(isPension({ name: 'קרן פנסיה וגמל בדויה', asset_type: T }), true);
+});

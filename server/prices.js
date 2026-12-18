@@ -282,9 +282,43 @@ function retryLater(done) {
   // (An online shop is read with its chain, not on its own.)
   // ("no files" too: after Shabbat a chain's site may have none yet at night,
   // and have them an hour later. A site that refuses us would only refuse again.)
-  return (done || []).filter((c) => c && c.error && !c.online && !/HTTP 40[13]|^save:/i.test(String(c.error))).map((c) => c.key);
+  // (A branch is tried again with the branches, not as a chain.)
+  return (done || []).filter((c) => c && c.error && !c.online && !c.branch && !/HTTP 40[13]|^save:/i.test(String(c.error))).map((c) => c.key);
 }
 module.exports.retryLater = retryLater;
+
+// A branch near a family whose own prices could not be read at night (the
+// sites of some chains do not answer then, and answer by day), kept in the
+// night's record next to the chains. Before, such a branch kept its old
+// prices for days and nobody knew.
+function branchEntry(chain, storeId, error) {
+  const key = chain && chain.key ? chain.key : String(chain || '');
+  return { key: 'branch:' + key + '/' + storeId, branch: true, chain: key, store_id: String(storeId), name: ((chain && chain.name) || key) + ' (סניף ' + storeId + ')', count: 0, error: String(error || 'failed').slice(0, 120) };
+}
+module.exports.branchEntry = branchEntry;
+
+// The branches the morning try reads again: those the night could not read,
+// unless the site refused us (it would only refuse again).
+function branchRetry(done) {
+  return (done || []).filter((c) => c && c.branch && c.error && !/HTTP 40[13]/i.test(String(c.error))).map((c) => ({ chain: c.chain, store_id: c.store_id }));
+}
+module.exports.branchRetry = branchRetry;
+
+// The night's record after the morning try of its branches: a branch read
+// now is fine; one that failed again says so ("(גם בבוקר)").
+//   tried: the branches tried ({ chain, store_id }); still: those that failed
+//   again (branchEntry), or null when the try did not run (nothing changes).
+function afterBranchRetry(done, tried, still) {
+  if (!Array.isArray(still)) return done;
+  const failed = new Map(still.map((b) => [b.key, b]));
+  const keys = new Set((tried || []).map((b) => 'branch:' + b.chain + '/' + b.store_id));
+  return (done || []).map((c) => {
+    if (!c || !c.branch || !keys.has(c.key)) return c;
+    const f = failed.get(c.key);
+    return f ? { ...c, retriedMorning: true, error: String(f.error).replace(/ \(.*$/, '') + ' (גם בבוקר)' } : { ...c, retriedMorning: true, error: null };
+  });
+}
+module.exports.afterBranchRetry = afterBranchRetry;
 
 // After a night's load: how many of the most common products each chain
 // sells (`cover`, from price_coverage), next to the night before. A chain
