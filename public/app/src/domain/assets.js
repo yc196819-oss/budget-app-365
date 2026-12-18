@@ -35,10 +35,14 @@ export function quoteRate(currency, market) {
 
 // With a live quote and units, the value is units × price × the currency's
 // rate; otherwise the value typed in by hand. `at` is when the price is from.
+// A price kept from an earlier visit (q.lastKnown: the quotes server is down
+// or missed this symbol) still gives units × price, but not as live: the
+// screen says how old it is.
 export function investmentValue(inv, market) {
   const q = market && market.quotes && inv.symbol ? market.quotes[inv.symbol] : null;
   if (q && !q.error && num(inv.units) > 0) {
-    const rate = quoteRate(q.currency, market);
+    const rate = quoteRate(q.currency, q.lastKnown ? q.rates || market : market);
+    if (rate > 0 && q.lastKnown) return { value: num(inv.units) * num(q.price) * rate, live: false, lastKnown: true, changePct: null, at: q.at || null };
     if (rate > 0) return { value: num(inv.units) * num(q.price) * rate, live: true, changePct: q.changePct ?? null, at: q.at || null };
   }
   return { value: num(inv.current_value), live: false, changePct: null, at: inv.value_updated_at || null };
@@ -46,6 +50,37 @@ export function investmentValue(inv, market) {
 
 // "היום" only when the price is from today; on a weekend or a holiday the
 // change is from the last trading day.
+// The last good price of each symbol, with the rates it was worth by, to
+// keep on this device: last (what was kept before) updated by a fresh answer.
+export function keepLastKnown(market, last) {
+  const out = { quotes: { ...((last && last.quotes) || {}) } };
+  if (!market || !market.quotes) return out;
+  const when = market.fetchedAt || new Date().toISOString();
+  for (const [sym, q] of Object.entries(market.quotes)) {
+    if (!q || q.error || !(num(q.price) > 0)) continue;
+    const rates = { usdIls: market.usdIls, fx: market.fx || {} };
+    if (!(quoteRate(q.currency, rates) > 0)) continue;
+    out.quotes[sym] = { symbol: sym, price: num(q.price), currency: q.currency, at: q.at || when, rates };
+  }
+  return out;
+}
+
+// A fresh answer with the kept prices filling in the symbols it lacks (or
+// got an error for), marked lastKnown. market null: only the kept ones.
+// null when there is nothing either way.
+export function withLastKnown(market, last) {
+  const kept = (last && last.quotes) || {};
+  if (!market) {
+    const keys = Object.keys(kept);
+    return keys.length ? { quotes: Object.fromEntries(keys.map((k) => [k, { ...kept[k], lastKnown: true }])), lastKnownOnly: true } : null;
+  }
+  const quotes = { ...(market.quotes || {}) };
+  for (const [sym, q] of Object.entries(kept)) {
+    if (!quotes[sym] || quotes[sym].error) quotes[sym] = { ...q, lastKnown: true };
+  }
+  return { ...market, quotes };
+}
+
 export function changeWhen(at, today = new Date()) {
   if (!at) return 'היום';
   const d = new Date(at);
