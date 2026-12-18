@@ -217,6 +217,13 @@ const ENDING = /^(י|ימ|ים|ות|ה|ת|יה|יות|ית|יימ|יים|יי|י
 function whole(w, nameWords) {
   return nameWords.some((n) => (n.startsWith(w) && ENDING.test(n.slice(w.length))) || (n.length > 2 && 'הובלמש'.includes(n[0]) && n.slice(1).startsWith(w) && ENDING.test(n.slice(1 + w.length))));
 }
+// The last word of a name cut at 20 letters (19 when the cut fell after a
+// space), when it is long enough to tell (3 letters and more).
+function cutWord(name, nw) {
+  const n = [...String(name || '').trim()].length;
+  const last = nw[nw.length - 1] || '';
+  return (n === 19 || n === 20) && nw.length >= 2 && last.length >= 3 && !/\d/.test(last) ? last : null;
+}
 // A label a butcher's name starts with: "בשר מס' 9 אסאדו", "נתחי פרגית".
 const MEAT_LABEL = /^(בשר|נתח|נתחי)$/;
 const leadWords = (nw) => (MEAT_LABEL.test(nw[0] || '') ? nw.slice(1).filter((w) => !/\d/.test(w) && w !== 'מס') : nw);
@@ -229,7 +236,10 @@ export function score(query, product) {
   let best = 0;
   for (const name of names) {
     const nw = words(name);
-    if (!q.every((w) => hit(w, nw))) continue;
+    // Most chains cut a name at 20 letters ("נקניקיות עוף פיקנטיו"): its
+    // last word may be the start of the typed one.
+    const cut = cutWord(name, nw);
+    if (!q.every((w) => hit(w, nw) || (cut && w.startsWith(cut)))) continue;
     let s = 1;
     // A typed word found only as the start of a longer, other word ("גיל"
     // in "גילט", Gillette): a weaker match than the word itself or its
@@ -645,6 +655,11 @@ export function looser(term) {
   // the chains name it.
   // (Also a dessert by its brand: "מעדן גמדים" is sold as "מארז גמדים".)
   if (w.length >= 2 && /^(בירה|יין|וודקה|ויסקי|ליקר|מעדן|מעדני)$/.test(w[0])) return w.slice(1).join(' ');
+  // A long last word (7 letters and more), as a name cut at 20 letters may
+  // end it ("פיקנטיות" is "פיקנטיו" there): its first four letters, before
+  // it is dropped.
+  const last = w[w.length - 1] || '';
+  if (w.length >= 2 && [...last].length >= 7 && !/\d/.test(last)) return [...w.slice(0, -1), [...last].slice(0, 4).join('')].join(' ');
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
@@ -882,16 +897,25 @@ function cheapestPlain(c, chain, q, now, clubs) {
 // (or, when the pick is not plain, the close matches), the cheapest way to
 // buy it there, a kilo price times the weight or whole packs.
 function weighedCost(c, chain, qtyOf, now, clubs) {
-  const list = c.plain && c.plain.length ? c.plain : [c.pick, ...(c.pool || [])];
+  const plain = c.plain && c.plain.length ? weighedFrom(c.plain, c, chain, qtyOf, now, clubs) : null;
+  // (No plain one at this chain: the close matches, as a pick that is not
+  // plain has. 2026-12-18, Osher Ad receipt: 1.666 kilos of asado were
+  // "missing" there, its asado is "עם עצם", not the plain kind picked.)
+  return plain || weighedFrom([c.pick, ...(c.pool || [])], c, chain, qtyOf, now, clubs);
+}
+function weighedFrom(list, c, chain, qtyOf, now, clubs) {
   let best = null;
   for (const p of new Set(list)) {
     const po = offerAt(p, chain);
     if (!po || tooDear(c, p, po)) continue;
     const n = qtyOf({ ...c, pick: p });
     const z = sizeOfProduct(p);
+    // (Meat or fish filed as "1 יחידה" or with no size, priced by the kilo:
+    // the weight times its price, as count() reads it.)
+    const perKg = (!z || (z.unit === 'unit' && z.qty <= 1)) && !sizeFromName(p.name || '') && (isFresh(c.query || '') || isFresh(p.name || ''));
     // (only what is sold by weight: a pack with no weight is not "230 grams")
-    if (!z || z.unit !== 'kg' || !(n > 0)) continue;
-    const d = kiloPriced(p, c.query) ? perKiloCost(po, n, now, clubs) : promoCost(po, n, now, clubs);
+    if (((!z || z.unit !== 'kg') && !perKg) || !(n > 0)) continue;
+    const d = perKg || kiloPriced(p, c.query) ? perKiloCost(po, n, now, clubs) : promoCost(po, n, now, clubs);
     if (!best || d.cost < best.d.cost - 0.005 || (Math.abs(d.cost - best.d.cost) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d };
   }
   return best;
