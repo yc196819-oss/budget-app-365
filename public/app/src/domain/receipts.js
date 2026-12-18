@@ -25,11 +25,24 @@ export function shortName(name) {
 // print their own products (meat, fish, deli) by a short code: "2292999" is
 // the barcode 7290002292999, "58979" is 7290000058979. A full barcode
 // (12-14 digits) is itself only.
-export function barcodeForms(code) {
+// chain: the receipt's chain; its loose produce ("120", kiwi at Rami Levy)
+// is kept under a code of that chain alone (server/chainCode.js), asked too.
+export function barcodeForms(code, chain = null) {
   const c = String(code || '').replace(/\D/g, '');
   if (c.length < 4 || c.length > 14) return [];
-  return c.length <= 10 ? [c, '729' + c.padStart(10, '0')] : [c];
+  const forms = c.length <= 10 ? [c, '729' + c.padStart(10, '0')] : [c];
+  const own = chain ? forms.map((f) => chainCode(f, chain)).filter((f) => !forms.includes(f)) : [];
+  return [...own, ...forms];
 }
+
+// The same as server/chainCode.js (a test keeps them alike).
+const OWN_CODE = /^7290000000\d{3}$/;
+export function chainNo(key) {
+  let h = 2166136261;
+  for (const ch of String(key || '').replace(/-online$/, '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return String(h % 10000).padStart(4, '0');
+}
+export const chainCode = (code, chainKey) => (OWN_CODE.test(String(code || '')) && chainKey ? '98' + chainNo(chainKey) + String(code).slice(-8) : code);
 
 // The receipt's lines as finished list items (bought on its date): each
 // name once, so "what you usually buy" learns them.
