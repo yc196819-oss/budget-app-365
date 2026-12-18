@@ -11,11 +11,7 @@ import { PENDING_INVITE } from '../../data/onboarding.js';
 import { consentData } from '../../domain/legal.js';
 import { rememberGo } from '../../lib/go.js';
 
-const MESSAGES = {
-  'Invalid login credentials': 'האימייל או הסיסמה לא נכונים',
-  'Email not confirmed': 'צריך לאשר את האימייל לפני הכניסה. בדקו את תיבת הדואר.',
-  'User already registered': 'כבר יש חשבון עם האימייל הזה. נסו להיכנס, או לאפס סיסמה.'
-};
+import { authErrorText } from '../../domain/authErrors.js';
 
 export function LoginScreen() {
   setScreen('login');
@@ -39,10 +35,21 @@ export function LoginScreen() {
   });
   const [notice, setNotice] = useState('');
   const [agreed, setAgreed] = useState(false);
+  // Signed up but never clicked the link: send the confirmation email again.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const fail = (err, fallback) => { const t = authErrorText(err, fallback); setError(t.text); setUnconfirmed(t.unconfirmed); };
+  const resend = async () => {
+    setBusy(true);
+    const { error: err } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: location.origin + '/app/' } });
+    setBusy(false);
+    if (err) { fail(err, 'לא הצלחנו לשלוח שוב. נסו בעוד דקה.'); return; }
+    setError(''); setUnconfirmed(false);
+    setNotice('שלחנו שוב את מייל האימות לכתובת ' + email.trim() + '. לחצו על הקישור בו, ותחזרו לכאן.');
+  };
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(''); setNotice('');
+    setError(''); setNotice(''); setUnconfirmed(false);
     if (!email.trim() || !password) { setError('נא למלא אימייל וסיסמה'); return; }
     if (mode === 'register' && password.length < 8) { setError('סיסמה של 8 תווים לפחות'); return; }
     if (mode === 'register' && !agreed) { setError('כדי להירשם צריך לאשר את תנאי השימוש ומדיניות הפרטיות'); return; }
@@ -57,14 +64,14 @@ export function LoginScreen() {
         options: { data: { display_name: name.trim() || email.trim().split('@')[0], invite_code: invite || undefined, ref: readLocal('ref', '') || undefined, ...consentData() }, emailRedirectTo: location.origin + '/app/' }
       });
       setBusy(false);
-      if (err) { setError(MESSAGES[err.message] || 'ההרשמה נכשלה. נסו שוב.'); return; }
+      if (err) { fail(err, 'ההרשמה נכשלה. נסו שוב.'); return; }
       // With email confirmation on, there is no session until the link is clicked.
       if (!data.session) setNotice('נרשמתם! שלחנו מייל לאימות לכתובת ' + email.trim() + '. לחצו על הקישור בו, ותחזרו לכאן.');
       return;
     }
     const { error: err } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
-    if (err) setError(MESSAGES[err.message] || 'הכניסה נכשלה. נסו שוב.');
+    if (err) fail(err, 'הכניסה נכשלה. נסו שוב.');
   };
 
   // Google: back to the main address (already allowed in Supabase, as in the
@@ -79,7 +86,7 @@ export function LoginScreen() {
     setError(''); setNotice('');
     if (!email.trim()) { setError('כתבו קודם את האימייל, ואז לחצו שוב'); return; }
     const { error: err } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + '/app/' });
-    if (err) setError('לא הצלחנו לשלוח מייל. נסו שוב בעוד רגע.');
+    if (err) fail(err, 'לא הצלחנו לשלוח מייל. נסו שוב בעוד רגע.');
     else setNotice('אם האימייל רשום, נשלח אליו קישור לאיפוס הסיסמה.');
   };
 
@@ -107,6 +114,7 @@ export function LoginScreen() {
         ${mode === 'register' && html`<label class="check terms-check"><input type="checkbox" checked=${agreed} onChange=${(e) => setAgreed(e.target.checked)} />
           <span>קראתי ואישרתי את <a href="/terms" target="_blank" rel="noopener">תנאי השימוש</a> ואת <a href="/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a></span></label>`}
         ${error && html`<p class="error" role="alert">${error}</p>`}
+        ${unconfirmed && html`<button class="btn btn-ghost" type="button" disabled=${busy} onClick=${resend}>לשלוח שוב את מייל האימות</button>`}
         ${notice && html`<p class="notice" role="status">${notice}</p>`}
         <button class="btn" type="submit" disabled=${busy}>${busy ? '…' : mode === 'register' ? 'הרשמה' : 'כניסה'}</button>
         ${mode === 'login' && html`<button class="btn-text" type="button" onClick=${reset}>שכחתי סיסמה</button>`}
