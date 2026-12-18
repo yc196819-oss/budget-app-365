@@ -49,7 +49,19 @@ export function expectedFixed(txs, today, startDay = 1) {
 // Words that say what kind of payment a line is, not who gets it.
 const KIND_WORDS = new Set(['העברה', 'העברת', 'תשלום', 'תשלומים', 'הוראת', 'קבע', 'מעשרות', 'מעשר', 'תרומה', 'תרומות', 'חיוב', 'זיכוי', 'בעמ', 'חברת', 'חברה', 'בית', 'של', 'עבור', 'משיכת', 'מזומן', 'משכורת', 'משכורות', 'שכר', 'קצבת', 'קצבה']);
 const sk = (w) => w.replace(/[וי]/g, '');
+// Kept per description, like merchantKey (asked again and again per pair).
+const PAYEE_WORDS = new Map();
 function payeeWords(d) {
+  const s = String(d || '');
+  let w = PAYEE_WORDS.get(s);
+  if (w === undefined) {
+    w = Object.freeze(payeeWordsOf(s));
+    if (PAYEE_WORDS.size > 20000) PAYEE_WORDS.clear();
+    PAYEE_WORDS.set(s, w);
+  }
+  return w;
+}
+function payeeWordsOf(d) {
   return String(d || '').replace(/["'׳״]/g, '').replace(/[^\u05D0-\u05EAa-zA-Z ]/g, ' ').trim().split(/\s+/)
     .map((w) => (w.length > 3 && w[0] === 'ל' ? w.slice(1) : w))
     .filter((w) => w.length >= 3 && !KIND_WORDS.has(w));
