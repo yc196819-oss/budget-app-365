@@ -347,7 +347,7 @@ const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(
 const FLAVOUR_ALL = new RegExp(FLAVOUR.source, 'g');
 // Tea comes in endless tastes: plain "תה" (or a brand's tea) is the plain
 // black or green one, not Earl Grey, lemon verbena or salted-caramel chai.
-const TEA_TASTE = /ארל גריי|מליסה|לימונית|וניל|צ['׳]?אי|קרמל|מנגו|יסמין|פירות|תות|אפרסק|ליצ['׳]?י|רויבוס|הדרים|קינמון|דבש|תפוז|פטל|חליטה|צמחים|אוכמניות|דובדבן|רימון|פסיפלורה|ורדים|קוקוס/g;
+const TEA_TASTE = /ארל גריי|מליסה|לימונית|וניל|צ['׳"״]?אי|קרמל|מנגו|יסמין|פירות|תות|אפרסק|ליצ['׳]?י|רויבוס|הדרים|קינמון|דבש|תפוז|פטל|חליטה|צמחים|אוכמניות|דובדבן|רימון|פסיפלורה|ורדים|קוקוס/g;
 export function flavoured(name, query) {
   const tea = /^תה(\s|$)/.test(String(query || '').trim());
   const found = [...(String(name || '').match(FLAVOUR_ALL) || []), ...(tea ? String(name || '').match(TEA_TASTE) || [] : [])];
@@ -398,7 +398,7 @@ export function processed(name, query) {
 // What a person who writes just "מלח", "שמן זית" or "קמח" never means: a
 // different thing that shares the name (dishwasher salt, olive oil for
 // lamps). Never priced for the item unless asked.
-const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער|(^|\s)מחמאה|טוסטעים|(^|\s)גביעי(\s|$)/;
+const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער|(^|\s)מחמאה|טוסטעים|(^|\s)גביעי(\s|$)|(^|\s)לח(?:ים|ות)?(\s|$)/;
 // A fancier kind of the same thing (a jar or a shaker, refined olive oil,
 // challah flour, basmati rice, Himalayan or sea salt): still it, but each
 // chain's plain one comes first, and only the plain ones stand in for each
@@ -591,6 +591,8 @@ const GENERIC = [
   [/^אננס (בקופס[הא]|משומר|בפחית|בשימורים|שימורים)$/, 'אננס במיץ'],
   // (Jelly powder is sold as "גלי בטעם תות", without the geresh or "אבקת".)
   [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, 'גלי בטעם'],
+  // (Dish soap is "נוזל כלים" at the chains; tinned corn "תירס מתוק".)
+  [/^(סבון כלים|סבון לכלים)$/, 'נוזל כלים'], [/^תירס (שימורים|בשימורים|בקופסה|קופסה|משומר|בפחית|פחית)$/, 'תירס מתוק'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
@@ -598,7 +600,8 @@ const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
 // A cup of cottage or white cheese is the 250 gram one (not the 100 gram
 // mini cup that is cheapest as a package).
-const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה לבנה$/, { unit: 'kg', qty: 0.25 }]];
+// (Milk is the liter carton: "חלב" × 3 is not three 2-liter bottles.)
+const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^חלב( 3%)?$/, { unit: 'l', qty: 1 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה לבנה$/, { unit: 'kg', qty: 0.25 }]];
 // A chain's name as people know it: some old rows say "Osher Ad (אושר עד)".
 export function chainHe(name) {
   const m = /^[A-Za-z][^(]*\(([^)]+)\)\s*$/.exec(String(name || '').trim());
@@ -659,7 +662,7 @@ export function looser(term) {
   // end it ("פיקנטיות" is "פיקנטיו" there): its first four letters, before
   // it is dropped.
   const last = w[w.length - 1] || '';
-  if (w.length >= 2 && [...last].length >= 7 && !/\d/.test(last)) return [...w.slice(0, -1), [...last].slice(0, 4).join('')].join(' ');
+  if (w.length >= 3 && [...last].length >= 7 && !/\d/.test(last)) return [...w.slice(0, -1), [...last].slice(0, 4).join('')].join(' ');
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
