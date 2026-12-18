@@ -108,3 +108,24 @@ test('round 5 (loans, the "Azulay" family): a monthly payment written only in th
   assert.equal(p.count, 29);
   assert.equal(p.left, 42000);
 });
+
+import { rowsToTransactions } from '../public/app/src/domain/statement.js';
+
+test('round 7 (bank import, the "Ben-Haim" family): Mizrahi-style, "תאור" and Hapoalim-style empty details', () => {
+  // "סוג תנועה" is the text column: before, no header was found and nothing came in.
+  const miz = rowsToTransactions([
+    ['תאריך', 'סוג תנועה', 'זכות', 'חובה', 'יתרה', 'אסמכתא', 'תאריך ערך'],
+    ['01/12/2026', 'משכורת חברה בדויה', '12,500.00', '', '15,200.00', '111', '01/12/2026'],
+    ['03/12/2026', 'הו"ק חשמל', '', '380.20', '14,819.80', '222', '03/12/2026']
+  ]);
+  assert.deepEqual(miz.map((t) => [t.description, t.amount, t.type]), [['משכורת חברה בדויה', 12500, 'income'], ['הו"ק חשמל', 380.2, 'expense']]);
+  // "תאור" without the yod.
+  assert.equal(rowsToTransactions([['תאריך', 'תאור', 'אסמכתא', 'חובה', 'זכות', 'יתרה'], ['02/12/26', 'כאל חיוב', '5', '2,100.00', '', '9,000']]).length, 1);
+  // An empty "פרטים" falls back to "הפעולה": the transfer is not dropped.
+  const hap = rowsToTransactions([
+    ['תאריך', 'הפעולה', 'פרטים', 'אסמכתא', 'חובה', 'זכות', "יתרה בש''ח"],
+    ['04/12/2026', 'העברה', '', '9', '500', '', '1000'],
+    ['05/12/2026', 'כרטיס דביט', 'שופרסל בדוי', '9', '120', '', '880']
+  ]);
+  assert.deepEqual(hap.map((t) => t.description), ['העברה', 'שופרסל בדוי']);
+});
