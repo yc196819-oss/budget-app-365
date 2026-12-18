@@ -129,3 +129,24 @@ test('round 7 (bank import, the "Ben-Haim" family): Mizrahi-style, "תאור" an
   ]);
   assert.deepEqual(hap.map((t) => t.description), ['העברה', 'שופרסל בדוי']);
 });
+
+import { installmentDeals } from '../public/app/src/domain/statement.js';
+
+test('round 8 (card import, the "Levi-Sasson" family): an installment payment from a card file is dated by its charge and labelled', () => {
+  const max = rowsToTransactions([
+    ['תאריך עסקה', 'שם בית העסק', 'קטגוריה', '4 ספרות אחרונות של כרטיס האשראי', 'סוג עסקה', 'סכום חיוב', 'מטבע חיוב', 'סכום עסקה מקורי', 'מטבע עסקה מקורי', 'תאריך חיוב', 'הערות'],
+    ['15-06-2026', 'רהיטים בדויים', 'ריהוט', '4821', 'תשלומים', '250', '₪', '3000', '₪', '10-12-2026', 'תשלום 6 מתוך 12'],
+    ['03-12-2026', 'סופר בדוי', 'מזון', '4821', 'רגילה', '180.5', '₪', '180.5', '₪', '10-12-2026', '']
+  ]);
+  // Before: dated 2026-06-15 (half a year back) with no label, so each month's payment looked like last month's duplicate.
+  assert.deepEqual(max.map((t) => [t.date, t.description]), [['2026-12-10', 'רהיטים בדויים (תשלום 6 מתוך 12)'], ['2026-12-03', 'סופר בדוי']]);
+  // No charge-date column: the purchase date moved on by the payments made.
+  const isra = rowsToTransactions([
+    ['תאריך רכישה', 'שם בית עסק', 'סכום עסקה', 'מטבע מקור', 'סכום חיוב', 'מטבע לחיוב', 'מספר שובר', 'פירוט נוסף'],
+    ['20/09/26', 'מחשבים בדויים', '3600', '₪', '300', '₪', '1', 'תשלום 4 מתוך 12']
+  ]);
+  assert.deepEqual(isra.map((t) => [t.date, t.description, t.amount]), [['2026-12-20', 'מחשבים בדויים (תשלום 4 מתוך 12)', 300]]);
+  // And it becomes an installment deal the forecast counts.
+  const deals = installmentDeals(max.map((t) => ({ ...t, tx_date: t.date })), []);
+  assert.equal(deals.create.length, 1);
+});

@@ -97,6 +97,12 @@ const DEBIT_WORDS = ['חובה'];
 const CREDIT_WORDS = ['זכות'];
 const AMOUNT_WORDS = ['amount'];
 const CARD_COL_WORDS = ['4 ספרות', 'ספרות אחרונות', 'מספר כרטיס', 'כרטיס'];
+// Card files say an installment payment in a notes column ("הערות" at Max
+// and Cal, "פירוט נוסף" at Isracard), and some give the charge date apart.
+const NOTE_WORDS = ['הערות', 'פירוט נוסף', 'הערה'];
+const CHARGE_DATE_WORDS = ['תאריך חיוב', 'מועד חיוב'];
+// "תשלום 3 מתוך 12", "3 מתוך 12", "תשלום 3 מ-12", "3/12".
+const NOTE_INSTALLMENT = /(?:תשלום\s*)?(\d{1,3})\s*(?:מתוך|מ-|\/)\s*(\d{1,3})/;
 const SKIP_ROW = /סה"כ|סה״כ|סך הכל|total|יתרה/i;
 
 function findCol(header, words) {
@@ -127,8 +133,10 @@ export function detectHeader(row) {
   const desc2 = header.findIndex((h, i) => i !== desc && i !== date && h && DESC_WORDS.some((w) => h.includes(w.toLowerCase())));
   if (amount < 0 && debit < 0) return null;
   // One bank column for both ("זכות/חובה"): a signed amount, minus = money out.
-  if (debit >= 0 && debit === credit) return { date, desc, desc2, amount: -1, debit: -1, credit: -1, signed: debit, card: findCol(header, CARD_COL_WORDS) };
-  return { date, desc, desc2, amount, debit, credit, card: findCol(header, CARD_COL_WORDS) };
+  const extra = { card: findCol(header, CARD_COL_WORDS), note: findCol(header, NOTE_WORDS), chargeDate: findCol(header, CHARGE_DATE_WORDS) };
+  if (extra.chargeDate === date) extra.chargeDate = -1;
+  if (debit >= 0 && debit === credit) return { date, desc, desc2, amount: -1, debit: -1, credit: -1, signed: debit, ...extra };
+  return { date, desc, desc2, amount, debit, credit, ...extra };
 }
 
 export function rowsToTransactions(rows) {
@@ -160,7 +168,19 @@ export function rowsToTransactions(rows) {
     // On a card statement a charge is positive and a refund is negative.
     const digits = cols.card >= 0 ? String(clean(row[cols.card])).replace(/\D/g, '').slice(-4) : '';
     const card4 = digits.length === 4 ? digits : titled;
-    out.push({ date, description, amount: Math.round(Math.abs(value) * 100) / 100, type: value < 0 ? 'income' : 'expense', ...(card4 ? { card4 } : {}) });
+    // An installment payment: labelled "(תשלום 3 מתוך 12)" like the AI path,
+    // and dated by its charge (the purchase date is months back, and every
+    // payment would look like a duplicate of the one before).
+    const noteText = cols.note >= 0 ? clean(row[cols.note]) : '';
+    const nm = noteText.match(NOTE_INSTALLMENT);
+    const inst = installmentOf(description) || (nm && +nm[1] >= 1 && +nm[1] <= +nm[2] && +nm[2] > 1 ? { n: +nm[1], of: +nm[2] } : null);
+    let when = date;
+    if (inst) {
+      const charged = cols.chargeDate >= 0 ? normalizeDate(row[cols.chargeDate]) : null;
+      if (charged) when = charged;
+      else if (inst.n > 1 && !installmentOf(description)) { const [y, m, d] = date.split('-').map(Number); const t = new Date(y, m - 1 + inst.n - 1, 1); when = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(d, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())).padStart(2, '0'); }
+    }
+    out.push({ date: when, description: inst ? withInstallment(description, inst) : description, amount: Math.round(Math.abs(value) * 100) / 100, type: value < 0 ? 'income' : 'expense', ...(card4 ? { card4 } : {}) });
   }
   return out;
 }
