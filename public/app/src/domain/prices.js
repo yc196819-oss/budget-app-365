@@ -188,7 +188,9 @@ export function sizeText(s) {
 }
 
 // ── matching what was typed to product names ──
-const clean = (s) => plainLetters(String(s || '').toLowerCase()).replace(/[״"׳'`,.()\-+/\\*]/g, ' ').replace(/\s+/g, ' ').trim();
+// (A geresh inside a word is part of it: "ג'לי" is one word, not "ג" and
+// "לי", or onion powder "396 ג" would match it; 2026-12-17.)
+const clean = (s) => plainLetters(String(s || '').toLowerCase()).replace(/([\u05d0-\u05ea])['׳`]([\u05d0-\u05ea])/g, '$1$2').replace(/[״"׳'`,.()\-+/\\*]/g, ' ').replace(/\s+/g, ' ').trim();
 const STOP = new Set(['של', 'עם', 'בטעם', 'את', 'ה']);
 // (Remembered: the same names are split thousands of times on a long list.)
 const WORDS_SEEN = new Map();
@@ -417,7 +419,7 @@ export function notBasic(name, query) {
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
 // of it ("פילה דג מושט" searched as "פילה מושט"): what it is comes from it.
-export function choose(query, products, pref = 'any', { keep, strict = false, name = null } = {}) {
+export function choose(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null } = {}) {
   const what = name || query;
   const fresh = isFresh(what);
   // The same for every product: worked out once.
@@ -468,7 +470,9 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // the one most chains sell is a pack, not the tomatoes themselves.)
   // What a family means by the bare word, in size: "ביצים" is a tray of 30
   // (2026-12-01, kobi), even where trays are sold at fewer chains.
-  const preset = USUAL_SIZE.find(([re]) => re.test(String(what).trim()));
+  // A size the list itself gives ("חלב 3% 1 ליטר", "ביצים" × 12) comes
+  // first: it is what they buy (2026-12-17: "1 ליטר" found the 1.5 liter).
+  const preset = asked ? [null, asked] : USUAL_SIZE.find(([re]) => re.test(String(what).trim()));
   const isPreset = (x) => { const z = preset && sizeOfProduct(x.p); return !!z && z.unit === preset[1].unit && z.qty === preset[1].qty; };
   const close = most >= 4 && !byWeight ? near.filter((x) => sold(x) >= most * 0.5 || isPreset(x)) : near;
   // Per liter, kilo or unit, only between products sized the same way (eggs
@@ -630,13 +634,22 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
   return items.map((it) => {
     const products = catalog[it.name] || [];
     const term = (products[0] && products[0].by) || searchTerm(it.name);
-    const c = { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name) }), query: it.name };
+    const c = { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name), usual: usualAsked(it) }), query: it.name };
     // Asked by weight ("230 גרם"): the weight is what is bought, whatever
     // package or bin it comes from.
     const kg = askedKg(it.qty);
     if (kg && c.pick && !c.byWeight) c.kg = kg;
     return c;
   });
+}
+
+// The package size an item asks for itself: written in its name ("חלב 3% 1
+// ליטר"), or a count of what is sold in trays ("ביצים", 12). Null: none.
+function usualAsked(it) {
+  const z = sizeFromName(plainName(it.name));
+  if (z && z.qty > 0) return z;
+  const m = /^(\d{1,2})\s*(יח['׳]?|יחידות)?$/.exec(String(it.qty || '').trim());
+  return m && BY_PIECE.test(plainName(it.name)) && Number(m[1]) > 1 ? { unit: 'unit', qty: Number(m[1]) } : null;
 }
 
 // The weight a list asks for, in kilos ("230 גרם", "0.5 ק"ג", "חצי קילו"),
@@ -813,6 +826,15 @@ export function unsizedLike(pick, p, chain) {
   return o && t && o.price >= t * 0.5 && o.price <= t * 2 ? 1 : 0;
 }
 
+function unsizedPlain(c, p, chain) {
+  const a = sizeOfProduct(c.pick), z = sizeOfProduct(p);
+  if (!a || a.unit === 'unit' || (z && !(z.unit === 'unit' && z.qty <= 1))) return 0;
+  const nw = words(p.name);
+  if (!words(plainName(c.query)).filter((w) => !/\d/.test(w)).every((w) => hit(w, nw))) return 0;
+  const o = offerAt(p, chain), t = typicalPrice(c.pick);
+  return o && t && o.price >= t * 0.5 && o.price <= t * 1.5 ? 1 : 0;
+}
+
 // The cheapest plain product of the item a chain sells, from 80% to 125% of
 // the picked size, counted for the picked size (a 700 gram ketchup for a 750
 // gram one costs 750/700 of its price). null when the chain sells none.
@@ -820,7 +842,10 @@ function cheapestPlain(c, chain, q, now, clubs) {
   if (!c.plain || !c.plain.length) return null;
   let best = null;
   for (const p of c.plain) {
-    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p);
+    // (A chain that files its own as "1 unit", no size: the same plain kind
+    // stands for it when every word asked is in its name and it costs about
+    // what the pick does; 2026-12-17: Rami Levy's own red grape juice.)
+    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p) || unsizedPlain(c, p, chain);
     const po = r && offerAt(p, chain);
     if (!po || tooDear(c, p, po)) continue;
     const d = promoCost(po, q, now, clubs);
@@ -1142,8 +1167,12 @@ const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]ח
 // Nuts, seeds and dried fruit, sold loose by the kilo.
 const NUTS = /פיצוח|גרעינ|אגוז|בוטנ|שקד|קשיו|פיסטוק|צימוק|פירות יבשים|תמר|חמוציות|מיקס/;
 // `name`: the item as the list says it ("4 עגבניות" is counted in tomatoes).
+// Bought by the head when nothing is said: "שום" is one head, not a kilo
+// (2026-12-17: ₪29.90 for a kilo of fresh garlic, the till ₪2.90).
+const ONE_HEAD = /^שום$/;
 export function count(qtyText, product = null, name = null) {
   let t = String(qtyText || '').trim();
+  if (!t && ONE_HEAD.test(plainName(name || ''))) t = "1 יח'";
   // Fresh food counted in pieces or bunches ("4 יח'", "1 צרור") and
   // sold by weight: the pieces are a weight first. Four tomatoes are about
   // 600 grams, not four kilos; a head of garlic is 50 grams, not a kilo.
