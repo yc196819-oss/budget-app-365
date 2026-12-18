@@ -150,3 +150,21 @@ test('round 8 (card import, the "Levi-Sasson" family): an installment payment fr
   const deals = installmentDeals(max.map((t) => ({ ...t, tx_date: t.date })), []);
   assert.equal(deals.create.length, 1);
 });
+
+import { findPurchase } from '../public/app/src/domain/decisions.js';
+
+test('round 10 (together, the "Ohayon" couple): the rent of the same sum is not the approved sofa', () => {
+  const card = { id: 'd1', title: 'ספה חדשה לסלון', amount: 4500, created_at: '2026-12-01T10:00:00Z', category_id: 'home' };
+  const txs = [
+    { id: 'rent-nov', type: 'expense', amount: 4500, tx_date: '2026-11-01', description: 'שכר דירה בדוי' },
+    { id: 'rent-dec', type: 'expense', amount: 4500, tx_date: '2026-12-01', description: 'שכר דירה בדוי' },
+    { id: 'fixed', type: 'expense', amount: 4450, tx_date: '2026-12-02', description: 'הוראת קבע בדויה', nature: 'fixed' },
+    { id: 'other-cat', type: 'expense', amount: 4520, tx_date: '2026-12-03', description: 'טיסה בדויה', category_id: 'travel' }
+  ];
+  // Before: the December rent was offered as "נראה שזה נקנה".
+  assert.equal(findPurchase(card, txs), null);
+  const sofa = { id: 'sofa', type: 'expense', amount: 4390, tx_date: '2026-12-09', description: 'רהיטי ספה בדויים' };
+  const near = { id: 'near', type: 'expense', amount: 4500, tx_date: '2026-12-08', description: 'חנות בדויה' };
+  assert.equal(findPurchase(card, [...txs, near, sofa]).id, 'sofa', 'a word from the title wins over an exact sum');
+  assert.equal(findPurchase(card, [...txs, near]).id, 'near');
+});
