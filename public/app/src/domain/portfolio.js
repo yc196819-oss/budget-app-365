@@ -101,7 +101,7 @@ export function performance(ins, value, today = new Date()) {
 export function freshness(inv, v, today = new Date()) {
   if (v && v.live) return null;
   if (inv.derived) return null;
-  const at = dayOf(inv.value_updated_at);
+  const at = dayOf(v && v.lastKnown ? v.at : inv.value_updated_at);
   if (!at) return { days: null, stale: true };
   const days = Math.max(0, Math.floor((toTime(isoOf(today)) - toTime(at)) / DAY));
   return { days, stale: days > STALE_DAYS };

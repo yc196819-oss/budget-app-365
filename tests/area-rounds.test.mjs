@@ -28,3 +28,29 @@ test('round 1: a value a month and a half old is "לפני חודש", not "לפ�
   assert.equal(agoText(60), 'עודכן לפני חודשיים');
   assert.equal(agoText(120), 'עודכן לפני 4 חודשים');
 });
+
+import { investmentValue, withLastKnown, keepLastKnown, summary } from '../public/app/src/domain/assets.js';
+import { freshness } from '../public/app/src/domain/portfolio.js';
+
+test('round 2 (investments, the "Tamir" family): a day without live prices shows the last known worth, not 0', () => {
+  const inv = { id: 'x', name: 'קרן סל בדויה', asset_type: 'מניות/ETF', symbol: 'SPY', units: 10, currency: 'USD', cost: 15000, current_value: 0 };
+  const good = { usdIls: 3.6, fx: {}, fetchedAt: '2026-12-10T08:00:00Z', quotes: { SPY: { symbol: 'SPY', price: 500, currency: 'USD', changePct: 0.4 } } };
+  const kept = keepLastKnown(good, null);
+  assert.equal(kept.quotes.SPY.price, 500);
+  // Before: the server down meant 0 for the investment and for net worth.
+  assert.equal(investmentValue(inv, null).value, 0);
+  const down = withLastKnown(null, kept);
+  const v = investmentValue(inv, down);
+  assert.equal(v.value, 18000);
+  assert.equal(v.live, false);
+  assert.equal(v.lastKnown, true);
+  assert.equal(summary({ investments: [inv], market: down, today: new Date(2026, 11, 18) }).invest, 18000);
+  assert.deepEqual(freshness(inv, v, new Date(2026, 11, 18)), { days: 8, stale: false });
+  // One symbol missed by the server: the kept price fills it in, the rest stay live.
+  const partial = withLastKnown({ usdIls: 3.7, quotes: { SPY: { symbol: 'SPY', error: 'timeout' }, QQQ: { symbol: 'QQQ', price: 400, currency: 'USD' } } }, kept);
+  assert.equal(investmentValue(inv, partial).value, 18000);
+  assert.equal(investmentValue({ ...inv, symbol: 'QQQ' }, partial).live, true);
+  // A fresh answer replaces the kept price; errors never do.
+  assert.equal(keepLastKnown({ usdIls: 3.7, quotes: { SPY: { error: 'x' } } }, kept).quotes.SPY.price, 500);
+  assert.equal(withLastKnown(null, null), null);
+});

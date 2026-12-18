@@ -186,3 +186,25 @@ test('without live prices the typed values are used and the screen says so', asy
   assert.match(await page.locator('.row', { hasText: 'S&P 500' }).textContent(), /₪3,000/);
   await page.close();
 });
+
+test('round 2 (Shabbat 3): on a day the quotes server is down, the last prices seen on this phone are used, with their date', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  const db = withAssets(makeFakeDb());
+  db.tables.investments[0].current_value = 0;
+  await mockSupabase(page, db);
+  let up = true;
+  await page.route('**/api/market/quotes**', (r) => (up
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...MARKET, fetchedAt: new Date().toISOString() }) })
+    : r.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Market data unavailable"}' })));
+  await signIn(page, server.base);
+  await page.goto(server.base + '/app/#/assets/long');
+  await page.waitForSelector('.row:has-text("S&P 500")');
+  assert.match(await page.locator('.row', { hasText: 'S&P 500' }).textContent(), /₪3,700/);
+  up = false;
+  await page.reload();
+  await page.waitForSelector('text=מוצג המחיר האחרון שנשמר');
+  const row = await page.locator('.row', { hasText: 'S&P 500' }).textContent();
+  assert.match(row, /₪3,700/, 'not ₪0');
+  assert.match(row, /מחיר אחרון שנשמר/);
+  await page.close();
+});

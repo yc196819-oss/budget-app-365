@@ -60,6 +60,8 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
     setBusy(true);
     const unitsNow = traded ? Number(inv.units) || 0 : toNumber(units);
     const useSymbol = live && sym && unitsNow > 0;
+    const lv = useSymbol ? investmentValue({ symbol: sym, units: unitsNow }, market) : null;
+    const liveNow = lv && lv.live ? lv : null;
     const valueChanged = !inv || !inv.value_updated_at || (toNumber(value) || 0) !== (Number(inv.current_value) || 0) || !!inv.symbol;
     try {
       await saveRow('investments', {
@@ -72,7 +74,9 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
         ...(traded ? {} : { cost: toNumber(cost) || 0 }),
         // The value's date moves only when the value does: renaming a fund
         // or adding its fees does not make a year-old value look fresh.
-        ...(useSymbol ? {} : { current_value: toNumber(value) || 0, ...(valueChanged ? { value_updated_at: new Date().toISOString() } : {}) }),
+        // With a live price, its worth now is written as the value too: on a
+        // day without prices (or on another phone) that is shown, with its date.
+        ...(useSymbol ? (liveNow ? { current_value: Math.round(liveNow.value * 100) / 100, value_updated_at: new Date().toISOString() } : {}) : { current_value: toNumber(value) || 0, ...(valueChanged ? { value_updated_at: new Date().toISOString() } : {}) }),
         ...(longTerm && /^\d{4}-\d{2}-\d{2}$/.test(opened) ? { buy_date: opened } : {}),
         ...(longTerm && feeCols ? { fee_deposit: optNum(feeDep), fee_balance: optNum(feeBal), monthly_deposit: optNum(monthly) } : {}),
         ...(askRetire && retireOk ? { retire_year: String(retire).trim() ? retireNum : null } : {})
