@@ -599,6 +599,9 @@ const GENERIC = [
   // לבנה 5%" found an olive one at one chain only; the bare word is the 5%
   // cup. Chocolate spread is "ממרח שוקולד". 2026-12-18, round 7.)
   [/^גבינה לבנה (\d+%)$/, 'גבינה $1'], [/^גבינה לבנה$/, 'גבינה 5%'], [/^(שוקולד למריחה|שוקולד ממרח)$/, 'ממרח שוקולד'],
+  // (Foil is "רדיד אלומיניום" at the chains, sandwich bags "שקיות אוכל";
+  // 2026-12-18, round 8.)
+  [/^(נייר כסף|נייר אלומיניום)$/, 'רדיד אלומיניום'], [/^שקיות (ל?סנדוויץ['׳]?|לאוכל)$/, 'שקיות אוכל'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
@@ -1296,6 +1299,11 @@ export function count(qtyText, product = null, name = null) {
   if (pack) {
     const each = PACKS[pack[2]], times = Number(pack[1] || 1);
     const isPack = product && new RegExp('(שישי|רביעי|' + each + '\\s*(יח|\\*|×|x|ב-?)|\\b' + each + 'X)', 'i').test(product.name || '');
+    // (A cut name that does not say so, of 2.5 liters and more, is the pack
+    // of bottles, not one: "מים מינרליים טבעיים", 9 liters, ₪14.90, was six
+    // of it, ₪89.40; 2026-12-18, round 8.)
+    const z = product && sizeOfProduct(product);
+    if (!isPack && z && z.unit === 'l' && z.qty >= 2.5) return Math.max(1, Math.min(99, times));
     return Math.max(1, Math.min(99, times * (isPack ? 1 : each)));
   }
   // "2-3" (as many as written, the most of them).
