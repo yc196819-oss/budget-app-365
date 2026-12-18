@@ -237,3 +237,24 @@ test('the coming months: big one-time expenses are left out of the regular month
   await page.close();
   assert.deepEqual(errors, []);
 });
+
+test('round 9 (Shabbat 3): a goal with money already aside asks only for the rest; "24 אלף" is read', async () => {
+  const { page, db } = await open(DEC1, '#/plans/budget');
+  await page.click('button:has-text("יעד חדש")');
+  await page.waitForSelector('.sheet');
+  await page.locator('.sheet .chip', { hasText: 'רכב' }).click();
+  await page.fill('.sheet input[aria-label="סכום היעד"]', '24 אלף');
+  await page.locator('.sheet .chip', { hasText: /^שנה$/ }).click();
+  assert.match(await page.locator('.goal-plan').textContent(), /צריך להפריש ₪2,000 בחודש/);
+  await page.fill('.sheet input[aria-label="כבר חסכתם"]', '6,000');
+  assert.match(await page.locator('.goal-plan').textContent(), /צריך להפריש ₪1,500 בחודש/);
+  await page.fill('.sheet input[aria-label="כבר חסכתם"]', 'קצת');
+  assert.equal(await page.locator('.sheet button:has-text("לשמור את היעד")').isDisabled(), true);
+  await page.fill('.sheet input[aria-label="כבר חסכתם"]', '6,000');
+  await page.click('.sheet button:has-text("לשמור את היעד")');
+  await page.waitForSelector('.sheet', { state: 'detached' });
+  const g = db.tables.goals.find((x) => x.name === 'רכב');
+  assert.equal(g.target_amount, 24000);
+  assert.equal(g.saved_amount, 6000);
+  await page.close();
+});
