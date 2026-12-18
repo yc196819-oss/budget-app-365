@@ -11,7 +11,8 @@ import { isLongTerm } from '../../domain/assets.js';
 import { feeCost, studyLiquidity, monthsText, retirement, isPension, DEFAULT_FUND, PENSION_FACTOR } from '../../domain/longterm.js';
 
 const TYPES = ['מניות/ETF', 'קרן כספית', 'קרן/נייר ישראלי', 'קריפטו', 'נדל״ן', 'פנסיה/השתלמות', 'אחר'];
-const toNumber = (v) => { const n = Number(String(v).replace(/[,₪$\s]/g, '')); return Number.isFinite(n) ? n : null; };
+import { typedAmount, amountOk } from '../../domain/typed.js';
+const toNumber = (v) => { const n = typedAmount(v); return Number.isFinite(n) ? n : null; };
 
 // An investment: a symbol and units (live price from the server), or a value
 // typed in by hand. Pension and study funds are investments of type
@@ -42,14 +43,24 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
   const retireOk = !String(retire).trim() || (Number.isInteger(retireNum) && retireNum >= 2000 && retireNum <= 2100);
   const sym = symbol.trim().toUpperCase();
   const symOk = !sym || /^[A-Z0-9.\-=^]{1,15}$/.test(sym);
+  // A box with something that is not an amount ("12 אלף ש״ח" is fine, "בערך"
+  // is not) stops the save and says which: never a silent 0.
+  const showValue = !(live && sym);
+  const bad = [
+    showValue && !amountOk(value) && 'השווי',
+    !traded && !amountOk(cost) && 'כמה הושקע',
+    live && sym && !traded && !amountOk(units) && 'היחידות',
+    longTerm && feeCols && (!amountOk(feeDep) || !amountOk(feeBal) || !amountOk(monthly)) && 'דמי הניהול או ההפקדה'
+  ].filter(Boolean);
   const preview = inv ? investmentValue({ ...inv, symbol: sym, units: traded ? inv.units : toNumber(units) }, market) : null;
 
   const save = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !symOk) return;
+    if (!name.trim() || !symOk || bad.length) return;
     setBusy(true);
     const unitsNow = traded ? Number(inv.units) || 0 : toNumber(units);
     const useSymbol = live && sym && unitsNow > 0;
+    const valueChanged = !inv || !inv.value_updated_at || (toNumber(value) || 0) !== (Number(inv.current_value) || 0) || !!inv.symbol;
     try {
       await saveRow('investments', {
         ...(inv ? { id: inv.id } : { buy_date: new Date().toISOString().slice(0, 10) }),
@@ -59,7 +70,9 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
         ...(traded ? {} : { units: useSymbol ? unitsNow : null }),
         currency: useSymbol ? (inv && inv.currency) || 'USD' : 'ILS',
         ...(traded ? {} : { cost: toNumber(cost) || 0 }),
-        ...(useSymbol ? {} : { current_value: toNumber(value) || 0, value_updated_at: new Date().toISOString() }),
+        // The value's date moves only when the value does: renaming a fund
+        // or adding its fees does not make a year-old value look fresh.
+        ...(useSymbol ? {} : { current_value: toNumber(value) || 0, ...(valueChanged ? { value_updated_at: new Date().toISOString() } : {}) }),
         ...(longTerm && /^\d{4}-\d{2}-\d{2}$/.test(opened) ? { buy_date: opened } : {}),
         ...(longTerm && feeCols ? { fee_deposit: optNum(feeDep), fee_balance: optNum(feeBal), monthly_deposit: optNum(monthly) } : {}),
         ...(askRetire && retireOk ? { retire_year: String(retire).trim() ? retireNum : null } : {})
@@ -87,7 +100,7 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
         <label class="field"><span>סימול, למחיר חי (לא חובה)</span><input class="input num" dir="ltr" value=${symbol} onInput=${(e) => setSymbol(e.target.value)} placeholder="SPY, QQQ, BTC-USD" aria-invalid=${String(!symOk)} /></label>
         ${sym && !traded && html`<label class="field"><span>כמה יחידות</span><input class="input num" inputmode="decimal" value=${units} onInput=${(e) => setUnits(e.target.value)} /></label>`}
       </div>`}
-      ${!(live && sym) && html`<label class="field"><span>שווי עכשיו (₪)</span><input class="input num" inputmode="decimal" value=${value} onInput=${(e) => setValue(e.target.value)} placeholder=${pension ? 'מהדוח השנתי או מהאתר של הקרן' : ''} /></label>`}
+      ${!(live && sym) && html`<label class="field"><span>שווי עכשיו (₪)</span><input class="input num" inputmode="decimal" value=${value} aria-invalid=${String(!amountOk(value))} onInput=${(e) => setValue(e.target.value)} placeholder=${pension ? 'מהדוח השנתי או מהאתר של הקרן' : ''} /></label>`}
       ${longTerm && html`<label class="field"><span>${/השתלמות/.test(name) ? 'נפתחה ב- (שש שנים אחרי, אפשר למשוך בלי מס)' : 'נפתחה ב- (לא חובה)'}</span><input class="input" type="date" value=${opened} onInput=${(e) => setOpened(e.target.value)} /></label>`}
       ${longTerm && feeCols && html`<div class="stack" style="gap:10px">
         <span class="muted" style="font-size:13px">דמי הניהול כתובים בדוח השנתי או באזור האישי באתר של הקרן.</span>
@@ -98,9 +111,10 @@ export function InvestmentSheet({ inv, row = null, trades = [], market, pension,
       ${longTerm && askRetire && html`<label class="field"><span>שנת פרישה (לא חובה, לתחזית הקצבה)</span><input class="input num" inputmode="numeric" maxlength="4" value=${retire} onInput=${(e) => setRetire(e.target.value)} placeholder="למשל: 2050" aria-invalid=${String(!retireOk)} /></label>`}
       ${traded
         ? html`<span class="muted" style="font-size:13px">היחידות וכמה הושקע מתעדכנים לפי הקניות והמכירות למעלה.</span>`
-        : html`<label class="field"><span>כמה הושקע בסך הכול (₪, לא חובה)</span><input class="input num" inputmode="decimal" value=${cost} onInput=${(e) => setCost(e.target.value)} /></label>`}
+        : html`<label class="field"><span>כמה הושקע בסך הכול (₪, לא חובה)</span><input class="input num" inputmode="decimal" value=${cost} aria-invalid=${String(!amountOk(cost))} onInput=${(e) => setCost(e.target.value)} /></label>`}
       ${preview && preview.live && html`<span class="muted" style="font-size:13px">לפי המחיר עכשיו: ${money(preview.value)}</span>`}
-      <button type="submit" class="btn" disabled=${busy || !name.trim() || !symOk || !retireOk}>${busy ? 'שומר…' : 'שמירה'}</button>
+      ${bad.length > 0 && html`<span class="error" role="alert" style="font-size:13px">${'לא הבנתי את ' + bad.join(' ואת ') + '. כתבו רק מספר, למשל 12,000.'}</span>`}
+      <button type="submit" class="btn" disabled=${busy || !name.trim() || !symOk || !retireOk || bad.length > 0}>${busy ? 'שומר…' : 'שמירה'}</button>
       ${inv && !confirm && html`<button type="button" class="btn-text" style="color:var(--danger);align-self:flex-start" onClick=${() => setConfirm(true)}>למחוק</button>`}
       ${inv && confirm && html`<div class="prop-note stack" role="alert" style="gap:8px"><span>למחוק את ${inv.name}? היא תצא מהשווי ומהתשואה. אפשר לשחזר מסל המחזור במשך 30 יום.</span>
         <div class="sec-row" style="justify-content:flex-start;gap:16px"><button type="button" class="btn-text" style="color:var(--danger)" onClick=${remove}>כן, למחוק</button><button type="button" class="btn-text" onClick=${() => setConfirm(false)}>ביטול</button></div></div>`}

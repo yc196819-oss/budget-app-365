@@ -6,7 +6,8 @@ import { position, tradeShekels, currencyOf, CURRENCY_LABEL, openingTrade, heldO
 import { saveTrade, deleteTrade, TradeOrderError } from '../../data/trades.js';
 import { showToast } from '../../lib/toast.js';
 
-const toNumber = (v) => { const n = Number(String(v).replace(/[,₪$\s]/g, '')); return Number.isFinite(n) ? n : null; };
+import { typedAmount, amountOk } from '../../domain/typed.js';
+const toNumber = (v) => { const n = typedAmount(v); return Number.isFinite(n) ? n : null; };
 const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const dmy = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return d + '.' + m + '.' + y; };
 const units = (n) => (Math.round(n * 10000) / 10000).toLocaleString('he-IL');
@@ -49,7 +50,7 @@ export function TradesBlock({ inv, trades, market }) {
   // Played with every other trade by date: a sale from before the last buy
   // is measured against what was held on its own day.
   const broken = total > 0 && validDate ? tradeChange(base, { add: [t] }).broken[0] : null;
-  const ok = total > 0 && !broken && validDate;
+  const ok = total > 0 && !broken && validDate && amountOk(fees);
 
   const save = async () => {
     if (!ok) return;
@@ -86,7 +87,7 @@ export function TradesBlock({ inv, trades, market }) {
       ${broken && html`<span role="alert" style="color:var(--danger);font-size:13px">${orderText(broken, broken.trade === t)}</span>`}
       <label class="field"><span>מחיר ליחידה (${curName})</span><input class="input num" inputmode="decimal" value=${price} onInput=${(e) => setPrice(e.target.value)} /></label>
       ${!(quoteCur === 'ILS' || quoteCur === 'ILA') && html`<label class="field"><span>שער: כמה שקלים ל-1 ${curName}</span><input class="input num" inputmode="decimal" value=${fx} onInput=${(e) => setFx(e.target.value)} /></label>`}
-      <label class="field"><span>עמלה (₪, לא חובה)</span><input class="input num" inputmode="decimal" value=${fees} onInput=${(e) => setFees(e.target.value)} /></label>
+      <label class="field"><span>עמלה (₪, לא חובה)</span><input class="input num" inputmode="decimal" value=${fees} aria-invalid=${String(!amountOk(fees))} onInput=${(e) => setFees(e.target.value)} /></label>
       ${total > 0 && html`<span class="muted" style="font-size:13px">סה״כ בשקלים: <b class="num">${money(total)}</b>${t.fees ? ' ועוד עמלה ' + money(t.fees) : ''}</span>`}
       <div class="sec-row" style="justify-content:flex-start;gap:12px">
         <button type="button" class="btn" disabled=${busy || !ok} onClick=${save}>${busy ? 'שומר…' : side === 'sell' ? 'לרשום מכירה' : 'לרשום קנייה'}</button>
