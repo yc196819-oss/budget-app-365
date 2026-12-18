@@ -93,3 +93,18 @@ test('round 4 (property, the "Golan" family): an apartment account opened last m
   const g = accountFlows([{ account_id: 'apt', type: 'income', amount: 5000, description: 'דייר', tx_date: '2026-10-03' }], 'apt', { today });
   assert.deepEqual(g, { months: 2, income: 2500, expense: 0, mortgage: 0 });
 });
+
+import { monthlyFromNote, loanPlan } from '../public/app/src/domain/assets.js';
+
+test('round 5 (loans, the "Azulay" family): a monthly payment written only in the note is found', () => {
+  assert.equal(monthlyFromNote('1,450 בחודש עד 2029'), 1450);
+  assert.equal(monthlyFromNote('₪800 לחודש'), 800);
+  assert.equal(monthlyFromNote('800 ש״ח לחודש'), 800);
+  assert.equal(monthlyFromNote('החזר חודשי של 1,200'), 1200);
+  assert.equal(monthlyFromNote('הלוואה מההורים'), null);
+  assert.equal(monthlyFromNote(null), null);
+  // What it becomes: 42,000 left at 1,450 a month is 29 payments.
+  const p = loanPlan({ amount: 42000, monthly_amount: 1450, first_payment: '2027-01-10' }, new Date(2026, 11, 18));
+  assert.equal(p.count, 29);
+  assert.equal(p.left, 42000);
+});
