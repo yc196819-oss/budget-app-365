@@ -147,9 +147,11 @@ function sizeOf(qty, unitText) {
 // The size written in the product's name, when the file has none: "300
 // גרם", "1.5 ל'", "6*40 גרם" (a pack of six), "12 יח'".
 const NAME_SIZE = /(\d+(?:[.,]\d+)?)\s*(?:[*xX×]\s*(\d+(?:[.,]\d+)?))?\s*(ק"ג|ק״ג|קג|קילו|גרם|גר'|גר|ג'|מ"ל|מ״ל|מל|ליטר|ל'|יח'|יחידות|יח)(?![א-ת])/;
+// (Disposables also say how many as "ארוז 100": a pack of 100 plates.)
+const PACKED_COUNT = /ארוז\s*(\d{2,3})(?!\d)/;
 function sizeFromName(name) {
   const m = NAME_SIZE.exec(String(name || ''));
-  if (!m) return null;
+  if (!m) { const k = PACKED_COUNT.exec(String(name || '')); return k ? { unit: 'unit', qty: Number(k[1]) } : null; }
   const n = Number(m[1].replace(',', '.')) * (m[2] ? Number(m[2].replace(',', '.')) : 1);
   return sizeOf(n, m[3]);
 }
@@ -601,7 +603,10 @@ export function plainName(name) {
 export function searchTerm(name, { plainOnly = false } = {}) {
   // Nuts and seeds as the bins are labeled: "אגוזי מלך" is sold as "אגוז
   // מלך", "גרעיני אבטיח" as "גרעין אבטיח" (and the search finds both).
-  const n = plainName(name).replace(/^אגוזי(?=\s)/, 'אגוז').replace(/^גרעיני(?=\s)/, 'גרעין');
+  const n = plainName(name).replace(/^אגוזי(?=\s)/, 'אגוז').replace(/^גרעיני(?=\s)/, 'גרעין')
+    // Cups as the chains write them, either way: "שתיה", "שתייה" or
+    // "לשתייה" (the search finds a name with any; 2026-12-17 receipt).
+    .replace(/(\S\s)ל?שתי(?:י)?ה(?=\s|$)/, '$1שתי');
   for (const [re, to] of AS_SOLD) if (re.test(n)) return isFresh(to) ? freshTerm(to) : to;
   if (!plainOnly) for (const [re, to] of BY_DEFAULT) if (re.test(n)) return to;
   // Fresh food: each word's base, so the plural finds the single
@@ -835,9 +840,11 @@ export function unsizedLike(pick, p, chain) {
 
 function unsizedPlain(c, p, chain) {
   const a = sizeOfProduct(c.pick), z = sizeOfProduct(p);
-  if (!a || a.unit === 'unit' || (z && !(z.unit === 'unit' && z.qty <= 1))) return 0;
+  // (A pack of many, "100 כוסות", too: a chain's cups filed as "1 unit"
+  // stand for it at about its price; not one piece, an egg for a tray.)
+  if (!a || (a.unit === 'unit' && a.qty < 10) || (z && !(z.unit === 'unit' && z.qty <= 1))) return 0;
   const nw = words(p.name);
-  if (!words(plainName(c.query)).filter((w) => !/\d/.test(w)).every((w) => hit(w, nw))) return 0;
+  if (!words(searchTerm(c.query, { plainOnly: true })).filter((w) => !/\d/.test(w)).every((w) => hit(w, nw))) return 0;
   const o = offerAt(p, chain), t = typicalPrice(c.pick);
   return o && t && o.price >= t * 0.5 && o.price <= t * 1.5 ? 1 : 0;
 }
