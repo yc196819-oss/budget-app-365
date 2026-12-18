@@ -2233,6 +2233,12 @@ async function saveCatalog(items) {
     const { error } = await supabaseAdmin.from('price_offers').upsert(offers.slice(i, i + 500), { onConflict: 'barcode,chain' });
     if (error) throw error;
   }
+  // A chain's loose produce is now kept under its own codes
+  // (server/chainCode.js): its prices under the shared code, where another
+  // chain's name stood for them, are not its prices any more.
+  for (const chain of new Set(offers.map((o) => o.chain))) {
+    await Promise.resolve(supabaseAdmin.from('price_offers').delete().eq('chain', chain).like('barcode', '7290000000___')).catch(() => {});
+  }
   return { products: products.length, offers: offers.length };
 }
 app.post('/api/prices/fetch', requireAuth, async (req, res) => {
@@ -2310,7 +2316,7 @@ async function savePromos(chainKey, storeId, priceRows, sid = '', saveAs = null)
   if (!chain || !storeId || !priceRows || !priceRows.length) return 0;
   const regular = new Map();
   for (const r of priceRows) if (!regular.has(r.barcode) || r.price < regular.get(r.barcode)) regular.set(r.barcode, r.price);
-  const rows = promos.promoRows(promos.parsePromoFile(await pricefiles.storePromos(priceFetch, chain, storeId)), regular);
+  const rows = promos.promoRows(promos.parsePromoFile(await pricefiles.storePromos(priceFetch, chain, storeId), chain.key), regular);
   const at = new Date().toISOString();
   const { error } = await supabaseAdmin.from('price_promos').delete().eq('chain', key).eq('store_id', sid);
   if (error) throw new Error(error.message);
@@ -4772,6 +4778,11 @@ app.get('/sw.js', (req, res) => {
 // A file shared to the app reaches here only when the app's service worker
 // is not there yet: nothing is kept, the app says to share it again.
 app.post('/app/share-target', (_req, res) => res.redirect(303, '/app/?action=shared-lost'));
+// The app's modules and styles: packed once, served from memory
+// (server/staticCache.js). Everything else as before.
+const appFiles = require('./server/staticCache').makeStaticCache(NEW_APP_DIR, ['src', 'styles']);
+app.use('/app', appFiles);
+if (process.env.NODE_ENV === 'production') appFiles.warm();
 app.use(express.static(PUBLIC_DIR, { index: false }));
 // The new app uses hash routes (/app/#/money), so every other GET under /app
 // gets its shell.

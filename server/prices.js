@@ -147,14 +147,16 @@ module.exports.apifyCheck = apifyCheck;
 // One run brings rows of (barcode, name, maker, size, price, chain, store).
 // They become one product per barcode (every name it was seen under, for
 // search) and one price per chain (the lowest seen in that run).
+const { chainCode } = require('./chainCode');
 const BAD = /^-*$|^---$|^לא ידוע$/;
 function catalogRows(items, now = new Date()) {
   const byCode = new Map();
   for (const x of items || []) {
     if (!x || typeof x !== 'object') continue;
-    const code = String(x.barcode ?? x.itemCode ?? '').replace(/\D/g, '');
     const price = Number(x.price ?? x.itemPrice);
     const chain = String(x.chainKey || x.chainId || x.chainName || '').trim().slice(0, 40);
+    // (A chain's own code for loose produce is that chain's alone.)
+    const code = chainCode(String(x.barcode ?? x.itemCode ?? '').replace(/\D/g, ''), chain);
     if (!/^[0-9]{4,20}$/.test(code) || !(price > 0 && price < 100000) || !chain) continue;
     const name = String(x.itemName || x.manufacturerItemDescription || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!name) continue;
