@@ -133,12 +133,23 @@ export function impact({ amount, wanted_by }, data, today) {
 
 // An approved purchase that seems to have happened: an expense within 10% of
 // the amount, dated from the day the card was opened, not already linked.
+// Not a monthly payment (the rent of the same sum is not the sofa): a line
+// marked fixed, or one whose payee was paid about the same sum in an earlier
+// month, is left out. Nor one of another category, when both have one. A
+// line that shares a word with the card's title comes first.
+const words = (s) => String(s || '').replace(/["'׳״().,\-]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
 export function findPurchase(d, txs, linked = []) {
   const amt = Number(d.amount) || 0;
   const from = String(d.created_at || '').slice(0, 10);
   const taken = new Set(linked);
-  const hits = txs.filter((t) => t.type !== 'income' && !taken.has(t.id) && t.tx_date >= from && Math.abs((Number(t.amount) || 0) - amt) <= amt * 0.1);
-  hits.sort((a, b) => Math.abs(a.amount - amt) - Math.abs(b.amount - amt));
+  const payee = (t) => words(t.description).slice(0, 2).join(' ');
+  const monthly = (t) => t.nature === 'fixed' || txs.some((o) => o !== t && o.type !== 'income' && String(o.tx_date || '').slice(0, 7) < String(t.tx_date || '').slice(0, 7)
+    && payee(o) && payee(o) === payee(t) && Math.abs((Number(o.amount) || 0) - (Number(t.amount) || 0)) <= (Number(t.amount) || 0) * 0.1);
+  const title = new Set(words(d.title));
+  const hits = txs.filter((t) => t.type !== 'income' && !taken.has(t.id) && t.tx_date >= from && Math.abs((Number(t.amount) || 0) - amt) <= amt * 0.1
+    && !(d.category_id && t.category_id && d.category_id !== t.category_id) && !monthly(t));
+  const named = (t) => words(t.description).some((w) => title.has(w));
+  hits.sort((a, b) => (named(b) ? 1 : 0) - (named(a) ? 1 : 0) || Math.abs(a.amount - amt) - Math.abs(b.amount - amt));
   return hits[0] || null;
 }
 

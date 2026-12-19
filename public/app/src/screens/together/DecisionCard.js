@@ -51,7 +51,7 @@ export function DecisionCard({ d, data, dec, userId, memberIds, nameOf, onAnswer
     ${!isClosed(d) && html`<div class="decision-actions">
       ${needsMyAnswer(d, dec.votes, userId, memberIds) && html`<button type="button" class="btn" onClick=${onAnswer}>לענות</button>`}
       ${myVote && html`<button type="button" class="btn btn-ghost" onClick=${onAnswer}>לשנות תשובה</button>`}
-      ${(st === 'approved' || st === 'planned') && !bought && html`<button type="button" class="btn btn-ghost" onClick=${() => finish('bought')}>נקנה ✓</button>`}
+      ${(st === 'approved' || st === 'planned') && html`<button type="button" class="btn btn-ghost" onClick=${() => finish('bought')}>${bought ? 'נקנה, בלי התנועה הזאת' : 'נקנה ✓'}</button>`}
       ${mine && html`<button type="button" class="btn-text" style="color:var(--danger)" onClick=${() => finish('withdrawn')}>לבטל את הבקשה</button>`}
     </div>`}
   </article>`;
