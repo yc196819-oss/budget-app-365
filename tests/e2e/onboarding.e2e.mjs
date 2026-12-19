@@ -220,3 +220,33 @@ test('the database asks for the two-step code while signing up: the code screen 
   assert.equal(await page.locator('text=two_step_required').count(), 0, 'no database message on screen');
   await page.close();
 });
+
+test('round 12 (Shabbat 3): a setup cut off half way is finished on the next try, with a plain message', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const db = newUserDb();
+  await mockSupabase(page, db);
+  // The connection drops when the categories are written, once.
+  let failed = false;
+  await page.route('**/rest/v1/categories**', (route) => {
+    if (!failed && route.request().method() === 'POST') { failed = true; return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"upstream connect error or disconnect/reset before headers"}' }); }
+    return route.fallback();
+  });
+  await signIn(page, server.base);
+  await page.waitForSelector('text=רק שתי שאלות, ומתחילים');
+  await page.fill('input[autocomplete="given-name"]', 'מיכל');
+  await page.click('.onb button:has-text("יאללה, מתחילים")');
+  await page.waitForSelector('.onb .error');
+  const msg = await page.locator('.onb .error').textContent();
+  assert.match(msg, /לא הצלחנו לשמור/);
+  assert.doesNotMatch(msg, /upstream|reset/, 'no technical text for a new user');
+  assert.equal(db.tables.households.length, 1, 'the household was made before the drop');
+  assert.equal(db.tables.bank_accounts.length, 0);
+  // Before: the second try found the membership and stopped, with no account and no categories.
+  await page.click('.onb button:has-text("יאללה, מתחילים")');
+  await page.waitForSelector('.first-day');
+  assert.equal(db.tables.households.length, 1);
+  assert.equal(db.tables.bank_accounts.length, 1);
+  assert.equal(db.tables.bank_accounts[0].name, 'חשבון ראשי');
+  assert.ok(db.tables.categories.some((c) => c.name === 'אוכל'));
+  await page.close();
+});
