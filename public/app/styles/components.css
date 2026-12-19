@@ -257,7 +257,7 @@
 .adv-streaming::after { content: '▍'; margin-inline-start: 2px; color: var(--accent); animation: pulse .9s steps(2) infinite; }
 .spinner { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin var(--dur-5) linear infinite; vertical-align: middle; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.boot { animation: pulse 1.4s ease-in-out infinite; }
+.boot, .boot-art .boot-fallback { animation: pulse 1.4s ease-in-out infinite; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ── what the advisor learned ── */
@@ -2815,4 +2815,3 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .boot-art .splash { display: none; }
 .boot-art.is-on .splash { display: flex; }
 .boot-art.is-on .boot-fallback { display: none; }
-.boot-art .boot-fallback { animation: pulse 1.4s ease-in-out infinite; }
