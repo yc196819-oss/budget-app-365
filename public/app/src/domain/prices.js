@@ -438,7 +438,7 @@ export function notBasic(name, query) {
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
 // of it ("פילה דג מושט" searched as "פילה מושט"): what it is comes from it.
-export function choose(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null } = {}) {
+export function choose(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null, want = null } = {}) {
   const what = name || query;
   const fresh = isFresh(what);
   // The same for every product: worked out once.
@@ -507,8 +507,15 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The usual package (the size most of the chains' products come in, a
   // liter of milk, a kilo of rice) before a bigger or smaller one, so every
   // chain is compared on the same thing.
+  // The size the item says ("קולה 1.5 ליטר", "קמח 1 ק"ג") is the usual one
+  // even when no product is exactly that size: a bottle, not a pack of six
+  // that is cheaper by the liter. (In the name, or as the amount: "קולה" with
+  // "1.5 ליטר".)
+  const said = asked || sizeFromName(what) || (want ? sizeFromName(want) : null);
   const usualSize = (() => {
     if (preset && mainUnit === preset[1].unit && close.some(isPreset)) return preset[1].qty;
+    // (Not fruit and vegetables by the kilo: "2 ק"ג עגבניות" are two kilos of loose ones.)
+    if (said && !byWeight && mainUnit === said.unit && !(said.unit === 'unit' && said.qty <= 1) && close.some((x) => { const z = sizeOfProduct(x.p); return z && z.unit === said.unit && z.qty / said.qty >= 0.8 && z.qty / said.qty <= 1.25; })) return said.qty;
     const w = new Map();
     // (from the plain products, when there are: the usual size of "במבה" is
     // the plain one's, not the flavours').
@@ -705,7 +712,7 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
   return items.map((it) => {
     const products = catalog[it.name] || [];
     const term = (products[0] && products[0].by) || searchTerm(it.name);
-    const c = { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name), usual: usualAsked(it) }), query: it.name };
+    const c = { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name), usual: usualAsked(it), want: it.qty || null }), query: it.name };
     // Asked by weight ("230 גרם"): the weight is what is bought, whatever
     // package or bin it comes from.
     const kg = askedKg(it.qty);
