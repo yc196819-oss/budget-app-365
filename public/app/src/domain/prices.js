@@ -404,7 +404,7 @@ const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s
 // chain's plain one comes first, and only the plain ones stand in for each
 // other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
 // "שמן זית" each chain's cheapest olive oil).
-const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה|עזים|כבשים|איפור|לפנים|אנטי קאלק|לניקוי|לחיטוי|לרצפ|לאסלה|לרהיטים|לשירותים|לקידוש|שניצל דג|שניצלוני|גן חיות/;
+const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה|עזים|כבשים|איפור|לפנים|אנטי קאלק|לניקוי|לחיטוי|לרצפ|לאסלה|לרהיטים|לשירותים|לקידוש|שניצל דג|שניצלוני|גן חיות|מתיישן|רזרב/;
 // Any of the words found that the list did not ask for (every one counts:
 // "אורז פרסי" for "אורז" is Persian rice, though "אורז" was asked).
 const NOT_IT_ALL = new RegExp(NOT_IT.source, 'g');
@@ -416,7 +416,9 @@ export const notIt = (name, query) => unasked(NOT_IT_ALL, name, query);
 // white (2026-12-16: "שוקולד פרה" was priced as the dark one).
 const CHOC_KIND = /מריר|(^|\s)לבן(\s|$)|\d+%/g;
 export function notBasic(name, query) {
-  return unasked(NOT_BASIC_ALL, name, query) || (/^שוקולד/.test(String(query || '').trim()) && unasked(CHOC_KIND, name, query)) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
+  // (Bare "שוקולד" is the milk chocolate tablet: not caramel, Jamaica or
+  // blondie; 2026-12-18.)
+  return unasked(NOT_BASIC_ALL, name, query) || (/^שוקולד/.test(String(query || '').trim()) && unasked(CHOC_KIND, name, query)) || (/^שוקולד( פרה| עלית)?$/.test(String(query || '').trim()) && !/(^|\s)חלב/.test(String(name || ''))) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
 }
 
 // ── the automatic choice for one item on the list ──
@@ -592,7 +594,7 @@ const GENERIC = [
   // (Jelly powder is sold as "גלי בטעם תות", without the geresh or "אבקת".)
   [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, 'גלי בטעם'],
   // (Dish soap is "נוזל כלים" at the chains; tinned corn "תירס מתוק".)
-  [/^(סבון כלים|סבון לכלים)$/, 'נוזל כלים'], [/^תירס (שימורים|בשימורים|בקופסה|קופסה|משומר|בפחית|פחית)$/, 'תירס מתוק'],
+  [/^(סבון כלים|סבון לכלים)$/, 'נוזל כלים'], [/^חלב (סויה|שקדים|שיבולת שועל|אורז|קוקוס)$/, 'משקה $1'], [/^תירס (שימורים|בשימורים|בקופסה|קופסה|משומר|בפחית|פחית)$/, 'תירס מתוק'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
@@ -617,7 +619,7 @@ export function plainName(name) {
   if (n1) n = n1;
   const alt = /^(.*?[\u0590-\u05FF]{2,})\s*\/\s*[\u0590-\u05FF]{2,}/.exec(n);
   if (alt) n = alt[1].trim();
-  for (const [re, to] of GENERIC) if (re.test(n)) return to;
+  for (const [re, to] of GENERIC) if (re.test(n)) return n.replace(re, to);
   return n;
 }
 // plainOnly: without the bare-word defaults (a looser search never narrows).
@@ -891,6 +893,10 @@ function cheapestPlain(c, chain, q, now, clubs) {
     if (!po || tooDear(c, p, po)) continue;
     const d = promoCost(po, q, now, clubs);
     const per = (d.cost / q) * r;
+    // (Five times what the pick costs is another product, not its plain
+    // stand-in: a ₪99.90 aged wine for kiddush wine; 2026-12-18.)
+    const t = typicalPrice(c.pick);
+    if (t > 0 && per > t * 5) continue;
     if (!best || per < best.per - 0.005 || (Math.abs(per - best.per) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d, per };
   }
   return best;
@@ -1010,6 +1016,10 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
               // Counted for the picked size (a bigger package is not "dearer").
               const d = promoCost(po, q, now, clubs);
               o = { product: p, price: Math.round((d.cost / q) * r * 100) / 100, paid: po.price, d };
+              // (five times the pick's price is another product: a ₪119.90
+              // aged wine does not stand for kiddush wine; 2026-12-18)
+              const t = typicalPrice(c.pick);
+              if (t > 0 && o.price > t * 5) continue;
             }
             if (!found || o.price < found.price) found = o;
           }
@@ -1216,6 +1226,8 @@ const kiloPriced = (product, name = null) => {
 };
 // A weight in kilos, to the gram.
 const kilos = (kg) => Math.max(0.05, Math.min(99, Math.round(kg * 1000) / 1000));
+// Fresh food a bare number of means kilos as often as pieces.
+const BY_KILO_COUNT = /^(תפוח(?:י)? אדמה|גזר|גזרים|בטטה|בטטות)/;
 // Counted by the piece on a list ("ביצים 12" is twelve eggs).
 const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]חנונ|מלוואח|בורקס|חלות|חלה)/;
 // Nuts, seeds and dried fruit, sold loose by the kilo.
@@ -1232,6 +1244,12 @@ export function count(qtyText, product = null, name = null) {
   // sold by weight: the pieces are a weight first. Four tomatoes are about
   // 600 grams, not four kilos; a head of garlic is 50 grams, not a kilo.
   const each = pieceGrams(name || '') || pieceGrams((product && product.name) || '');
+  // A small bare number of fruit or vegetables bought by the piece ("לימונים
+  // 4", "אבוקדו" × 3) is pieces, not kilos (2026-12-18: 4 lemons were
+  // priced as 4 kilos, ₪31). Not potatoes, carrots or sweet potatoes: "2"
+  // of them is as often kilos.
+  const few = /^×?\s*(\d{1,2})$/.exec(t);
+  if (each && product && few && Number(few[1]) >= 1 && Number(few[1]) <= 12 && isFresh(name || '') && !BY_KILO_COUNT.test(plainName(name || ''))) t = few[1] + " יח'";
   const pc = /^(\d+(?:[.,]\d+)?)\s*(יח'?|יח׳|יחידות|יחידה|צרור|צרורות|ראש|ראשים|שן|שיניים|פרוסות|פרוסה|חתיכות|חתיכה)$/.exec(t);
   if (each && pc && product) {
     const n = Number(pc[1].replace(',', '.'));
@@ -1279,7 +1297,10 @@ export function count(qtyText, product = null, name = null) {
   // packs, not two rolls.
   if ((!unit && BY_PIECE.test(String(name || '').trim())) || /^(יח'?|יח׳|יחידות|יחידה)$/.test(unit)) {
     const inName = /(?:^|\s)(\d{1,2})\s*(?:יח['׳]?|יחידות)(?=\s|$)/.exec((product && product.name) || '');
-    const k = has && has.unit === 'unit' && has.qty > 1 ? has.qty : inName && Number(inName[1]) > 1 ? Number(inName[1]) : 1;
+    // (A bag of pitas or rolls that does not say how many: the usual bag,
+    // 10 pitas, 6 rolls; 2026-12-18: 10 pitas were priced as 10 bags, ₪119.)
+    const bag = /(^|\s)פיתות(\s|$)/.test((product && product.name) || '') ? 10 : /(^|\s)לחמניות(\s|$)/.test((product && product.name) || '') ? 6 : 1;
+    const k = has && has.unit === 'unit' && has.qty > 1 ? has.qty : inName && Number(inName[1]) > 1 ? Number(inName[1]) : bag;
     return Math.max(1, Math.min(99, k > 1 ? Math.ceil(n / k - 0.05) : Math.round(n)));
   }
   if (!unit) return Math.max(1, Math.min(99, Math.round(n)));
