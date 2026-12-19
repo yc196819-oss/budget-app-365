@@ -606,6 +606,8 @@ const GENERIC = [
   [/^גבינה לבנה (\d+%)$/, 'גבינה $1'], [/^גבינה לבנה$/, 'גבינה 5%'], [/^(שוקולד למריחה|שוקולד ממרח)$/, 'ממרח שוקולד'],
   [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
+// Words people often spell otherwise than the chains do.
+const SPELLING = { 'קטשאפ': 'קטשופ', 'קטצ\'ופ': 'קטשופ', 'קאטשופ': 'קטשופ', 'מיונייז': 'מיונז', 'מיונס': 'מיונז', 'דיאודורנט': 'דאודורנט', 'קורנפלייקס': 'קורנפלקס', 'טונא': 'טונה', 'שוקולאד': 'שוקולד', 'ספאגטי': 'ספגטי', 'מינרליים': 'מינרל', 'מינרלים': 'מינרל' };
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // The package a bare word means, when the chains sell several: "ביצים" is a
 // tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
@@ -637,7 +639,8 @@ export function plainName(name) {
 export function searchTerm(name, { plainOnly = false } = {}) {
   // Nuts and seeds as the bins are labeled: "אגוזי מלך" is sold as "אגוז
   // מלך", "גרעיני אבטיח" as "גרעין אבטיח" (and the search finds both).
-  const n = plainName(name).replace(/^אגוזי(?=\s)/, 'אגוז').replace(/^גרעיני(?=\s)/, 'גרעין')
+  // (A word misspelled the way people often write it, as the chains write it.)
+  const n = plainName(name).split(' ').map((w) => SPELLING[w] || w).join(' ').replace(/^אגוזי(?=\s)/, 'אגוז').replace(/^גרעיני(?=\s)/, 'גרעין')
     // Cups as the chains write them, either way: "שתיה", "שתייה" or
     // "לשתייה" (the search finds a name with any; 2026-12-17 receipt).
     .replace(/(\S\s)ל?שתי(?:י)?ה(?=\s|$)/, '$1שתי');
@@ -676,6 +679,15 @@ export function looser(term) {
   // it is dropped.
   const last = w[w.length - 1] || '';
   if (w.length >= 3 && [...last].length >= 7 && !/\d/.test(last)) return [...w.slice(0, -1), [...last].slice(0, 4).join('')].join(' ');
+  // A plural the chains write in the single ("יוגורטים" is sold as "יוגורט",
+  // "פיתות" as "פיתה"): each long word without its plural ending, and paper
+  // as the chains shorten it ("נ.טואלט").
+  // (Only one plural word: "עוגיות שוקולדיות" is a kind and its adjective,
+  // and the two cut together find nothing better.)
+  const isPlural = (w) => w.length >= 5 && /[\u0590-\u05FF](?:ים|ות)$/.test(w);
+  const one = t.split(' ').filter(isPlural).length > 1 ? t : t.split(' ').map((w) => (isPlural(w) ? w.slice(0, -2).replace(/יי$/, 'י') : w)).join(' ')
+    .replace(/(^|\s)נייר\s+(?=(טואלט|מגבת|סופג)(\s|$))/, '$1');
+  if (one !== t && one.split(' ').every((w) => w.length >= 2)) return one;
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
