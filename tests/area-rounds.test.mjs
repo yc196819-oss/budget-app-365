@@ -168,3 +168,28 @@ test('round 10 (together, the "Ohayon" couple): the rent of the same sum is not 
   assert.equal(findPurchase(card, [...txs, near, sofa]).id, 'sofa', 'a word from the title wins over an exact sum');
   assert.equal(findPurchase(card, [...txs, near]).id, 'near');
 });
+
+import { detectTrips, placeOf } from '../public/app/src/domain/trips.js';
+
+test('round 11 (trips, the "Dahan-Elkayam" family): a Saturday at the mall is not a trip to the US', () => {
+  const mall = [
+    { id: 'm1', type: 'expense', amount: 240, tx_date: '2026-11-06', description: 'TOYS R US' },
+    { id: 'm2', type: 'expense', amount: 180, tx_date: '2026-11-06', description: 'FOX HOME' },
+    { id: 'm3', type: 'expense', amount: 320, tx_date: '2026-11-07', description: 'CASTRO' },
+    { id: 'm4', type: 'expense', amount: 60, tx_date: '2026-11-07', description: 'PLUG IN' }
+  ];
+  // Before: "חופשה בארה״ב 2026", 4 lines.
+  assert.deepEqual(detectTrips(mall), []);
+  assert.equal(placeOf({ description: 'DO IT' }), null);
+  // Real places with the same codes still count.
+  assert.equal(placeOf({ description: 'WALMART ORLANDO US' }), 'ארה״ב');
+  assert.equal(placeOf({ description: 'CARREFOUR MILANO IT' }), 'איטליה');
+  assert.equal(placeOf({ description: 'MEGA IMAGE RO' }), 'רומניה');
+  const trip = detectTrips([
+    { id: 'a', type: 'expense', amount: 300, tx_date: '2026-10-01', description: 'TARGET ORLANDO US' },
+    { id: 'b', type: 'expense', amount: 120, tx_date: '2026-10-02', description: 'DENNYS KISSIMMEE US' },
+    { id: 'c', type: 'expense', amount: 80, tx_date: '2026-10-03', description: 'PUBLIX MARKET US' }
+  ]);
+  assert.equal(trip.length, 1);
+  assert.equal(trip[0].country, 'ארה״ב');
+});
