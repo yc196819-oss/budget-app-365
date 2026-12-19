@@ -453,6 +453,9 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // the wrong one or mislabeled, never a fair price for it.
   const kind = fresh && !cooked ? produceOf(what) : null;
   const ceiling = kind ? kind.max : null;
+  // The word it is named for ("בשר בקר טחון": בקר, as the chains name it
+  // after the "בשר" label), compared with each product's.
+  const lead0 = leadWords(qWords)[0] || qWords[0];
   const scored = products.map((p) => {
     // Another fresh food that starts the same ("תפוח אדמה" for "תפוחים",
     // "בצל ירוק" for "בצל") is not it.
@@ -466,7 +469,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     // and only what is named for it first ("תפוחים ירוקים", not "סיידר תפוחים").
     // One sold by the piece or the bunch (a head of garlic, coriander) is
     // fine too; a small pack by weight is not.
-    const pack = byWeight && ((sz && !(sz.unit === 'kg' && sz.qty >= 0.9) && !(sz.unit === 'unit' && sz.qty <= 1)) || !hit(qWords[0], leadWords(words(p.name)).slice(0, 1)));
+    const pack = byWeight && ((sz && !(sz.unit === 'kg' && sz.qty >= 0.9) && !(sz.unit === 'unit' && sz.qty <= 1)) || !hit(lead0, leadWords(words(p.name)).slice(0, 1)));
     // (A pack of fruit or vegetables is left out: no plain one means "sold
     // by weight", not a cake that has apples in its name.)
     const odd = special(p.name, query);
@@ -568,6 +571,12 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   const h0 = maybe.length ? maybe[0].h : 1;
   const plainMaybe = maybe.length && maybe[0].plain ? near.filter((x) => x.plain && unknownKashrut(x.p) && (h0 === 1 || hintFits(x.p, pref))).map((x) => x.p) : null;
   if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), plain: plainMaybe, hint: maybe[0].h === 0 };
+  // Only products known to have another kashrut: still priced, marked
+  // "another kashrut" for the person to see (a list never stays without a
+  // price; 2026-12-19). Never one known not to be kosher; strict households
+  // wait for their own choice instead.
+  const other = strict ? [] : close.filter((x) => { const c = certOf(x.p); return !c || c.cert !== NOT_KOSHER; }).sort(byPrice);
+  if (other.length) return { query, status: 'other', pick: other[0].p, options, pool: other.map((x) => x.p) };
   return { query, status: 'unsure', pick: null, options, pool: [] };
 }
 // Nobody said what kashrut it has (not "another kashrut", not "not kosher").
@@ -596,7 +605,7 @@ const AS_SOLD = [
 // family buys for them, so they get a price: "שתייה קלה" is a bottle of cola,
 // "דג לשבת" a tilapia fillet, "סלטים מוכנים" a tub of hummus salad.
 const GENERIC = [
-  [/^(עוף|עוף לשבת|חלקי עוף|עוף חלקים)$/, 'כרעיים עוף'], [/^(דג|דגים|דג לשבת|דגים לשבת)$/, 'פילה אמנון'],
+  [/^(עוף|עוף לשבת|חלקי עוף|עוף חלקים|נתחי עוף)$/, 'כרעיים עוף'], [/^(דג|דגים|דג לשבת|דגים לשבת)$/, 'פילה אמנון'],
   [/^(סלטים|סלטים מוכנים|סלט מוכן)$/, 'סלט חומוס'], [/^(יין לקידוש|יין קידוש|יין לשבת)$/, 'יין אדום מתוק'], [/^(שתייה|שתיה|שתייה קלה|שתיה קלה|משקה קל|משקאות קלים)$/, 'קולה 1.5 ליטר'],
   [/^(פירות|פירות העונה|פרי)$/, 'תפוחים'], [/^(ירקות|ירקות לסלט)$/, 'עגבניות'],
   [/^(בשר לצלי|בשר לצלייה|בשר לצליה|בשר לשבת)$/, 'צלי כתף'], [/^(עוגה פרווה|עוגה לשבת)$/, 'עוגת שיש'], [/^(מעדנים|מעדן)$/, 'מעדן חלב'],
@@ -619,7 +628,7 @@ const GENERIC = [
   // ₪69 a kilo); vanilla for baking is the vanilla sugar; pickles are
   // "מלפפון חמוץ"; frozen berries "מיקס פירות יער". 2026-12-18, round 9.)
   [/^לבנה$/, 'לאבנה'], [/^וניל$/, 'סוכר וניל'], [/^חמוצים$/, 'מלפפון חמוץ'], [/^פירות יער (קפואים|מוקפאים)$/, 'מיקס פירות יער'],
-  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
+  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון|בשר|בשר בקר)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
 // Words people often spell otherwise than the chains do.
 const SPELLING = { 'קטשאפ': 'קטשופ', 'קטצ\'ופ': 'קטשופ', 'קאטשופ': 'קטשופ', 'מיונייז': 'מיונז', 'מיונס': 'מיונז', 'דיאודורנט': 'דאודורנט', 'קורנפלייקס': 'קורנפלקס', 'טונא': 'טונה', 'שוקולאד': 'שוקולד', 'ספאגטי': 'ספגטי', 'מינרליים': 'מינרל', 'מינרלים': 'מינרל' };
@@ -1024,7 +1033,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         lines.push({ id: c.id, product: byKg.product, price: byKg.paid, cost: byKg.d.cost, promo: byKg.d.promo, other: byKg.d.other, swap: false, ...(byKg.product !== c.pick ? { cheaper: true } : {}) });
         continue;
       }
-      const cheap = !c.byWeight && (c.status === 'auto' || c.status === 'unverified') && cheapestPlain(c, chain, q, now, clubs);
+      const cheap = !c.byWeight && (c.status === 'auto' || c.status === 'unverified' || c.status === 'other') && cheapestPlain(c, chain, q, now, clubs);
       if (cheap) {
         // (counted for the picked size, as a swap is)
         const counted = Math.round(cheap.per * 100) / 100 * q;

@@ -253,7 +253,7 @@ test('prices: the household picks the certifiers it relies on once, then every i
   // Eggs: nobody marked the kashrut yet: priced, marked "not verified", and
   // the household can say what the package shows.
   const eggs = page.locator('.price-item', { hasText: 'ביצים' }).first();
-  assert.match(await eggs.textContent(), /ביצים L 12.*כשרות לא אומתה/);
+  assert.match(await eggs.textContent(), /ביצים L 12.*כשרות לא ידועה/);
   assert.match(await page.locator('.pp-note-k').textContent(), /מוצר אחד.*לבדוק את החותמת/);
   await eggs.locator('.pp-row-h').click();
   assert.equal(await eggs.locator('.price-vote .chip').count(), 0, 'the certifiers stay closed until asked');
