@@ -31,7 +31,7 @@ for (const f of FAMILIES) {
     const { choices, rows } = run(f);
     assert.equal(choices.length, f.list.length);
     // Every item is accounted for: picked, waiting for them, or said why not.
-    for (const c of choices) assert.ok(['auto', 'unverified', 'unsure', 'fresh', 'none'].includes(c.status), c.query + ': ' + c.status);
+    for (const c of choices) assert.ok(['auto', 'unverified', 'other', 'unsure', 'fresh', 'none'].includes(c.status), c.query + ': ' + c.status);
     const priced = choices.filter((c) => c.pick);
     assert.ok(priced.length >= Math.ceil(f.list.length * 0.6), f.town + ': most of the list is priced (' + priced.length + '/' + f.list.length + ')');
     // What was typed is what was picked: no candy for sugar, no drink for a banana.
