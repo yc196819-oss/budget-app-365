@@ -58,7 +58,7 @@ function finishEntrances(main) {
   for (const a of main.getAnimations({ subtree: true })) {
     const t = a.effect && a.effect.getTiming();
     // CSS entrances only: loops keep going, and transitions answer a press.
-    if (a.animationName && t && t.iterations !== Infinity) a.finish();
+    if (a.animationName && a.animationName !== 'landed' && t && t.iterations !== Infinity) a.finish();
   }
 }
 function revisitScreen(main) {
