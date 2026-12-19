@@ -665,12 +665,6 @@ export function looser(term) {
     .replace(/\s+/g, ' ').trim();
   n = searchTerm(n, { plainOnly: true });
   if (n && n !== t) return n;
-  // A plural the chains write in the single ("יוגורטים" is sold as "יוגורט",
-  // "פיתות" as "פיתה"): each long word without its plural ending, and paper
-  // as the chains shorten it ("נ.טואלט").
-  const one = t.split(' ').map((w) => (w.length >= 5 && /[\u0590-\u05FF](?:ים|ות)$/.test(w) ? w.slice(0, -2).replace(/יי$/, 'י') : w)).join(' ')
-    .replace(/(^|\s)נייר\s+(?=(טואלט|מגבת|סופג)(\s|$))/, '$1');
-  if (one !== t && one.split(' ').every((w) => w.length >= 2)) return one;
   // A colour the chains do not write ("פלפל אדום יבש חריף" is sold as
   // "פלפל חריף יבש"), before the last word.
   const plain = t.split(' ').filter((w) => !/^(אדום|אדומה|ירוק|ירוקה|צהוב|צהובה|כתום|כתומה|סגול|סגולה|לבן|לבנה)$/.test(w));
@@ -685,6 +679,15 @@ export function looser(term) {
   // it is dropped.
   const last = w[w.length - 1] || '';
   if (w.length >= 3 && [...last].length >= 7 && !/\d/.test(last)) return [...w.slice(0, -1), [...last].slice(0, 4).join('')].join(' ');
+  // A plural the chains write in the single ("יוגורטים" is sold as "יוגורט",
+  // "פיתות" as "פיתה"): each long word without its plural ending, and paper
+  // as the chains shorten it ("נ.טואלט").
+  // (Only one plural word: "עוגיות שוקולדיות" is a kind and its adjective,
+  // and the two cut together find nothing better.)
+  const isPlural = (w) => w.length >= 5 && /[\u0590-\u05FF](?:ים|ות)$/.test(w);
+  const one = t.split(' ').filter(isPlural).length > 1 ? t : t.split(' ').map((w) => (isPlural(w) ? w.slice(0, -2).replace(/יי$/, 'י') : w)).join(' ')
+    .replace(/(^|\s)נייר\s+(?=(טואלט|מגבת|סופג)(\s|$))/, '$1');
+  if (one !== t && one.split(' ').every((w) => w.length >= 2)) return one;
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
