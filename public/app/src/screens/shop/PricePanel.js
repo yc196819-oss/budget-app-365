@@ -32,7 +32,7 @@ function Kosher({ p }) {
     return html`<span class=${'kosher ' + (fits ? 'kosher-fits' : 'kosher-other')}>${c.cert}${fits ? ' · מתאים לכם' : ' · לא ברשימה שלכם'} <small>(${who})</small></span>`;
   }
   const hint = certFromText(p.name);
-  return html`<span class="kosher kosher-unknown">כשרות לא אומתה${hint ? ' · בשם כתוב: ' + hint : ' · לבדוק על האריזה'}</span>`;
+  return html`<span class="kosher kosher-unknown">כשרות לא ידועה${hint ? ' · בשם כתוב: ' + hint : ' · לבדוק על האריזה'}</span>`;
 }
 // "What does the package say?": one tap, and it helps every family.
 // Closed until tapped: a list of products does not show twelve buttons under
@@ -387,7 +387,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
   // When most of the list is not verified yet, the note above says it once
   // instead of a tag on every line.
   const quietK = unverified > choices.length / 2;
-  const STATE = { auto: 'נבחר לבד', chosen: 'בחרתם', unverified: 'כשרות לא אומתה', unsure: 'בחרו מוצר', fresh: 'במשקל: לא בהשוואה' };
+  const STATE = { auto: 'נבחר לבד', chosen: 'בחרתם', unverified: 'כשרות לא ידועה', other: 'כשרות אחרת', unsure: 'בחרו מוצר', fresh: 'במשקל: לא בהשוואה' };
   return html`<section class="card stack price-panel">
     ${head}
     ${ask}
@@ -441,7 +441,7 @@ export function PricePanel({ hid, items, receipts = [], onClose, onPicked, guest
           <${Photo} p=${p} name=${item.name} />
           <span class="pp-row-t"><b>${item.name}${item.qty ? html` <small class="shop-qty">${item.qty}</small>` : ''}</b>
             <small class="muted">${p ? p.name + (sizeText(sizeOfProduct(p)) ? ' · ' + sizeText(sizeOfProduct(p)) : '') : c.status === 'fresh' ? 'פירות, ירקות ובשר נמכרים במשקל, במחיר של הסניף' : looking ? 'מחפשים…' : queued ? 'עוד לא בקטלוג: נוסיף בקרוב' : c.status === 'unsure' ? 'יש מוצרים, אבל לא בכשרות שבחרתם' : 'לא נמצא מחיר'}</small>
-            <span class="pp-tags">${p && !kashrutFree(p) && certOf(p) && html`<span class=${'pp-tag t-cert' + (MINE.includes(certOf(p).cert) ? ' fits' : '')}>${certOf(p).cert}</span>`}${c.status !== 'auto' && !(c.status === 'unverified' && quietK) ? html`<span class=${'pp-tag t-' + c.status}>${STATE[c.status] || 'אין מחיר'}</span>` : ''}${at && at.swap && !at.otherSize && html`<span class="pp-tag t-swap">מוצר דומה ב${shown.name}</span>`}${at && at.otherSize && html`<span class="pp-tag t-swap">גודל אחר: ${sizeText(sizeOfProduct(at.product))}</span>`}${at && !at.product && c.pick && html`<span class="pp-tag t-miss">אין ב${shown.name}</span>`}${at && at.promo && html`<span class="pp-tag t-deal">מבצע: ${promoText(at.promo, at.price)}</span>`}${at && !at.promo && at.other && html`<span class="pp-tag t-deal-off">${offText(at.other)}</span>`}${paid && html`<span class="pp-tag t-paid">שילמתם ${fmt(paid.price)}${paid.store ? ' ב' + paid.store : ''}</span>`}</span></span>
+            <span class="pp-tags">${p && !kashrutFree(p) && certOf(p) && html`<span class=${'pp-tag t-cert' + (MINE.includes(certOf(p).cert) ? ' fits' : '')}>${certOf(p).cert}</span>`}${c.status !== 'auto' && !(c.status === 'unverified' && quietK && aisleOf(c.query) !== 'meat') ? html`<span class=${'pp-tag t-' + c.status}>${STATE[c.status] || 'אין מחיר'}</span>` : ''}${at && at.swap && !at.otherSize && html`<span class="pp-tag t-swap">מוצר דומה ב${shown.name}</span>`}${at && at.otherSize && html`<span class="pp-tag t-swap">גודל אחר: ${sizeText(sizeOfProduct(at.product))}</span>`}${at && !at.product && c.pick && html`<span class="pp-tag t-miss">אין ב${shown.name}</span>`}${at && at.promo && html`<span class="pp-tag t-deal">מבצע: ${promoText(at.promo, at.price)}</span>`}${at && !at.promo && at.other && html`<span class="pp-tag t-deal-off">${offText(at.other)}</span>`}${paid && html`<span class="pp-tag t-paid">שילמתם ${fmt(paid.price)}${paid.store ? ' ב' + paid.store : ''}</span>`}</span></span>
           <span class="pp-row-p">${(() => { const n = qtyOf(c); const one = at && at.price ? at.price : c.pick && bestPrice(c.pick) ? bestPrice(c.pick).price : null; const where = !(at && at.price) && c.pick && bestPrice(c.pick) ? bestPrice(c.pick).chainName : '';
             // With a deal counted: what the line costs in it, the regular price struck out.
             const line = at && at.cost != null ? at.cost : one * n;

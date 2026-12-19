@@ -46,7 +46,11 @@ test('the family\'s certifiers decide what is chosen by itself; non-food needs n
   assert.equal(u.status, 'unverified');
   assert.equal(u.pick.barcode, '4');
   assert.equal(choose('חלב 3%', [b, unknown], mine, { strict: true }).status, 'unsure');
-  assert.equal(choose('חלב 3%', [b, c], mine).status, 'unsure', 'only other or no kashrut: nothing picked');
+  // Only another kashrut: still priced, marked so (never "not kosher").
+  const o = choose('חלב 3%', [b, c], mine);
+  assert.equal(o.status, 'other');
+  assert.equal(o.pick.barcode, b.barcode);
+  assert.equal(choose('חלב 3%', [c], mine).status, 'unsure', 'only "not kosher": nothing picked');
   // Non-food: chosen at any certifier.
   assert.ok(nonFood({ name: 'נוזל כלים לימון 750 מ"ל' }));
   assert.ok(!nonFood({ name: 'לימון' }));

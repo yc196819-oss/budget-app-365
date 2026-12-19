@@ -2026,7 +2026,7 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 .pp-row-p small { font-size: 11.5px; }
 .pp-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .pp-tag { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); color: var(--muted); }
-.pp-tag.t-unverified { border-color: var(--warn); color: var(--warn); }
+.pp-tag.t-unverified, .pp-tag.t-other { border-color: var(--warn); color: var(--warn); }
 .pp-tag.t-unsure { background: var(--warn-tint); border-color: transparent; color: var(--warn); }
 .pp-tag.t-chosen { color: var(--text); }
 .pp-tag.t-swap { border-style: dashed; }
@@ -2102,8 +2102,8 @@ button.shop-qty.none { background: transparent; color: var(--muted); }
 @media (max-width: 520px) { .pp-big { font-size: 38px; } .pp-bar { grid-template-columns: minmax(70px, 7rem) 1fr auto; } }
 .pp-tag.t-cert { border-color: transparent; background: var(--surface-2); }
 .pp-tag.t-cert.fits { background: var(--income-tint); color: var(--income); }
-.pp-tag.t-unverified { border-color: transparent; background: var(--surface-2); color: var(--muted); padding-inline-start: 7px; }
-.pp-tag.t-unverified::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-inline-end: 5px; vertical-align: 1px; }
+.pp-tag.t-unverified, .pp-tag.t-other { border-color: transparent; background: var(--surface-2); color: var(--muted); padding-inline-start: 7px; }
+.pp-tag.t-unverified::before, .pp-tag.t-other::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-inline-end: 5px; vertical-align: 1px; }
 .shop-prices-cta { position: relative; overflow: hidden; color: #FBF4EA; border: 0; background: radial-gradient(120% 130% at 100% 0, #5a3412 0, #2a1d14 55%, #17110c 100%); box-shadow: 0 12px 28px rgba(40, 24, 10, .22); }
 .shop-prices-cta b { font-family: var(--font-display); font-size: 20px; }
 .shop-prices-cta .muted { color: #FBF4EAc0; }
