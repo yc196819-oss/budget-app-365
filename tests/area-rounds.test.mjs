@@ -193,3 +193,17 @@ test('round 11 (trips, the "Dahan-Elkayam" family): a Saturday at the mall is no
   assert.equal(trip.length, 1);
   assert.equal(trip[0].country, 'ארה״ב');
 });
+
+import { authErrorText } from '../public/app/src/domain/authErrors.js';
+
+test('round 13 (auth, the new user "Dana"): sign-in errors in plain Hebrew, by code or by message', () => {
+  assert.equal(authErrorText({ code: 'invalid_credentials', message: 'Invalid login credentials' }, 'x').text, 'האימייל או הסיסמה לא נכונים');
+  assert.equal(authErrorText({ message: 'Email not confirmed' }, 'x').unconfirmed, true);
+  // Before these all said "ההרשמה נכשלה. נסו שוב." with no reason.
+  assert.match(authErrorText({ code: 'weak_password', message: 'Password should be at least 6 characters.' }, 'x').text, /חלשה/);
+  assert.match(authErrorText({ message: 'Unable to validate email address: invalid format' }, 'x').text, /לא נראית תקינה/);
+  assert.match(authErrorText({ message: 'Email rate limit exceeded' }, 'x').text, /חכו כמה דקות/);
+  assert.match(authErrorText({ message: 'For security purposes, you can only request this after 45 seconds.' }, 'x').text, /חכו דקה/);
+  assert.match(authErrorText({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' }, 'x').text, /אין חיבור/);
+  assert.equal(authErrorText({ message: 'something new' }, 'ההרשמה נכשלה. נסו שוב.').text, 'ההרשמה נכשלה. נסו שוב.');
+});
