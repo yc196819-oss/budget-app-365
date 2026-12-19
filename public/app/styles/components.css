@@ -2809,3 +2809,10 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .fx-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .fx-amt .fx-change { font-size: 12px; }
 .row.fx-on { background: var(--accent-tint); border-radius: var(--radius-s); }
+
+/* ═══ the opening picture before the app's code arrives (boot.js) ═══ */
+.boot.boot-art { animation: none; }
+.boot-art .splash { display: none; }
+.boot-art.is-on .splash { display: flex; }
+.boot-art.is-on .boot-fallback { display: none; }
+.boot-art .boot-fallback { animation: pulse 1.4s ease-in-out infinite; }

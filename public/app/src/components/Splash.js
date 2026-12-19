@@ -8,7 +8,7 @@ import { readLocal, writeLocal } from '../lib/storage.js';
 // opening. With reduced motion the finished picture shows at once.
 
 export const ARTS = ['house', 'plant', 'wallet'];
-const LINES = {
+export const LINES = {
   house: 'מסדרים את הבית…',
   plant: 'החיסכון שלכם צומח…',
   wallet: 'עוד רגע…'
@@ -26,6 +26,9 @@ let chosen = null;
 // carries on from where it was instead of starting over.
 let firstShown = null;
 function art() {
+  // The page's own opening screen (boot.js) already picked one: keep it, so
+  // the picture carries on when the app takes over.
+  if (!chosen && typeof window !== 'undefined' && PICS[window.__splashArt]) chosen = window.__splashArt;
   if (!chosen) {
     chosen = nextArt(readLocal('splash:last', ''));
     writeLocal('splash:last', chosen);
@@ -81,7 +84,7 @@ function Wallet() {
   </svg>`;
 }
 
-const PICS = { house: House, plant: Plant, wallet: Wallet };
+export const PICS = { house: House, plant: Plant, wallet: Wallet };
 
 export function Splash({ label = 'טוען…', which }) {
   const a = which && PICS[which] ? which : art();
@@ -90,6 +93,9 @@ export function Splash({ label = 'טוען…', which }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !el.getAnimations || !document.timeline) return;
+    // The page drew the picture before the app's code arrived (boot.js):
+    // carry on from that moment instead of starting over.
+    if (firstShown === null && typeof window.__bootT === 'number') firstShown = window.__bootT;
     if (firstShown === null) { firstShown = document.timeline.currentTime; return; }
     for (const anim of el.getAnimations({ subtree: true })) {
       try { anim.startTime = firstShown; } catch (_e) { /* not every browser allows it */ }
