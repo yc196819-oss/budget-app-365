@@ -64,8 +64,10 @@ export function StoreMode({ items, onToggle, onFinish, onClose, onAdd = null }) 
     e.preventDefault();
     const list = parseItems(text);
     if (!list.length) return;
+    const was = text;
     setText('');
-    await onAdd(list);
+    // (No reception in the aisle: what was typed comes back, to try again.)
+    if ((await onAdd(list)) === false) setText((now) => now || was);
   };
   const at = (i) => String(i.created_at || '');
   const groups = grouped(items).map((g) => ({ ...g, items: [...g.items].sort((x, y) => at(x).localeCompare(at(y)) || String(x.id).localeCompare(String(y.id))) }));
