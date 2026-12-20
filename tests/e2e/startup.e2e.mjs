@@ -66,8 +66,25 @@ test('signing out removes the data kept on the device', async () => {
   await page.close();
 });
 
-test('a new version reaches an app that stays open: the page loads it by itself, without closing the app', async () => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+// The phone leaves the app and comes back after `minutes` (a fake clock jump).
+async function leaveAndReturn(page, minutes) {
+  await page.evaluate((ms) => {
+    window.__vis = 'hidden';
+    if (!window.__visPatched) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis });
+      window.__visPatched = true;
+    }
+    document.dispatchEvent(new Event('visibilitychange'));
+    const real = Date.now.bind(Date);
+    const shift = (window.__shift || 0) + ms;
+    window.__shift = shift;
+    Date.now = () => real() + shift;
+    window.__vis = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, minutes * 60 * 1000);
+}
+
+async function openWithWorker(context) {
   const page = await context.newPage();
   await mockSupabase(page, makeFakeDb());
   await signIn(page, server.base);
@@ -79,20 +96,44 @@ test('a new version reaches an app that stays open: the page loads it by itself,
   await page.waitForSelector('.hero');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.evaluate(() => { window.__sameLoad = true; });
-  const before = await page.evaluate(async () => caches.keys());
-  // A deploy: the worker file changes on the server (put back right after).
+  return page;
+}
+
+// A deploy: the worker file changes on the server (put back right after).
+async function withDeploy(fn) {
   const fs = await import('node:fs');
   const file = new URL('../../public/sw.js', import.meta.url);
   const original = fs.readFileSync(file, 'utf8');
   try {
     // Any change to the app's files gives the worker a new version by itself.
     fs.writeFileSync(file, original + '\n// a new deploy\n');
-    // The person comes back to the app from the background.
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await page.waitForFunction(() => !window.__sameLoad, null, { timeout: 15000 });
+    await fn();
   } finally {
     fs.writeFileSync(file, original);
   }
+}
+
+test('a quick look at another app: coming back does not reload the app, even after a deploy', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await openWithWorker(context);
+  await withDeploy(async () => {
+    // Five quick trips out (a call, a message), 1 minute each.
+    for (let i = 0; i < 5; i++) { await leaveAndReturn(page, 1); await page.waitForTimeout(600); }
+    await page.waitForTimeout(3000);
+  });
+  assert.equal(await page.evaluate(() => window.__sameLoad === true), true, 'the same page, not reloaded');
+  await context.close();
+});
+
+test('a new version reaches an app that stays open: after a long break it loads by itself', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await openWithWorker(context);
+  const before = await page.evaluate(async () => caches.keys());
+  await withDeploy(async () => {
+    // The person comes back to the app after 31 minutes in the background.
+    await leaveAndReturn(page, 31);
+    await page.waitForFunction(() => !window.__sameLoad, null, { timeout: 15000 });
+  });
   await page.waitForSelector('.hero');
   const after = await page.evaluate(async () => caches.keys());
   assert.ok(after.some((k) => /^budget-app-[0-9a-f]{12}$/.test(k) && !before.includes(k)), 'running on the new version: ' + after.join());
