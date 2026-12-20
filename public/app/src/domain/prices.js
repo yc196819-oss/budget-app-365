@@ -436,8 +436,10 @@ export function notBasic(name, query) {
 // nothing is confirmed for their kashrut, the cheapest product whose kashrut
 // nobody marked yet is priced, marked "unverified" for the person to check
 // (one whose name speaks of a certifier they rely on comes first); a product
-// known to have another kashrut is never picked. With `strict`, only
-// confirmed products are picked, and the item waits for the person instead.
+// known to have another kashrut is picked only when nothing else is there
+// ("other"). `strict` (the family asked for verified kashrut only) no longer
+// leaves a line without a price (2026-12-20): such lines are priced the same
+// way and the screen marks them strongly, "not in your certifiers".
 // `pool`: the products that may stand for this item at a chain that does not
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
@@ -566,7 +568,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // everywhere). Only when the pick is plain itself.
   const plainOf = (xs) => (xs[0] && xs[0].plain ? near.filter((x) => x.plain && xs.includes(x)).map((x) => x.p) : null);
   if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max, g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
-  const maybe = strict ? [] : close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
+  const maybe = close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
   // (Here too the chain's own cheapest plain one stands for a plain pick, of
   // the same standing: nobody marked its kashrut either, and a name that
   // speaks of their certifier only for such a pick. 2026-12-18 receipt:
@@ -576,9 +578,8 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), plain: plainMaybe, hint: maybe[0].h === 0 };
   // Only products known to have another kashrut: still priced, marked
   // "another kashrut" for the person to see (a list never stays without a
-  // price; 2026-12-19). Never one known not to be kosher; strict households
-  // wait for their own choice instead.
-  const other = strict ? [] : close.filter((x) => { const c = certOf(x.p); return !c || c.cert !== NOT_KOSHER; }).sort(byPrice);
+  // price; 2026-12-19). Never one known not to be kosher.
+  const other = close.filter((x) => { const c = certOf(x.p); return !c || c.cert !== NOT_KOSHER; }).sort(byPrice);
   if (other.length) return { query, status: 'other', pick: other[0].p, options, pool: other.map((x) => x.p) };
   return { query, status: 'unsure', pick: null, options, pool: [] };
 }

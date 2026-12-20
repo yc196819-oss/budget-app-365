@@ -30,6 +30,6 @@ test('only another kashrut: still priced and marked, never "not kosher"', () => 
   assert.equal(c.status, 'other');
   assert.equal(c.pick.barcode, '3');
   const [s] = chooseAll([{ id: 1, name: 'פילה סלמון' }], { 'פילה סלמון': [other] }, mine, { strict: true });
-  assert.equal(s.status, 'unsure', 'a strict family still chooses itself');
-  assert.equal(s.pick, null);
+  assert.equal(s.status, 'other', 'a strict family gets the price too; the screen marks it');
+  assert.equal(s.pick.barcode, '3');
 });

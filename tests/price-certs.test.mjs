@@ -41,11 +41,11 @@ test('the family\'s certifiers decide what is chosen by itself; non-food needs n
   assert.equal(r.status, 'auto');
   assert.equal(r.pick.barcode, '1', 'the cheapest they rely on, though others are cheaper');
   // Nothing confirmed: the unknown one is priced, marked unverified (never
-  // the one known to have another kashrut); strict households wait instead.
+  // the one known to have another kashrut); strict households too.
   const u = choose('חלב 3%', [b, unknown], mine);
   assert.equal(u.status, 'unverified');
   assert.equal(u.pick.barcode, '4');
-  assert.equal(choose('חלב 3%', [b, unknown], mine, { strict: true }).status, 'unsure');
+  assert.equal(choose('חלב 3%', [b, unknown], mine, { strict: true }).status, 'unverified', 'strict: priced the same, the screen marks it');
   // Only another kashrut: still priced, marked so (never "not kosher").
   const o = choose('חלב 3%', [b, c], mine);
   assert.equal(o.status, 'other');
