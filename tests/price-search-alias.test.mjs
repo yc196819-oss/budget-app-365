@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 test('jelly powder is searched as the chains name it, a dessert by its brand when nothing else is found', async () => {
   const { searchTerm, looser } = await import('../public/app/src/domain/prices.js');
-  assert.equal(searchTerm("אבקת ג'לי"), 'גלי בטעם');
-  assert.equal(searchTerm('אבקת ג׳לי'), 'גלי בטעם');
+  assert.equal(searchTerm("אבקת ג'לי"), "ג'לי בטעם");
+  assert.equal(searchTerm('אבקת ג׳לי'), "ג'לי בטעם");
   assert.equal(looser('מעדן גמדים'), 'גמדים');
 });

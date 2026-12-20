@@ -613,8 +613,9 @@ const GENERIC = [
   // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
   // (Pineapple in a can is sold as "אננס חתוך במיץ" or "אננס בסירופ".)
   [/^אננס (בקופס[הא]|משומר|בפחית|בשימורים|שימורים)$/, 'אננס במיץ'],
-  // (Jelly powder is sold as "גלי בטעם תות", without the geresh or "אבקת".)
-  [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, 'גלי בטעם'],
+  // (Jelly powder is sold as "ג'לי בטעם פטל", without "אבקת"; with the geresh,
+  // or "גלי" also finds ice cream (גלידת) and coconut rolls (גליליות).)
+  [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, "ג'לי בטעם"],
   // (Dish soap is "נוזל כלים" at the chains; tinned corn "תירס מתוק".)
   [/^(סבון כלים|סבון לכלים)$/, 'נוזל כלים'], [/^חלב (סויה|שקדים|שיבולת שועל|אורז|קוקוס)$/, 'משקה $1'], [/^תירס (שימורים|בשימורים|בקופסה|קופסה|משומר|בפחית|פחית)$/, 'תירס מתוק'],
   // (White cheese is "גבינה 5% תנובה" at the chains, without "לבנה": "גבינה
