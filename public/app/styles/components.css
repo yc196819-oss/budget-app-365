@@ -126,7 +126,7 @@
 .att-main { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .att-main b { font-size: 15px; }
 .att-main span { font-size: 13px; line-height: 1.5; color: var(--muted); }
-.att-btn { align-self: flex-start; margin-top: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--surface-2); color: var(--tone); font-weight: 800; font-size: 13px; }
+.att-btn { align-self: flex-start; margin-top: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--surface-2); color: var(--tone); font-weight: 800; font-size: 13px; }
 .up-date { width: 44px; flex-shrink: 0; font-size: 13px; font-weight: 800; color: var(--muted); }
 .where { display: flex; flex-direction: column; gap: 12px; color: var(--text); text-decoration: none; }
 .where svg { transform: scaleX(-1); color: var(--muted); }
