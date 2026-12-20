@@ -138,6 +138,12 @@ async function shufersal(fetchFn, avoid = null) {
 
 // The shared site: logged in by name; then its files can be listed (by
 // kind) and taken.
+// The shared site renames the files it closes (2026-12-20: over Shabbat every
+// file became "...gz.locked", in a packed form we cannot read; at night only
+// those were there, and 12 chains loaded 0 products with no error). A closed
+// file is never taken; with only closed ones the chain has "no files" and is
+// tried again later.
+const locked = (name) => /\.locked$/i.test(String(name || ''));
 async function cerberusSession(fetchFn, chain) {
   const jar = new Map();
   const keep = (r) => { for (const c of (r.headers.getSetCookie ? r.headers.getSetCookie() : [])) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar.set(kv.slice(0, i), kv.slice(i + 1)); } };
@@ -152,7 +158,7 @@ async function cerberusSession(fetchFn, chain) {
   return {
     list: async (kind) => {
       const dir = await call('/file/json/dir', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ sEcho: '1', iColumns: '5', iDisplayStart: '0', iDisplayLength: '100000', sSearch: kind, cd: chain.dir || '/', csrftoken: t2 }) });
-      return ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => new RegExp('^' + kind, 'i').test(f.fname || ''));
+      return ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => new RegExp('^' + kind, 'i').test(f.fname || '') && !locked(f.fname));
     },
     get: async (fname) => {
       const r = await call('/file/d' + (chain.dir || '') + '/' + encodeURIComponent(fname));
@@ -176,7 +182,7 @@ async function cerberus(fetchFn, chain, avoid = null) {
   if (!/\/file/.test(login.headers.get('location') || '')) throw new Error('login refused');
   const t2 = token(await (await call('/file')).text());
   const dir = await call('/file/json/dir', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ sEcho: '1', iColumns: '5', iDisplayStart: '0', iDisplayLength: '100000', sSearch: 'PriceFull', cd: chain.dir || '/', csrftoken: t2 }) });
-  const list = ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => /^PriceFull/i.test(f.fname || '') && !(avoid && avoid.has(storeOfFile(f.fname))));
+  const list = ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => /^PriceFull/i.test(f.fname || '') && !locked(f.fname) && !(avoid && avoid.has(storeOfFile(f.fname))));
   if (!list.length) throw new Error('no files');
   // The biggest branch of the last day and a half: at night only a few
   // branches have today's file yet, and the biggest of those may be a small
@@ -187,7 +193,11 @@ async function cerberus(fetchFn, chain, avoid = null) {
   const best = (recent.length ? recent : list).sort((a, b) => (b.size || 0) - (a.size || 0))[0];
   const r = await call('/file/d' + (chain.dir || '') + '/' + encodeURIComponent(best.fname));
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return withStore(parsePriceFile(gunzip(Buffer.from(await r.arrayBuffer())), chain), best.fname);
+  const rows = withStore(parsePriceFile(gunzip(Buffer.from(await r.arrayBuffer())), chain), best.fname);
+  // A file with no products is a failure to say (and to try again later),
+  // not a night with nothing to save.
+  if (!rows.length) throw new Error('empty file');
+  return rows;
 }
 
 // The other shared site: the chain's list of full price files, the newest
@@ -466,4 +476,4 @@ async function storePrices(fetchFn, chain, storeId) {
 // One branch's deals (the newest full deals file of that branch), as text.
 const storePromos = (fetchFn, chain, storeId) => storeFile(fetchFn, chain, storeId, 'PromoFull');
 
-module.exports = { MAX_UNPACKED, unzipFirst, gunzip, storePromos, storeFile, fileName, parseBlobList, haziList, superpharmList, pageHint, parsePriceFile, parseStores, storeOfFile, shufersal, cerberus, bina, own, ownList, allChains, chainStores, storePrices, CERBERUS, BINA, OWN, CHAINS };
+module.exports = { locked, MAX_UNPACKED, unzipFirst, gunzip, storePromos, storeFile, fileName, parseBlobList, haziList, superpharmList, pageHint, parsePriceFile, parseStores, storeOfFile, shufersal, cerberus, bina, own, ownList, allChains, chainStores, storePrices, CERBERUS, BINA, OWN, CHAINS };
