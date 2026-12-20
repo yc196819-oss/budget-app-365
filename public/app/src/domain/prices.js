@@ -360,9 +360,12 @@ export function flavoured(name, query) {
   // Asked for one of its flavours: it is what they want.
   return !found.some((f) => String(query || '').includes(f.trim()));
 }
+// (Every such word counts, not only the first: "עגבנית שרי אורגנית" asked as
+// "עגבניות שרי" is still organic; 2026-12-20 receipt replay.)
+const SPECIAL_ALL = new RegExp(SPECIAL.source, 'gi');
 export function special(name, query) {
-  const n = String(name || '').match(SPECIAL);
-  return !!n && !String(query || '').toLowerCase().includes(n[0].trim().toLowerCase());
+  const q = String(query || '').toLowerCase();
+  return [...String(name || '').matchAll(SPECIAL_ALL)].some((n) => !q.includes(n[0].trim().toLowerCase()));
 }
 const MADE = /סיידר|מסוכר|(^|\s)קולה|קורנישון|כבוש|מרוסק|חתוכ|מקולפ|במלח|בחומץ|חמוצ|מטוגן|קפוא|מצופ|בציפוי|צ['׳]?יפס|ציפס|שוקולד|במילוי|ממולא|בטעם|פקק|נאט|מיקרו|רסק|ממרח|סלט|שניצל|נקניק|פסטרמה|צונגו|קציצ|מעושן|משומר|שימורי|מיובש|פירה|רוטב|מתוק|חטיף|עוגיות|מאפה|גלידה|נגיסי|אצבעות|פרוס|מקורמל|פריכי|קרם|קוביות|מיקס|ירוק|קצוץ|קצוצ|מוקפא|מיץ|משקה|נקטר|(^|\s)מלח(\s|$)|(^|\s)חומץ(\s|$)|(^|\s)קר(\s|$)/;
 // Beef for roasting is sold frozen as often as fresh, and sliced across the
