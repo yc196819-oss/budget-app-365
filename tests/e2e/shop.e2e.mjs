@@ -255,6 +255,18 @@ test('prices: the household picks the certifiers it relies on once, then every i
   const eggs = page.locator('.price-item', { hasText: 'ביצים' }).first();
   assert.match(await eggs.textContent(), /ביצים L 12.*כשרות לא ידועה/);
   assert.match(await page.locator('.pp-note-k').textContent(), /מוצר אחד.*לבדוק את החותמת/);
+  // "Verified kashrut only": the eggs keep their price, marked strongly as not
+  // found in their certifiers, with a note above the list (2026-12-20).
+  assert.equal(await page.locator('.pp-note-flag').count(), 0);
+  await page.locator('.pp-set-sum').click();
+  await page.locator('.pp-strict input').check();
+  await page.locator('.pp-note-flag').waitFor();
+  assert.match(await page.locator('.pp-note-flag').textContent(), /מוצר אחד לא נמצא בכשרויות שסימנתם/);
+  assert.match(await eggs.locator('.pp-tag.t-flag').textContent(), /כשרות לא ידועה · לא בכשרויות שסימנתם/);
+  assert.match(await eggs.textContent(), /ביצים L 12/, 'still priced');
+  await page.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/strict.png' : '/tmp/strict-e2e.png' });
+  await page.locator('.pp-strict input').uncheck();
+  await page.locator('.pp-set-sum').click();
   await eggs.locator('.pp-row-h').click();
   assert.equal(await eggs.locator('.price-vote .chip').count(), 0, 'the certifiers stay closed until asked');
   assert.equal(await page.locator('.ask-fab').isVisible(), false, 'the advisor button does not cover the prices');
