@@ -78,3 +78,25 @@ test('cheese asked without a weight is a package, not a kilo from the counter', 
   const [w] = chooseAll([{ id: 1, name: 'שמנת שום שמיר', qty: '300 גרם' }], cat, 'any');
   assert.ok(w.pool.some((p) => p.barcode === '1'));
 });
+
+test('a six-pack written in the name is six bottles; decaf is not the plain one', async () => {
+  const { count } = await import('../public/app/src/domain/prices.js');
+  const bottle = prod('1', 'קולה זירו 1.5 ליטר', 1.5, 'ליטר', [['a', 8]]);
+  assert.equal(count('', bottle, 'קולה זירו שישייה'), 6);
+  assert.equal(count('2', bottle, 'קולה זירו שישייה'), 12);
+  const cat = { 'קולה זירו': [
+    prod('1', 'קולה זירו נטול 1.5 ליטר', 1.5, 'ליטר', [['a', 7.9], ['b', 7.9]]),
+    prod('2', 'קולה זירו 1.5 ליטר', 1.5, 'ליטר', [['a', 7.9], ['b', 7.9]])
+  ] };
+  const [c] = chooseAll([{ id: 1, name: 'קולה זירו' }], cat, 'any');
+  assert.equal(c.pick.barcode, '2');
+});
+
+test('"בצל" is the ordinary dry onion, not the red one at the same price', () => {
+  const cat = { 'בצל': [
+    prod('1', 'בצל אדום', 1, 'קילוגרם', [['a', 5.6]]),
+    prod('2', 'בצל יבש', 1, 'קילוגרם', [['a', 5.6]])
+  ] };
+  const [c] = chooseAll([{ id: 1, name: 'בצל', qty: '1 ק"ג' }], cat, ['בד"ץ העדה החרדית']);
+  assert.equal(c.pick.barcode, '2');
+});
