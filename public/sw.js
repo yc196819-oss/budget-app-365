@@ -132,7 +132,9 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (Object.prototype.hasOwnProperty.call(FILES, url.pathname) && !url.search) { e.respondWith(versioned(req, url.pathname)); return; }
-  if (STATIC.test(url.pathname)) e.respondWith(staleWhileRevalidate(req, url.pathname));
+  // An icon's address carries a version made from its picture (?v=…): kept
+  // under the whole address, so a new icon never gets the old one's picture.
+  if (STATIC.test(url.pathname)) e.respondWith(staleWhileRevalidate(req, url.pathname + url.search));
 });
 
 self.addEventListener('push', (e) => {
