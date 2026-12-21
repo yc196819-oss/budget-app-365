@@ -97,7 +97,7 @@ export const nonFood = (product) => { const n = String((product && product.name)
 // nothing in it says it was made into something (a salad, jam, juice, a
 // canned, frozen, dried, crushed or cooked product), which is food like any
 // other and is checked. When unsure, it is checked.
-const NOT_FRESH = /ריב|קונפיטור|מרמלד|לפתן|אבקת|גרוס|טחון|כתוש|יבש|צימוק|תבלין|קופס|פחית|צנצנ|סירופ|ג['׳]?לי|סוכרי|שמן|(^|\s)תה(\s|$)|חליט|מחית|קטשופ|יין|בירה|ליקר|רכז|תרכיז|מוגז|שייק|פסטה|פיצה|עוג|מאפ|בורקס|לחם|במבה|ביסלי|גבינ|יוגורט|מעדן|קפה|בסגנון|קלוי|אפוי|מבושל|צלוי|ממותק|זרעי|גרעין|נמס|טבליות|גבישי|פתית|מוחמצ|מוחמץ|מטחנה|מיונז|גומי|פלפלונים|תפוזינה|ט\.|(^|\s)עם(\s|$)|\d\s*ל['׳]?(\s|$)|פלפל (שחור|לבן|אנגלי|ורוד)|(^|\s)ב(לימון|שמן|חומץ|רוטב|מלח|טעם)|מ["״]?ל(\s|$)|ליטר/;
+const NOT_FRESH = /ריב|קונפיטור|מרמלד|לפתן|אבקת|גרוס|טחון|כתוש|(?<!^(בצל|שום) )יבש|צימוק|תבלין|קופס|פחית|צנצנ|סירופ|ג['׳]?לי|סוכרי|שמן|(^|\s)תה(\s|$)|חליט|מחית|קטשופ|יין|בירה|ליקר|רכז|תרכיז|מוגז|שייק|פסטה|פיצה|עוג|מאפ|בורקס|לחם|במבה|ביסלי|גבינ|יוגורט|מעדן|קפה|בסגנון|קלוי|אפוי|מבושל|צלוי|ממותק|זרעי|גרעין|נמס|טבליות|גבישי|פתית|מוחמצ|מוחמץ|מטחנה|מיונז|גומי|פלפלונים|תפוזינה|ט\.|(^|\s)עם(\s|$)|\d\s*ל['׳]?(\s|$)|פלפל (שחור|לבן|אנגלי|ורוד)|(^|\s)ב(לימון|שמן|חומץ|רוטב|מלח|טעם)|מ["״]?ל(\s|$)|ליטר/;
 const PRODUCE_WORDS = AISLES.find((a) => a.key === 'produce').words.filter((w) => !['ירקות', 'פירות'].includes(w));
 export const freshProduce = (product) => {
   const n = String((product && product.name) || '').trim();
@@ -348,7 +348,7 @@ export function allowed(product, pref) {
 // person means by "עגבניות", "בצל", "תה" or "עוף" unless they typed it.
 // Words that make a product a special kind of the thing typed: a person who
 // writes "קפה" or "קמח" means the ordinary one, not capsules or pizza flour.
-const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים/i;
+const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים|(^|\s)נטול(\s|$)/i;
 // A flavour or an addition ("חמוץ חריף", "עם לימון", "נוגט"): still the
 // product, but the plain one comes first when the list says just "במבה".
 const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|ליים|מילשייק|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
@@ -447,6 +447,8 @@ export function notBasic(name, query) {
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
 // of it ("פילה דג מושט" searched as "פילה מושט"): what it is comes from it.
+// A colour word in a name ("בצל אדום", "כרוב סגול").
+const COLOUR = /^(אדומ|אדומה|אדומים|ירוק|ירוקה|ירוקים|צהוב|צהובה|צהובים|כתומ|כתומה|סגול|סגולה|לבנ|לבנה|שחור|שחורה)$/;
 export function choose(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null, want = null } = {}) {
   const what = name || query;
   const fresh = isFresh(what);
@@ -560,8 +562,11 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     if (au !== bu) return au ? -1 : 1;
     const am = unitOf(a) === mainUnit, bm = unitOf(b) === mainUnit;
     if (am !== bm) return am ? -1 : 1;
-    return am ? a.b.perUnit - b.b.perUnit || a.b.price - b.b.price : a.b.price - b.b.price;
+    // (At the same price, one with no colour the list did not say: "בצל"
+    // is the ordinary yellow onion, not the red one; 2026-12-21 receipt.)
+    return (am ? a.b.perUnit - b.b.perUnit || a.b.price - b.b.price : a.b.price - b.b.price) || colourOf(a.p.name) - colourOf(b.p.name);
   };
+  const colourOf = (n) => (words(n).some((w) => COLOUR.test(w) && !qWords.includes(w)) ? 1 : 0);
   const ok = close.filter((x) => allowed(x.p, pref)).sort(byPrice);
   const rest = near.filter((x) => !ok.includes(x));
   const options = [...ok, ...rest.filter((x) => allowed(x.p, pref)).sort(byPrice), ...rest.filter((x) => !allowed(x.p, pref)).sort(byPrice)].slice(0, 8).map((x) => x.p);
@@ -1363,6 +1368,10 @@ export function count(qtyText, product = null, name = null) {
   // "×2 תבניות" (how the advisor's week writes it) is "2 תבניות".
   let t = String(qtyText || '').trim().replace(/^[×x]\s*(\d+(?:[.,]\d+)?)\s+(?=\D)/, '$1 ');
   if (!t && ONE_HEAD.test(plainName(name || ''))) t = "1 יח'";
+  // A pack written in the name, not the amount ("קולה זירו שישייה", × 2):
+  // as "2 שישייה" (2026-12-21 receipt: one bottle was priced for six).
+  const inName = /(^|\s)(שישייה|שישיה|שישיות|רביעייה|רביעיה|רביעיות)(?=\s|$)/.exec(String(name || ''));
+  if (inName && (!t || /^×?\s*\d{1,2}$/.test(t))) t = (t.replace(/^×?\s*/, '') + ' ' + inName[2]).trim();
   // Fresh food counted in pieces or bunches ("4 יח'", "1 צרור") and
   // sold by weight: the pieces are a weight first. Four tomatoes are about
   // 600 grams, not four kilos; a head of garlic is 50 grams, not a kilo.
