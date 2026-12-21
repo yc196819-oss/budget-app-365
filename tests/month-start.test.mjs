@@ -160,13 +160,16 @@ test('recurringComing: the same payee and about the same day, not just the same 
     tx({ description: 'העברה לדני', amount: 600, category_id: 'misc', tx_date: '2026-08-25' }),
     tx({ description: 'סופר שכונתי', amount: 600, category_id: 'food', tx_date: '2026-09-14' }),
     tx({ description: 'סופר שכונתי', amount: 590, category_id: 'food', tx_date: '2026-10-27' }),
-    tx({ description: 'דייויס', amount: 540, category_id: 'care', tx_date: '2026-09-17' }),
-    tx({ description: 'דיוויס לטיפולים', amount: 500, category_id: 'care', tx_date: '2026-08-13' }),
+    tx({ description: 'דייויס', amount: 540, category_id: 'care', tx_date: '2026-10-17' }),
+    tx({ description: 'דיוויס לטיפולים', amount: 500, category_id: 'care', tx_date: '2026-09-13' }),
     tx({ description: '', amount: 4000, category_id: 'home', tx_date: '2026-09-12' }),
     tx({ description: 'שכר דירה', amount: 4000, category_id: 'home', tx_date: '2026-10-12' })
   ];
   const got = recurringComing(lines, t, { startDay: 10 }).map((r) => r.category_id).sort();
   assert.deepEqual(got, ['care', 'home']);
+  // Paid in August and September, and not in October though October's lines are here: it stopped.
+  const old = lines.map((l) => (l.category_id === 'care' ? { ...l, tx_date: l.tx_date === '2026-10-17' ? '2026-09-17' : '2026-08-13' } : l));
+  assert.deepEqual(recurringComing(old, t, { startDay: 10 }).map((r) => r.category_id), ['home']);
 });
 
 test('staleAccounts and monthPlan: an account with no lines for 14 days is named, and the month looks partial', async () => {
