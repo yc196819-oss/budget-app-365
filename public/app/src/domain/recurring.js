@@ -10,6 +10,7 @@
 
 import { merchantKey, isGeneric, parseDate } from './money.js';
 import { isRefund } from './moves.js';
+import { LOAN } from './loanWords.js';
 
 
 const ym = (iso) => String(iso).slice(0, 7);
@@ -17,11 +18,6 @@ const monthKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStar
 const median = (v) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
 export const notFixedKey = (t) => 'nf:' + (t.type === 'income' ? 'in:' : '') + merchantKey(t.description);
-
-// Lines that say they are a loan or a mortgage. A mortgage with two tracks
-// is charged twice in the same month, so "once a month" does not hold there.
-export const MORTGAGE = /משכנת|mortgage/i;
-export const LOAN = /הלוו?א(?:ה|ות|ת)|משכנת|\bloan\b|mortgage/i;
 
 // Does the household have lines from this line's own source (the same card,
 // the same bank account, or by hand) between two dates? If not, a payment
@@ -57,7 +53,7 @@ export function recurringKeys(txs, today = new Date(), no = new Set()) {
     // Once a month (a shop visited twice in a month is a shop, not a payment).
     if (months.size < 3 || ![...months.keys()].some((m) => recent.has(m))) continue;
     if ([...months.values()].some((l) => l.length > 1)) {
-      // A loan or a mortgage in a few tracks: the same number of charges
+      // A loan or a mortgage in a few tracks (charged several times a month): the same number of charges
       // every month (this month may still be missing some), the same total.
       if (!LOAN.test(list[0].description)) continue;
       const cur = monthKey(today);

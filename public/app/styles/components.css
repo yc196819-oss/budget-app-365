@@ -2546,6 +2546,10 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .debt-what { font-size: 14px; line-height: 1.55; }
 .debt-cat { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .debt-cat input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.tx-said { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; }
+.tx-said span { display: flex; flex-direction: column; font-size: 15px; }
+.tx-said small { font-size: 13px; }
+.tx-said .btn-text { min-height: 44px; }
 .ar-third { align-self: center; margin-top: 4px; min-height: 44px; }
 
 /* the advisor proposes changes; nothing changes before "כן" */

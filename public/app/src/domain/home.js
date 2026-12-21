@@ -6,7 +6,8 @@ import { transferPairs } from './transfers.js';
 import { linesToAsk } from './moves.js';
 import { isoDate, parseDate, sameMerchant, merchantKey, categoryRows, totalsFor } from './money.js';
 import { bestDuplicate, isCardCharge, samePayee, installmentOf } from './statement.js';
-import { LOAN, MORTGAGE, coverage } from './recurring.js';
+import { coverage } from './recurring.js';
+import { LOAN, MORTGAGE } from './loanWords.js';
 import { loanQuestion } from './loanAsk.js';
 import { money } from './format.js';
 import { priceRises } from './rises.js';
@@ -449,7 +450,7 @@ export function doubleCardCharges(txs) {
 // The same two lines, whichever came first.
 export const dupePair = (d) => [d.tx.id, d.of.id].sort().join('|');
 
-export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1, loans = [] }) {
+export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1, loans = [], properties = [] }) {
   const items = [];
   // Counted twice: it changes every number in the app, so it comes first.
   const twice = doubleCardCharges(txs);
@@ -536,11 +537,13 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
   const out = items.slice(0, limit);
   // A payment that looks like a loan or a mortgage: asked about, one at a time.
   // Second in line and on top of the limit: it is seen, and pushes nothing out.
-  const debt = loanQuestion(txs, { categories, loans, today, answers: dupeOk });
+  const debt = loanQuestion(txs, { categories, loans, properties, today, answers: dupeOk });
   if (debt) {
     const mortgage = MORTGAGE.test(debt.description);
     out.splice(1, 0, { kind: 'debt', tone: 'accent', debt, title: mortgage ? 'זו משכנתא?' : 'זו הלוואה?', detail: money(debt.amount) + ' יורדים כל חודש, כבר ' + (debt.months === 2 ? 'חודשיים' : debt.months + ' חודשים') + '.', action: { label: mortgage ? 'משכנתא' : 'הלוואה', to: 'debt', debt, as: mortgage ? 'mortgage' : 'loan' },
       second: { label: mortgage ? 'הלוואה' : 'משכנתא', to: 'debt', debt, as: mortgage ? 'loan' : 'mortgage' }, third: { label: 'משהו אחר', to: 'debt', debt, as: 'other' } });
+    // Nothing in the line says a lender (a transfer to a person): no guess.
+    if (!debt.lender) Object.assign(out[out.findIndex((a) => a.kind === 'debt')], { title: 'מה התשלום הזה?', action: { label: 'לבחור מה זה', to: 'debt', debt, as: 'what' }, second: { label: 'לא לשאול', to: 'debt-skip', debt }, third: null });
   }
   return out;
 }

@@ -10,6 +10,7 @@
 import { parseDate } from './money.js';
 import { cardCycle } from './home.js';
 import { INVEST } from './moves.js';
+import { LOAN } from './loanWords.js';
 
 const num = (v) => Number(v) || 0;
 const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
@@ -209,7 +210,7 @@ const ymBack = (today, k) => { const d = new Date(today.getFullYear(), today.get
 export function investLine(categories = []) {
   const inv = new Set(categories.filter((c) => (c.kind || 'expense') !== 'income' && /השקע/.test(c.name || '')).map((c) => c.id));
   for (const c of categories) if (c.parent_id && inv.has(c.parent_id)) inv.add(c.id);
-  return (t) => (t.category_id ? inv.has(t.category_id) || inv.has(t.subcategory_id) : t.type !== 'income' && INVEST.test(String(t.description || '')));
+  return (t) => (t.category_id ? inv.has(t.category_id) || inv.has(t.subcategory_id) : t.type !== 'income' && INVEST.test(String(t.description || '')) && !LOAN.test(String(t.description || '')));
 }
 
 // Regular deposits or one-offs? Regular: in at least 3 of the last 4 full
