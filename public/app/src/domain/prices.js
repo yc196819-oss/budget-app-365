@@ -77,7 +77,7 @@ const NONFOOD = new RegExp([
   'חיתול', 'טיטול', 'מגבונים', 'מוצץ',
   // cleaning and laundry
   'אקונומיקה', 'נוזל כלים', 'אבקת כביסה', 'ג\'?ל כביסה', 'מרכך כביסה', 'קפסולות כביסה', 'מסיר כתמים', 'למדיח', 'מבריק', 'ספוג', 'ספוגית', 'מטליות',
-  'ניקוי', 'מנקה', 'מטהר אוויר', 'מפיג ריח', 'קוטל', 'מלכודת', 'תרסיס', 'אנטי קאלק', 'פותח סתימות', 'ריצפז', 'סנובון', 'סנוקליר',
+  'ניקוי', 'מנקה', 'רצפות', 'ריצפות', 'מטהר אוויר', 'מפיג ריח', 'קוטל', 'מלכודת', 'תרסיס', 'אנטי קאלק', 'פותח סתימות', 'ריצפז', 'סנובון', 'סנוקליר',
   'ג\'?ל אוקסיגן', 'אוקסיגן \\d', 'דוחה תיקנים', 'להסרת כתמים', 'מרכך מקסימה', 'מרכך בדין', 'מרכך פינוק', 'תחליב (רחצה|פינוק|גוף)',
   // paper, plastic and disposables
   'נייר טואלט', 'מגבות נייר', 'נייר מגבת', 'טישו', 'ממחטות', 'מפיות', 'נייר אפייה', 'נייר כסף', 'נייר אלומיניום', 'רדיד אלומיניום', 'ניילון נצמד',
@@ -732,6 +732,8 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
     // package or bin it comes from.
     const kg = askedKg(it.qty);
     if (kg && c.pick && !c.byWeight) c.kg = kg;
+    // (a size asked, in the name or the amount: that size, not another)
+    if (usualAsked(it) || sizeFromName(String(it.qty || ''))) c.sized = true;
     return c;
   });
 }
@@ -965,6 +967,32 @@ function cheapestPlain(c, chain, q, now, clubs) {
     const t = typicalPrice(c.pick);
     if (t > 0 && per > t * 5) continue;
     if (!best || per < best.per - 0.005 || (Math.abs(per - best.per) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d, per };
+  }
+  // No size asked ("מיונז", "נוזל רצפות"): one package of the chain's own
+  // plain one in another size (60% to 80%, or 1.5 to 2.5 times the picked one), when it is
+  // cheaper by the kilo or liter and costs less in all. It is what one buys
+  // there. 2026-12-21
+  // receipt: 4 liters of floor cleaner at ₪10.90, not 2 liters at ₪29.90;
+  // 500 grams of mayonnaise at ₪9.90, not 789 grams at ₪22.90.
+  const a = best && !c.sized && !c.kg && sizeOfProduct(c.pick);
+  if (a && a.unit !== 'unit' && a.qty > 0) {
+    const t = typicalPrice(c.pick), bar = best.per, barKilo = bar / a.qty;
+    for (const p of c.plain) {
+      if (p === c.pick || p.barcode === c.pick.barcode) continue;
+      const z = sizeOfProduct(p);
+      if (!z || z.unit !== a.unit || !(z.qty > 0)) continue;
+      const x = z.qty / a.qty;
+      // (a bigger one only from one and a half times: a 125 gram cup of
+      // jelly is not an 85 gram packet of jelly powder)
+      if (x < 0.6 || x > 2.5 || (x >= 0.8 && x < 1.5)) continue;
+      const po = offerAt(p, chain);
+      if (!po || tooDear(c, p, po)) continue;
+      const d = promoCost(po, q, now, clubs);
+      const per = d.cost / q;
+      if (t > 0 && per > t * 5) continue;
+      // (cheaper by the kilo, and in all: a bigger one for less)
+      if (per / z.qty < barKilo - 0.005 && per < bar - 0.005 && per < best.per - 0.005) best = { product: p, paid: po.price, d, per };
+    }
   }
   return best;
 }
