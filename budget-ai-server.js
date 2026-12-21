@@ -37,7 +37,9 @@ const demo = require('./server/demo');
 // first, and the next address tried quickly.
 const undici = require('undici');
 const priceAgent = new undici.Agent({ connect: { timeout: 30000, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 500 }, headersTimeout: 120000, bodyTimeout: 300000 });
-const priceFetch = (url, opts = {}) => undici.fetch(url, { ...opts, dispatcher: priceAgent });
+// A connection these sites drop at once is asked again (server/loadRetry.js).
+const loadRetry = require('./server/loadRetry');
+const priceFetch = loadRetry.sturdyFetch((url, opts = {}) => undici.fetch(url, { ...opts, dispatcher: priceAgent }));
 require('dns').setDefaultResultOrder('ipv4first');
 const twa = require('./server/twa');
 const tripsAi = require('./server/trips');
@@ -2349,16 +2351,39 @@ async function loadOnline(key, storeIds) {
       const rows = await pricefiles.storePrices(priceFetch, chain, sid);
       if (rows.length < 200) { last = 'small (' + rows.length + ')'; continue; }
       if (!best || rows.length > best.rows.length) best = { sid, rows };
-    } catch (e) { last = String(e.message || e).slice(0, 60); }
+    } catch (e) { last = loadRetry.why(e).slice(0, 90); }
   }
   if (!best) return { key: okey, name, count: 0, error: last, online: true };
   try {
     await saveCatalog(online.asOnline(best.rows, chain));
   } catch (e) { return { key: okey, name, count: 0, error: 'save: ' + String(e.message || e).slice(0, 60), online: true }; }
-  const deals = await savePromos(key, best.sid, best.rows, '', okey).catch(() => null);
+  const deals = await dealsOf(key, best.sid, best.rows, okey);
   console.log('prices:', okey, best.rows.length, 'ok');
-  return { key: okey, name, count: best.rows.length, error: null, deals, online: true };
+  return { key: okey, name, count: best.rows.length, error: null, ...deals, online: true };
 }
+// A chain's deals, for the load's record: how many, or null and why not
+// (`dealsError`), with the branch they come from, so that they can be read
+// again later without reading the prices again.
+async function dealsOf(chainKey, storeId, rows, saveAs = null) {
+  const sid = storeId ? String(storeId) : null;
+  try { return { deals: await savePromos(chainKey, storeId, rows, '', saveAs), storeId: sid }; } catch (e) {
+    const dealsError = loadRetry.why(e).slice(0, 90);
+    console.error('deals ' + (saveAs || chainKey) + ':', dealsError);
+    return { deals: null, dealsError, storeId: sid };
+  }
+}
+// What a chain lost while its prices were read: its deals, or its online
+// shop. Read again (server/loadRetry.js); the record comes back updated.
+const retryParts = (done, onlineMap, hooks = {}) => loadRetry.retryParts(done, {
+  ...hooks,
+  loadOnline: async (c) => { const key = online.baseKey(c.key); return onlineMap[key] ? loadOnline(key, onlineMap[key]) : null; },
+  loadDeals: async (c) => {
+    // The regular prices, as just saved.
+    const { data } = await allRows(() => supabaseAdmin.from('price_offers').select('barcode,price').eq('chain', c.key).order('barcode'));
+    const rows = (data || []).map((x) => ({ barcode: x.barcode, price: Number(x.price) }));
+    return rows.length ? dealsOf(online.baseKey(c.key), c.storeId, rows, c.online ? c.key : null) : null;
+  }
+});
 // The free load: each chain's own full price file (the transparency law),
 // one chain at a time (one file in memory at a time), saved by barcode.
 const RETRY_WAIT_MS = Number(process.env.PRICE_RETRY_WAIT_MS || 180000);
@@ -2412,13 +2437,13 @@ async function runFreeLoad(resume = null) {
       if (r.rows.length) await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
       seedJob.added += error ? 0 : r.count;
       // The same branch's deals; a chain whose deals fail keeps its prices.
-      let deals = null;
-      if (!error && r.rows.length) deals = await savePromos(r.key, r.storeId, r.rows).catch((e) => { console.error('deals ' + r.key + ':', e.message); return null; });
-      seedJob.chainsDone.push({ key: r.key, name: r.name, count: r.count, error, deals });
+      const deals = !error && r.rows.length ? await dealsOf(r.key, r.storeId, r.rows) : { deals: null };
+      const entry = { key: r.key, name: r.name, count: r.count, error, ...deals };
+      seedJob.chainsDone.push(entry);
       console.log('prices:', r.key, r.count, error || 'ok');
       await save();
       // Its online shop, when it has one: a price of its own.
-      if (step.online) { await reading(online.onlineKey(key)); seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); }
+      if (step.online) { await reading(online.onlineKey(key)); seedJob.chainsDone.push(loadRetry.noteChainFailed(await loadOnline(key, onlineMap[key]), entry)); await save(); }
     }
     seedJob.currentKey = null;
     // A site that did not answer at all (a few minutes down at night), or had
@@ -2429,24 +2454,29 @@ async function runFreeLoad(resume = null) {
     // (A load picked up after a restart skips a round it already did.)
     for (const wait of [RETRY_WAIT_MS, LATE_RETRY_MS]) {
       const again = prices.retryLater(seedJob.chainsDone.filter((c) => !c.retriedLate && (wait === LATE_RETRY_MS || !c.retried)));
-      if (!again.length) break;
-      await new Promise((ok) => setTimeout(ok, wait));
       const late = wait === LATE_RETRY_MS;
+      // (Deals and online shops alone are not worth the long wait: the
+      // morning try reads them.)
+      const parts = !late && (loadRetry.dealsRetry(seedJob.chainsDone).length > 0 || loadRetry.onlineRetry(seedJob.chainsDone).length > 0);
+      if (!again.length && !parts) break;
+      await new Promise((ok) => setTimeout(ok, wait));
       for (const key of again) {
         seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
         await reading(key);
         const [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
         // Failed again: said so, so the morning check knows it was tried.
-        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
+        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: loadRetry.bare(r.error || 'no rows') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
         let error = null;
         await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
-        const deals = error ? null : await savePromos(r.key, r.storeId, r.rows).catch(() => null);
+        const deals = error ? { deals: null } : await dealsOf(r.key, r.storeId, r.rows);
         const at = seedJob.chainsDone.findIndex((c) => c.key === key);
-        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, deals, retried: true, retriedLate: late };
+        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, ...deals, retried: true, retriedLate: late };
         if (!error) seedJob.added += r.count;
         console.log('prices (again):', r.key, r.count, error || 'ok');
         await save();
       }
+      // Then what chains lost beside their prices: deals, online shops.
+      seedJob.chainsDone = await retryParts(seedJob.chainsDone, onlineMap, { reading, onEach: async (list) => { seedJob.chainsDone = list; await save(); } });
     }
     await reading(null);
     // Every chain's branches, then the branches families live near (their
@@ -2537,7 +2567,8 @@ async function runMorningRetry() {
   // Branches near families that the night could not read (by day their
   // sites answer).
   const branches = prices.branchRetry(chains);
-  if (!keys.length && !branches.length) return { retried: [] };
+  const parts = loadRetry.dealsRetry(chains).length + loadRetry.onlineRetry(chains).length;
+  if (!keys.length && !branches.length && !parts) return { retried: [] };
   seedJob.running = true;
   const out = [];
   try {
@@ -2548,17 +2579,18 @@ async function runMorningRetry() {
       const at = chains.findIndex((c) => c.key === key);
       let entry;
       if (r.error || !r.rows.length) {
-        entry = { ...chains[at], retriedMorning: true, error: String(r.error || 'no rows').replace(/ \(.*$/, '') + ' (גם בבוקר)' };
+        entry = { ...chains[at], retriedMorning: true, error: loadRetry.bare(r.error || 'no rows') + ' (גם בבוקר)' };
       } else {
         let error = null;
         await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
-        const deals = error ? null : await savePromos(r.key, r.storeId, r.rows).catch(() => null);
-        entry = { key: r.key, name: r.name, count: r.count, error, deals, retried: true, retriedMorning: true };
+        const deals = error ? { deals: null } : await dealsOf(r.key, r.storeId, r.rows);
+        entry = { key: r.key, name: r.name, count: r.count, error, ...deals, retried: true, retriedMorning: true };
       }
       if (at >= 0) chains[at] = entry;
       out.push({ key, count: entry.count || 0, error: entry.error || null });
       console.log('prices (morning):', key, entry.count || 0, entry.error || 'ok');
     }
+    chains = await retryParts(chains, onlineMap);
     if (branches.length) {
       const still = await loadLocal(null, branches).catch((e) => { console.error('morning branches failed:', e.message); return null; });
       chains = prices.afterBranchRetry(chains, branches, still);
@@ -2689,7 +2721,7 @@ async function loadLocal(rows = null, only = null) {
         }
       } catch (e) {
         console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message);
-        failed.push(prices.branchEntry(chain, w.store_id, e.message));
+        failed.push(prices.branchEntry(chain, w.store_id, loadRetry.why(e)));
       }
     }
     return failed;
