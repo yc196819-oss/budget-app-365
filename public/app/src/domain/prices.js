@@ -234,7 +234,10 @@ function cutWord(name, nw) {
 }
 // A label a butcher's name starts with: "בשר מס' 9 אסאדו", "נתחי פרגית".
 const MEAT_LABEL = /^(בשר|נתח|נתחי)$/;
-const leadWords = (nw) => (MEAT_LABEL.test(nw[0] || '') ? nw.slice(1).filter((w) => !/\d/.test(w) && w !== 'מס') : nw);
+// A pack word a name may start with ("שמיניית קרמבו", "שישיית קולה"): the
+// product is named after it (2026-12-21 receipt: Rio krembo).
+const PACK_LABEL = /^(שמיניית|שמינית|שישיית|שישית|רביעיית|רביעית|שלישיית|מארז)$/;
+const leadWords = (nw) => (MEAT_LABEL.test(nw[0] || '') ? nw.slice(1).filter((w) => !/\d/.test(w) && w !== 'מס') : PACK_LABEL.test(nw[0] || '') && nw.length > 1 ? nw.slice(1) : nw);
 // How well a product matches: 0 when a typed word is missing; more when the
 // name starts with the first typed word ("חלב 3%" is milk, not chocolate milk).
 export function score(query, product) {
@@ -993,7 +996,9 @@ function cheapestPlain(c, chain, q, now, clubs) {
     // (A chain that files its own as "1 unit", no size: the same plain kind
     // stands for it when every word asked is in its name and it costs about
     // what the pick does; 2026-12-17: Rami Levy's own red grape juice.)
-    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p) || unsizedPlain(c, p, chain);
+    // (and the same product named shorter or longer, one of the two with no
+    // size: Rami Levy's "שמיניית קרמבו וניל ריאו" for "קרמבו 1/8 וניל")
+    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p) || unsizedPlain(c, p, chain) || unsizedLike(c.pick, p, chain);
     // (Several of the item, and a pack of that many of it: four tins of tuna
     // are one pack of four where a chain sells mostly those; 2026-12-18,
     // round 7: four single tins at ₪15.50 for a ₪25.90 four-pack.)

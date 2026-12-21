@@ -127,3 +127,15 @@ test('a Haredi family: checked leafy vegetables and mehadrin meat first; where n
   const [m] = chooseAll([{ id: 1, name: 'כרעיים עוף', qty: '1 ק"ג' }], meat, PREF);
   assert.equal(m.pick.barcode, '4');
 });
+
+test('"שמיניית קרמבו" is named for krembo, and the chain\'s own box with no size stands for the pick', () => {
+  const cat = { 'קרמבו וניל': [
+    prod('1', 'קרמבו 1/8 וניל', 1, 'יחידות', [['a', 18.9], ['b', 18.9], ['c', 19.9], ['d', 21.9]]),
+    prod('2', 'שמיניית קרמבו וניל הרשת', null, null, [['a', 14.8]])
+  ] };
+  const [c] = chooseAll([{ id: 1, name: 'קרמבו וניל' }], cat, 'any');
+  assert.ok(c.plain.some((p) => p.barcode === '2'));
+  const a = basket([c], () => 1, NOW).find((r) => r.chain === 'a');
+  assert.equal(a.lines[0].product.barcode, '2');
+  assert.equal(a.total, 14.8);
+});
