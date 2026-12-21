@@ -28,3 +28,33 @@ test('a deal with a minimum purchase counts when the list there comes to that mu
   assert.equal(big.total, 85.8);
   assert.equal(big.lines[0].promo, p);
 });
+
+test('no size asked: one package of the chain\'s own plain one, when it is cheaper by the kilo and in all', () => {
+  const cat = { 'מיונז': [
+    prod('1', 'מיונז אמיתי ברנד 800 גרם', 800, 'גרם', [['a', 22.9], ['b', 23.9], ['c', 22.9], ['d', 24.9]]),
+    prod('2', 'מיונז אמיתי 500 גרם הרשת', 500, 'גרם', [['a', 8.9]]),
+    prod('3', 'מיונז אמיתי 1.5 ק"ג הרשת', 1500, 'גרם', [['a', 31.9]])
+  ] };
+  const [c] = chooseAll([{ id: 1, name: 'מיונז' }], cat, 'any');
+  assert.equal(c.pick.barcode, '1');
+  const a = basket([c], () => 1, NOW).find((r) => r.chain === 'a');
+  // One jar of 500 grams, as bought, not 800 grams' worth of it.
+  assert.equal(a.lines[0].product.barcode, '2');
+  assert.equal(a.total, 8.9);
+  // A size asked: that size.
+  const [s] = chooseAll([{ id: 1, name: 'מיונז 800 גרם' }], { 'מיונז 800 גרם': cat['מיונז'] }, 'any');
+  assert.equal(basket([s], () => 1, NOW).find((r) => r.chain === 'a').lines[0].product.barcode, '1');
+});
+
+test('a bigger package for less is bought; floor cleaner needs no kashrut', () => {
+  const cat = { 'נוזל רצפות': [
+    prod('1', 'נוזל מנקה רצפות ברנד 2 ליטר', 2, 'ליטר', [['a', 29.9], ['b', 29.9], ['c', 32.9]]),
+    prod('2', 'נוזל רצפות 4 ליטר הרשת', 4, 'ליטר', [['a', 12.9]])
+  ] };
+  // A family that keeps a strict kashrut: a cleaner is not food.
+  const [c] = chooseAll([{ id: 1, name: 'נוזל רצפות' }], cat, ['בד"ץ העדה החרדית']);
+  assert.equal(c.status, 'auto');
+  const a = basket([c], () => 1, NOW).find((r) => r.chain === 'a');
+  assert.equal(a.lines[0].product.barcode, '2');
+  assert.equal(a.total, 12.9);
+});
