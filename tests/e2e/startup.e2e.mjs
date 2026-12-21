@@ -139,3 +139,18 @@ test('a new version reaches an app that stays open: after a long break it loads 
   assert.ok(after.some((k) => /^budget-app-[0-9a-f]{12}$/.test(k) && !before.includes(k)), 'running on the new version: ' + after.join());
   await context.close();
 });
+
+test('a new icon: its new address never gives the old picture kept on the device', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await openWithWorker(context);
+  const got = await page.evaluate(async () => {
+    const icon = (await (await fetch('/manifest.json')).json()).icons[0].src;
+    const name = (await caches.keys()).find((k) => k.startsWith('budget-app-'));
+    // What a phone that installed long ago holds: the picture from before.
+    await (await caches.open(name)).put(icon.split('?')[0], new Response('old picture'));
+    const text = await (await fetch(icon)).text();
+    return { versioned: icon.includes('?v='), old: text === 'old picture' };
+  });
+  assert.deepEqual(got, { versioned: true, old: false });
+  await context.close();
+});
