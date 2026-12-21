@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installMode, showInstallCard, isIOS, isMobile, SNOOZE_DAYS } from '../public/app/src/domain/install.js';
+import { installMode, showInstallCard, iconNotice, isIOS, isMobile, SNOOZE_DAYS } from '../public/app/src/domain/install.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const IPAD_DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
@@ -32,4 +32,14 @@ test('the home card: phones not yet installed, back 14 days after "not now"', ()
   assert.equal(showInstallCard(phone, String(now - SNOOZE_DAYS * 86400000), now), true);
   assert.equal(showInstallCard({ ...phone, standalone: true }, '', now), false);
   assert.equal(showInstallCard({ standalone: false, ios: false, hasPrompt: true, mobile: false }, '', now), false, 'not on desktop');
+});
+
+test('the new-icon notice: only an installed iPhone app whose icon really changed', () => {
+  const phone = { standalone: true, ios: true };
+  assert.equal(iconNotice(phone, 'aaa', 'bbb'), true);
+  assert.equal(iconNotice(phone, 'aaa', 'aaa'), false, 'the same icon');
+  assert.equal(iconNotice(phone, '', 'bbb'), false, 'not known which icon it has');
+  assert.equal(iconNotice(phone, 'aaa', ''), false);
+  assert.equal(iconNotice({ standalone: true, ios: false }, 'aaa', 'bbb'), false, 'Android and computers');
+  assert.equal(iconNotice({ standalone: false, ios: true }, 'aaa', 'bbb'), false, 'in Safari');
 });

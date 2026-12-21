@@ -26,6 +26,13 @@ export function showInstallCard(env, dismissedAt, now = Date.now()) {
   return !at || now - at >= SNOOZE_DAYS * 86400000;
 }
 
+// The icon changed since this iPhone added the app. seen: the icon's version
+// at the app's first opening from the home screen (or when the notice was
+// closed); current: the version now. Unknown is never "changed".
+export function iconNotice({ standalone, ios }, seen, current) {
+  return !!(standalone && ios && seen && current && seen !== current);
+}
+
 export function isIOS(ua = '', touchPoints = 0) {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
 }
