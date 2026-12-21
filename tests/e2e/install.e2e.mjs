@@ -139,3 +139,41 @@ test('deleting the account from the profile: the word must be typed, then the ac
   assert.deepEqual(deleted, [{ confirm: 'מחיקה' }]);
   await page.close();
 });
+
+const INSTALLED = () => { Object.defineProperty(navigator, 'standalone', { value: true }); };
+const OLD_ICON = () => { if (!localStorage.getItem('install:icon')) localStorage.setItem('install:icon', 'older'); };
+
+test('iPhone, installed: the new-icon notice only once the icon changed, with the steps, and closed for good', async () => {
+  const { page, errors } = await open({ userAgent: IPHONE, init: INSTALLED });
+  const notice = page.locator('[aria-label="אייקון חדש לאפליקציה"]');
+  assert.equal(await notice.count(), 0, 'nothing changed yet');
+  const now = await page.evaluate(() => localStorage.getItem('install:icon'));
+  assert.match(now, /^[0-9a-f]{10}$/, 'the icon it has is remembered');
+  // The icon changes.
+  await page.evaluate(() => localStorage.setItem('install:icon', 'older'));
+  await page.reload();
+  await notice.waitFor();
+  await notice.locator('text=איך מחליפים').click();
+  assert.match(await notice.textContent(), /הוספה למסך הבית/);
+  await notice.locator('text=הבנתי').click();
+  assert.equal(await notice.count(), 0);
+  await page.reload();
+  await page.waitForSelector('.hero');
+  assert.equal(await notice.count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem('install:icon')), now);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('the new-icon notice never shows on Android, on a computer or in Safari', async () => {
+  for (const [name, o] of [
+    ['Android, installed', { userAgent: ANDROID, init: `(${INSTALLED})();(${OLD_ICON})()` }],
+    ['computer, installed', { init: `(${INSTALLED})();(${OLD_ICON})()` }],
+    ['iPhone, in Safari', { userAgent: IPHONE, init: OLD_ICON }]
+  ]) {
+    const { page } = await open(o);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('[aria-label="אייקון חדש לאפליקציה"]').count(), 0, name);
+    await page.close();
+  }
+});

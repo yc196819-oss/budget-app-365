@@ -4,6 +4,9 @@ import { subscribe, env, mode, promptInstall, dismiss, dismissedAt } from '../li
 import { showInstallCard } from '../domain/install.js';
 import { showToast } from '../lib/toast.js';
 
+// iPhone's share button, as it looks in Safari.
+export const ShareGlyph = () => html`<svg class="share-glyph" viewBox="0 0 24 24" width="17" height="17" aria-label="שיתוף" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 10H5v11h14V10h-2"/></svg>`;
+
 // A suggestion to install the app on the phone: it opens at once, full
 // screen, from the home screen, and on iPhone only an installed app gets
 // notifications. One button where the browser can install; elsewhere the
@@ -27,7 +30,7 @@ export function InstallCard({ always = false }) {
         <span class="muted" style="font-size:13px;line-height:1.5">נפתחת מיד ממסך הבית, במסך מלא${m === 'ios' ? ', ורק כך אפשר לקבל התראות באייפון' : ', עם התראות'}.</span></span>
     </div>
     ${steps && m === 'ios' && html`<ol class="install-steps">
-      <li>לוחצים על כפתור השיתוף <svg class="share-glyph" viewBox="0 0 24 24" width="17" height="17" aria-label="שיתוף" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 10H5v11h14V10h-2"/></svg> בתחתית ספארי (ריבוע עם חץ למעלה)</li>
+      <li>לוחצים על כפתור השיתוף <${ShareGlyph} /> בתחתית ספארי (ריבוע עם חץ למעלה)</li>
       <li>גוללים ובוחרים <b>"הוספה למסך הבית"</b>, ואז <b>"הוסף"</b></li>
     </ol>`}
     ${steps && m === 'manual' && html`<ol class="install-steps">

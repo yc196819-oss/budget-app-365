@@ -15,6 +15,7 @@ import { LearnCard } from '../learn/LearnCard.js';
 import { PlanCards } from '../plans/PlanCards.js';
 import { PlanSheets, usePlanSheet } from '../plans/PlanSheets.js';
 import { InstallCard } from '../../components/InstallCard.js';
+import { IconNotice } from '../../components/IconNotice.js';
 import { TalkToUs } from '../../components/TalkToUs.js';
 import { TripFound } from '../trips/TripFound.js';
 import { useTrips } from '../../data/useTrips.js';
@@ -165,6 +166,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
       <${RepairCard} data=${data} />
       <${ImportNotice} data=${data} onImport=${onImport} />
       <${Hero} plan=${plan} catName=${catName} onImport=${onImport} onOpen=${() => { planSheet.close(); setSheet({ kind: 'hero' }); }} />
+      <${IconNotice} />
       ${onPicture && html`<${PictureCard} data=${data} onOpen=${onPicture} />`}
       ${nextKey
         ? html`<${SetupGuide} data=${data} userId=${userId} onImport=${onImport} onAdd=${onAdd} onAsk=${onAsk || (() => {})} onPicture=${onPicture} compact=${true} onMore=${() => setTodo(true)} />`
@@ -200,6 +202,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
       <${AnswerNotice} userId=${userId} />
       ${onPicture && html`<${PictureCard} data=${data} onOpen=${onPicture} />`}
       ${guide}
+      <${IconNotice} />
       <${InstallCard} />
       ${switchLink}
     </div>`;
@@ -215,6 +218,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
       ${onPicture && html`<${PictureCard} data=${data} onOpen=${onPicture} />`}
       ${guide}
       <${Hero} plan=${plan} catName=${catName} onImport=${onImport} onOpen=${() => { planSheet.close(); setSheet({ kind: 'hero' }); }} />
+      <${IconNotice} />
       <${InstallCard} />
       <${TripFound} data=${data} trips=${trips} />
       <${Attention} items=${items} onAct=${act} />
