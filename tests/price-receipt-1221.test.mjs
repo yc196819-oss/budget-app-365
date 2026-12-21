@@ -58,3 +58,23 @@ test('a bigger package for less is bought; floor cleaner needs no kashrut', () =
   assert.equal(a.lines[0].product.barcode, '2');
   assert.equal(a.total, 12.9);
 });
+
+test('"גב." is "גבינת", and a number stuck to a word is apart from it', async () => {
+  const { words, score } = await import('../public/app/src/domain/prices.js');
+  assert.deepEqual(words('גב.שמנת שום שמיר25% 225ג').slice(0, 4), words('גבינת שמנת שום שמיר'));
+  // (not a word that ends in "גב")
+  assert.equal(words('מגב.רצפה')[0], 'מגב');
+  assert.ok(score('גבינת שמנת שום שמיר', { name: 'גב.שמנת שום שמיר25% 225ג' }) >= 2);
+});
+
+test('cheese asked without a weight is a package, not a kilo from the counter', () => {
+  const cat = { 'שמנת שום שמיר': [
+    prod('1', 'שמנת שום שמיר 30% מהמעדנייה', 1, 'קילוגרם', [['a', 41], ['b', 44]]),
+    prod('2', 'גבינת שמנת שום שמיר 25% 230 גרם', 230, 'גרם', [['a', 11.9], ['b', 12.9]])
+  ] };
+  const [c] = chooseAll([{ id: 1, name: 'שמנת שום שמיר' }], cat, 'any');
+  assert.equal(c.pick.barcode, '2');
+  // Asked by weight: the counter is fine.
+  const [w] = chooseAll([{ id: 1, name: 'שמנת שום שמיר', qty: '300 גרם' }], cat, 'any');
+  assert.ok(w.pool.some((p) => p.barcode === '1'));
+});

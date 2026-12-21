@@ -197,7 +197,10 @@ export function sizeText(s) {
 // ── matching what was typed to product names ──
 // (A geresh inside a word is part of it: "ג'לי" is one word, not "ג" and
 // "לי", or onion powder "396 ג" would match it; 2026-12-17.)
-const clean = (s) => plainLetters(String(s || '').toLowerCase()).replace(/([\u05d0-\u05ea])['׳`]([\u05d0-\u05ea])/g, '$1$2').replace(/[״"׳'`,.()\-+/\\*]/g, ' ').replace(/\s+/g, ' ').trim();
+// (A number stuck to a word is apart from it, "שמיר25%" is "שמיר 25%"; and
+// "גב." is short for "גבינת", as the chains write it: "גב.שמנת שום שמיר".
+// 2026-12-21 receipt.)
+const clean = (s) => plainLetters(String(s || '').toLowerCase()).replace(/(^|\s)גב\.\s*/g, '$1גבינת ').replace(/([\u05d0-\u05ea])['׳`]([\u05d0-\u05ea])/g, '$1$2').replace(/([\u05d0-\u05ea])(\d)/g, '$1 $2').replace(/[״"׳'`,.()\-+/\\*]/g, ' ').replace(/\s+/g, ' ').trim();
 const STOP = new Set(['של', 'עם', 'בטעם', 'את', 'ה']);
 // (Remembered: the same names are split thousands of times on a long list.)
 const WORDS_SEEN = new Map();
@@ -461,7 +464,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The word it is named for ("בשר בקר טחון": בקר, as the chains name it
   // after the "בשר" label), compared with each product's.
   const lead0 = leadWords(qWords)[0] || qWords[0];
-  const scored = products.map((p) => {
+  let scored = products.map((p) => {
     // Another fresh food that starts the same ("תפוח אדמה" for "תפוחים",
     // "בצל ירוק" for "בצל") is not it.
     const other = kind && (produceOf(p.name) || kind).group !== kind.group;
@@ -485,6 +488,12 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     const dear = ceiling && b && (sz && sz.unit === 'kg' ? b.perUnit > ceiling : !sz || sz.unit === 'unit' ? b.price > ceiling * Math.max(0.1, kind.g / 1000) * 3 : false);
     return { p, s: pack || dear || (fresh && odd) || notIt(p.name, query) ? 0 : s0 > 0 && odd ? s0 - 0.7 : s0, b, plain: !notBasic(p.name, query) };
   }).filter((x) => x.s > 0 && x.b);
+  // No weight asked: a package, not food from the counter priced by the
+  // kilo, when packages are sold ("שמנת שום שמיר" is a 225 gram tub, not
+  // ₪41 for a kilo from the deli; 2026-12-21 receipt).
+  // (Only from the fridge, cheese and the deli: a kilo of salt or rice
+  // filed as "1 ק"ג" is a package.)
+  if (!byWeight && !askedKg(want) && /^(dairy|deli)$/.test(aisleOf(what)) && scored.some((x) => !looseKg(x.p))) scored = scored.filter((x) => !looseKg(x.p));
   if (!scored.length) return { query, status: fresh && products.length ? 'fresh' : 'none', pick: null, options: [], pool: [] };
   const top = Math.max(...scored.map((x) => x.s));
   // Close matches only (a clearly worse name match is not "the same thing"),
