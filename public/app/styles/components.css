@@ -2542,6 +2542,11 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .ar-year { font-size: 14px; font-weight: 700; color: var(--warn); }
 .ar-acts { display: flex; gap: 8px; margin-top: 12px; }
 .ar-acts .btn { flex: 1; }
+.ar-ic-ask { background: var(--accent-tint); color: var(--accent); }
+.debt-what { font-size: 14px; line-height: 1.55; }
+.debt-cat { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
+.debt-cat input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.ar-third { align-self: center; margin-top: 4px; min-height: 44px; }
 
 /* the advisor proposes changes; nothing changes before "כן" */
 .fix-card { margin-top: 10px; border: 1.5px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 16px; padding: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); display: flex; flex-direction: column; gap: 8px; }

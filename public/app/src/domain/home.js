@@ -5,7 +5,9 @@
 import { transferPairs } from './transfers.js';
 import { linesToAsk } from './moves.js';
 import { isoDate, parseDate, sameMerchant, merchantKey, categoryRows, totalsFor } from './money.js';
-import { bestDuplicate, isCardCharge, samePayee } from './statement.js';
+import { bestDuplicate, isCardCharge, samePayee, installmentOf } from './statement.js';
+import { LOAN, MORTGAGE, coverage } from './recurring.js';
+import { loanQuestion } from './loanAsk.js';
 import { money } from './format.js';
 import { priceRises } from './rises.js';
 import { periodOf, periodKey, periodAdd, periodBounds, dayOfPeriod, dateInPeriod, periodShare } from './period.js';
@@ -36,9 +38,20 @@ export function expectedFixed(txs, today, startDay = 1) {
   const now = txs.filter((t) => inP(t, cur));
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const out = [];
+  // Tracks of a loan or a mortgage: each is a charge of its own, matched one
+  // to one with this month's (one that came does not stand for the other).
+  const pool = now.filter((t) => LOAN.test(t.description));
   for (const t of prev) {
-    if (now.some((n) => sameLine(n, t))) continue;
-    if (out.some((o) => sameLine(o, t))) continue;
+    // The last payment of a purchase in installments: nothing comes after it.
+    const inst = installmentOf(t.description);
+    if (inst && inst.n >= inst.of) continue;
+    if (LOAN.test(t.description)) {
+      const i = pool.findIndex((n) => sameLine(n, t) && Math.abs(Number(n.amount) - Number(t.amount)) <= Number(t.amount) * 0.15);
+      if (i >= 0) { pool.splice(i, 1); continue; }
+    } else {
+      if (now.some((n) => sameLine(n, t))) continue;
+      if (out.some((o) => sameLine(o, t))) continue;
+    }
     const on = dateInPeriod(cur, parseDate(t.tx_date).d, startDay);
     // A payment whose day already passed may just be late; still expected this month.
     out.push({ date: isoDate(on < t0 ? t0 : on), day: on.getDate(), description: t.description, category_id: t.category_id, amount: Number(t.amount) || 0, type: t.type, late: on < t0 });
@@ -95,6 +108,7 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
     byCat.get(t.category_id).push({ t, k, a: Number(t.amount), day: d.d });
   }
   const out = [];
+  const covered = coverage(txs);
   for (const [cat, list] of byCat) {
     const past = list.filter((x) => x.k !== now).sort((p, q) => q.k - p.k);
     const used = new Set();
@@ -112,6 +126,13 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
       group.forEach((o) => used.add(o));
       // Once a month (many purchases of the same sum, like the supermarket, are not a monthly payment).
       if (inMonths.size < 2 || group.length > inMonths.size) continue;
+      // Missing from a full month whose lines are here: it stopped (the last
+      // month), or it comes every two months (the one between).
+      const gone = (k) => {
+        const p = periodAdd(periodOf(today, startDay), k - now);
+        return !inMonths.has(k) && covered(x.t, isoDate(dateInPeriod(p, x.day, startDay)), periodBounds(p, startDay).until);
+      };
+      if (gone(now - 1) || (inMonths.has(now - 3) && gone(now - 2))) continue;
       const amounts = group.map((o) => o.a).sort((p, q) => p - q);
       const amount = amounts[Math.floor(amounts.length / 2)];
       // Already here this month (about the same sum, same category and payee:
@@ -428,7 +449,7 @@ export function doubleCardCharges(txs) {
 // The same two lines, whichever came first.
 export const dupePair = (d) => [d.tx.id, d.of.id].sort().join('|');
 
-export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1 }) {
+export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1, loans = [] }) {
   const items = [];
   // Counted twice: it changes every number in the app, so it comes first.
   const twice = doubleCardCharges(txs);
@@ -512,7 +533,16 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
   if (loose.length) {
     items.push({ kind: 'loose', tone: 'accent', title: loose.length === 1 ? 'תנועה אחת בלי קטגוריה' : loose.length + ' תנועות בלי קטגוריה', detail: 'בלי קטגוריה הן לא נספרות בתקציב של אף קטגוריה.', action: loose.length === 1 ? { label: 'לסווג', to: 'tx', id: loose[0].id } : { label: 'לסווג את כולן', to: 'sort' } });
   }
-  return items.slice(0, limit);
+  const out = items.slice(0, limit);
+  // A payment that looks like a loan or a mortgage: asked about, one at a time.
+  // Second in line and on top of the limit: it is seen, and pushes nothing out.
+  const debt = loanQuestion(txs, { categories, loans, today, answers: dupeOk });
+  if (debt) {
+    const mortgage = MORTGAGE.test(debt.description);
+    out.splice(1, 0, { kind: 'debt', tone: 'accent', debt, title: mortgage ? 'זו משכנתא?' : 'זו הלוואה?', detail: money(debt.amount) + ' יורדים כל חודש, כבר ' + (debt.months === 2 ? 'חודשיים' : debt.months + ' חודשים') + '.', action: { label: mortgage ? 'משכנתא' : 'הלוואה', to: 'debt', debt, as: mortgage ? 'mortgage' : 'loan' },
+      second: { label: mortgage ? 'הלוואה' : 'משכנתא', to: 'debt', debt, as: mortgage ? 'loan' : 'mortgage' }, third: { label: 'משהו אחר', to: 'debt', debt, as: 'other' } });
+  }
+  return out;
 }
 
 // The top categories of the month, for "where did the money go".
