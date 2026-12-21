@@ -1611,3 +1611,27 @@ test('the keyboard on a computer: A to the add box, arrows between the items, Sp
   assert.equal(await phone.page.locator('.shop-keys').count(), 0);
   await phone.page.close();
 });
+
+test('prices: a Haredi family gets checked cabbage; a chain without it shows the ordinary one, marked (2026-12-21)', async () => {
+  const { page, db, errors } = await open(1280, (d) => {
+    d.tables.shopping_items = [
+      { id: 's1', household_id: d.hid, name: 'כרוב לבן', qty: '1 ק"ג', aisle: 'produce', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null }
+    ];
+    d.tables.price_prefs = [{ household_id: d.hid, kosher: 'mehadrin', certs: ['בד"ץ העדה החרדית'], updated_at: '2026-11-08T08:00:00Z' }];
+    d.tables.kosher_votes = [];
+  }, OWNER);
+  const { cat } = await priceRoutes(page, { db });
+  cat['כרוב לבן'] = [
+    { barcode: '5001', name: 'כרוב לבן', names: 'כרוב לבן', maker: null, qty: 1, unit: 'קילוגרם', offers: [{ chain: 'x', chain_name: 'רשת א', price: 3.3 }, { chain: 'y', chain_name: 'רשת ב', price: 3.5 }], kosher: {} },
+    { barcode: '5002', name: 'כרוב לבן מהדרין', names: 'כרוב לבן מהדרין', maker: null, qty: 1, unit: 'קילוגרם', offers: [{ chain: 'x', chain_name: 'רשת א', price: 12.9 }], kosher: {} }
+  ];
+  await page.click('.shop-cost');
+  const item = page.locator('.price-item', { hasText: 'כרוב לבן' }).first();
+  await item.waitFor();
+  // The cheapest chain sells no checked cabbage: the ordinary one, marked.
+  await item.locator('.pp-tag.t-flag').waitFor();
+  assert.match(await item.locator('.pp-tag.t-flag').textContent(), /אין מהדרין ברשת ב: מוצר רגיל/);
+  if (process.env.PREVIEW_DIR) { await item.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: process.env.PREVIEW_DIR + '/mehadrin.png' }); }
+  assert.deepEqual(errors, []);
+  await page.close();
+});

@@ -447,9 +447,32 @@ export function notBasic(name, query) {
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
 // of it ("פילה דג מושט" searched as "פילה מושט"): what it is comes from it.
+// Leafy vegetables and herbs, where insects are checked: a mehadrin family
+// buys them checked ("מהדרין", "חסלט", "עלה בעלה", "גוש קטיף").
+const LEAFY = /^(כרוב|חסה|חסות|פטרוזיליה|כוסברה|שמיר|נענע|סלרי|בצל ירוק|תרד|מנגולד|ברוקולי|כרובית|קייל|רוקט|בזיליקום|כרישה|עלי )/;
+// A name that says it is checked or under a mehadrin supervision.
+const MEHADRIN = /מהדרין|ללא חרקים|נקי מחרקים|חסלט|עלה בעלה|גוש קטיף|מחפוד|בד["״]?[ץצ]|(^|\s)חלק(\s|$)|גלאט|לנדא|רובין|עדה החרדית|שארית ישראל|חתם סופר|אגודת ישראל/;
 // A colour word in a name ("בצל אדום", "כרוב סגול").
 const COLOUR = /^(אדומ|אדומה|אדומים|ירוק|ירוקה|ירוקים|צהוב|צהובה|צהובים|כתומ|כתומה|סגול|סגולה|לבנ|לבנה|שחור|שחורה)$/;
-export function choose(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null, want = null } = {}) {
+export function choose(query, products, pref = 'any', opts = {}) {
+  const what = opts.name || query;
+  const all = products || [];
+  // A family with a Haredi kashrut: leafy vegetables checked for insects
+  // and meat under a mehadrin supervision, when the chains sell such, even
+  // dearer (2026-12-21, kobi: "כן" to preferring them; his receipt had
+  // "כרוב לבן מהדרין" ₪12.90 a kilo and "כרעיים עוף מחפוד" ₪38.90). At a
+  // chain that sells none of them, the ordinary one (`wider`), marked so.
+  if (!opts.keep && mehadrinItem(what, pref)) {
+    const m = all.filter((p) => MEHADRIN.test(p.name || ''));
+    if (m.length && m.length < all.length) {
+      const c = chooseIn(query, m, pref, opts);
+      if (c.pick) return { ...c, wider: chooseIn(query, all, pref, opts) };
+    }
+  }
+  return chooseIn(query, all, pref, opts);
+}
+const mehadrinItem = (what, pref) => haredi(pref) && (LEAFY.test(plainName(what).trim()) || aisleOf(what) === 'meat');
+function chooseIn(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null, want = null } = {}) {
   const what = name || query;
   const fresh = isFresh(what);
   // The same for every product: worked out once.
@@ -462,7 +485,10 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The most a kilo of it may cost (fresh food we know): a dearer product is
   // the wrong one or mislabeled, never a fair price for it.
   const kind = fresh && !cooked ? produceOf(what) : null;
-  const ceiling = kind ? kind.max : null;
+  // (Checked vegetables and mehadrin meat cost more: up to three times the
+  // usual most a kilo.)
+  const mehadrin = mehadrinItem(what, pref);
+  const ceiling = kind ? kind.max * (mehadrin ? 3 : 1) : null;
   // The word it is named for ("בשר בקר טחון": בקר, as the chains name it
   // after the "בשר" label), compared with each product's.
   const lead0 = leadWords(qWords)[0] || qWords[0];
@@ -581,7 +607,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // cheapest of them that it sells stands for the item (not one brand
   // everywhere). Only when the pick is plain itself.
   const plainOf = (xs) => (xs[0] && xs[0].plain ? near.filter((x) => x.plain && xs.includes(x)).map((x) => x.p) : null);
-  if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max, g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
+  if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max * (mehadrin ? 3 : 1), g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
   const maybe = close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
   // (Here too the chain's own cheapest plain one stands for a plain pick, of
   // the same standing: nobody marked its kashrut either, and a name that
@@ -1051,14 +1077,18 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
   const picks = choices.filter((c) => c.pick);
   const chains = new Map();
   const stores = new Map();
-  for (const c of picks) for (const p of [c.pick, ...(c.pool || [])]) for (const o of validOffers(p)) {
+  for (const c of picks) for (const p of [c.pick, ...(c.pool || []), ...(c.wider && c.wider.pick ? [c.wider.pick, ...(c.wider.pool || [])] : [])]) for (const o of validOffers(p)) {
     if (o.price > 0 && !chains.has(o.chain)) chains.set(o.chain, o.chain_name || o.chain);
     if (o.store && !stores.has(o.chain)) stores.set(o.chain, o.store);
   }
   const rowAt = ([chain, name], clubs) => {
     let total = 0, missing = 0, swaps = 0, sizes = 0, gap = 0, saved = 0;
     const lines = [];
-    for (const c of picks) {
+    const plainOnes = new Set();
+    for (const c0 of picks) {
+      // (a mehadrin pick no product of which is sold here: the ordinary one)
+      const c = c0.wider && c0.wider.pick && ![c0.pick, ...(c0.pool || []), ...(c0.plain || [])].some((p) => offerAt(p, chain)) ? { ...c0.wider, id: c0.id, query: c0.query, ...(c0.kg ? { kg: c0.kg } : {}), ...(c0.sized ? { sized: true } : {}), notMehadrin: true } : c0;
+      if (c !== c0) plainOnes.add(c.id);
       const q = qtyOf(c);
       const o0 = offerAt(c.pick, chain);
       const o = o0 && !tooDear(c, c.pick, o0) ? o0 : null;
@@ -1157,6 +1187,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
         lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, counted: best.price * q, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
       } else { missing++; gap += typicalPrice(c.pick) * q; lines.push({ id: c.id, product: null, price: null, swap: false }); }
     }
+    for (const l of lines) if (l.product && plainOnes.has(l.id)) l.notMehadrin = true;
     // One deal on several products ("6 ב-20" on any of the chain's snacks):
     // two of each of three kinds is six, as the till counts it (2026-12-16
     // receipt). Lines whose deal has the same words, count and price.

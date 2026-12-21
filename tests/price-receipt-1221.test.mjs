@@ -100,3 +100,30 @@ test('"בצל" is the ordinary dry onion, not the red one at the same price', ()
   const [c] = chooseAll([{ id: 1, name: 'בצל', qty: '1 ק"ג' }], cat, ['בד"ץ העדה החרדית']);
   assert.equal(c.pick.barcode, '2');
 });
+
+test('a Haredi family: checked leafy vegetables and mehadrin meat first; where none is sold, the ordinary one, marked', () => {
+  const PREF = ['בד"ץ העדה החרדית'];
+  const cat = { 'כרוב לבן': [
+    prod('1', 'כרוב לבן', 1, 'קילוגרם', [['a', 3.3], ['b', 3.5]]),
+    prod('2', 'כרוב לבן מהדרין', 1, 'קילוגרם', [['a', 12.9]])
+  ] };
+  const [c] = chooseAll([{ id: 1, name: 'כרוב לבן', qty: '1 ק"ג' }], cat, PREF);
+  assert.equal(c.pick.barcode, '2');
+  const rows = basket([c], () => 1, NOW);
+  const a = rows.find((r) => r.chain === 'a'), b = rows.find((r) => r.chain === 'b');
+  assert.equal(a.lines[0].product.barcode, '2');
+  assert.ok(!a.lines[0].notMehadrin);
+  // Chain b sells only the ordinary one: priced, and marked.
+  assert.equal(b.lines[0].product.barcode, '1');
+  assert.equal(b.lines[0].notMehadrin, true);
+  // Any kashrut: the ordinary one, as before.
+  const [d] = chooseAll([{ id: 1, name: 'כרוב לבן', qty: '1 ק"ג' }], cat, 'any');
+  assert.equal(d.pick.barcode, '1');
+  // Meat under a mehadrin supervision.
+  const meat = { 'כרעיים עוף': [
+    prod('3', 'כרעיים עוף טרי', 1, 'קילוגרם', [['a', 14.9]]),
+    prod('4', 'כרעיים עוף טרי מחפוד', 1, 'קילוגרם', [['a', 37.9]])
+  ] };
+  const [m] = chooseAll([{ id: 1, name: 'כרעיים עוף', qty: '1 ק"ג' }], meat, PREF);
+  assert.equal(m.pick.barcode, '4');
+});
