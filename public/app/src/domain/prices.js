@@ -1013,7 +1013,7 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
     if (o.price > 0 && !chains.has(o.chain)) chains.set(o.chain, o.chain_name || o.chain);
     if (o.store && !stores.has(o.chain)) stores.set(o.chain, o.store);
   }
-  const rows = [...chains.entries()].map(([chain, name]) => {
+  const rowAt = ([chain, name], clubs) => {
     let total = 0, missing = 0, swaps = 0, sizes = 0, gap = 0, saved = 0;
     const lines = [];
     for (const c of picks) {
@@ -1154,6 +1154,16 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       // The whole list there, the missing products at about their usual price:
       // the number chains are compared by.
       fair: Math.round((total + gap) * 100) / 100 };
+  };
+  // A deal with a minimum purchase ("בקנייה מעל ₪75") counts when the list
+  // there comes to that much without it: counted again with that sum.
+  const rows = [...chains.entries()].map((e) => {
+    const r = rowAt(e, clubs);
+    const minBuy = r.lines.some((l) => l.product && ((offerAt(l.product, e[0]) || {}).promos || []).some((p) => p.min_buy > 0));
+    if (!minBuy) return r;
+    const spend = r.total - (r.delivery && r.lines.some((l) => l.product) ? r.delivery.fee : 0);
+    const r2 = rowAt(e, Object.assign(new Set(clubs || []), { spend }));
+    return r2.total < r.total ? r2 : r;
   });
   // Cheapest for the whole list first. A missing product is a guess and a
   // second trip, so each one makes the chain count 3% dearer: a chain with
