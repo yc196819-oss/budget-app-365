@@ -4,14 +4,15 @@
 //   • open to everyone, or to a club the family said it has at that chain
 //     (its customers club, or its credit card);
 //   • no coupon to bring;
-//   • no minimum purchase ("בקנייה מעל ₪75");
+//   • a minimum purchase ("בקנייה מעל ₪75") only when the list there
+//     comes to that much anyway;
 //   • on today (started, and not over);
 //   • the list asks for enough of it ("2 ב-₪15" counts for ×2, not for one);
 //   • up to the deal's limit ("עד 4 יחידות"): beyond it, the regular price.
 // Any other deal is shown next to the product, with what it takes, and is
 // not counted, so the total is what the family will really pay.
 
-export const PROMO_POLICY = 'מבצע נכלל בסכום כשכל אחד מקבל אותו, או כשהוא של מועדון או כרטיס אשראי שסימנתם שיש לכם באותה רשת; בלי קופון ובלי קנייה מינימלית, בתוקף היום, וכשהכמות ברשימה מספיקה למבצע. מבצע אחר מופיע ליד המוצר ולא נכלל.';
+export const PROMO_POLICY = 'מבצע נכלל בסכום כשכל אחד מקבל אותו, או כשהוא של מועדון או כרטיס אשראי שסימנתם שיש לכם באותה רשת; בלי קופון, בקנייה מינימלית רק כשהרשימה שם מגיעה לסכום, בתוקף היום, וכשהכמות ברשימה מספיקה למבצע. מבצע אחר מופיע ליד המוצר ולא נכלל.';
 
 const DAY = 86400000;
 // On today: started by the end of today, and not over yet.
@@ -23,11 +24,13 @@ function onToday(p, now) {
 }
 // Why a deal is not counted for this list (null: it is).
 //   clubs: what the family has at this chain, a Set of 'club' / 'card'.
-export function promoBlock(p, qty, now = new Date(), clubs = null) {
+//   spend: what the whole list comes to at this chain (0: not known).
+export function promoBlock(p, qty, now = new Date(), clubs = null, spend = 0) {
   if (!onToday(p, now)) return 'not-today';
   if (!p.everyone && !(p.club && clubs && clubs.has(p.club))) return p.club === 'card' ? 'card' : 'club';
   if (p.coupon) return 'coupon';
-  if (p.min_buy > 0) return 'min-buy';
+  // (2026-12-21 receipt: "כריות נוגט 17.90 מעל 75" on a ₪600 order.)
+  if (p.min_buy > 0 && !(spend >= p.min_buy)) return 'min-buy';
   // (A deal on one is for any amount: 600 grams of tomatoes on a kilo deal
   // get the deal's kilo price.)
   if ((p.need || 1) > 1 && p.need > qty) return 'more';
@@ -47,7 +50,9 @@ const r2 = (n) => Math.round(n * 100) / 100;
 // The cost of `qty` units at an offer (a chain's price, with its deals):
 //   { cost, promo: the deal counted or null, saved, other: the best deal not
 //     counted and why ({ promo, why }) or null }.
-//   clubs: the family's clubs, a Set of 'chain:club' / 'chain:card'.
+//   clubs: the family's clubs, a Set of 'chain:club' / 'chain:card'. It may
+//     carry `spend`, what the whole list comes to at the chain, for deals
+//     with a minimum purchase.
 export function promoCost(offer, qty = 1, now = new Date(), clubs = null) {
   const mine = new Set();
   // (A chain's club counts in its online shop too.)
@@ -59,7 +64,7 @@ export function promoCost(offer, qty = 1, now = new Date(), clubs = null) {
   let other = null;
   for (const p of (offer && offer.promos) || []) {
     if (!(p.unit_price > 0) || !(p.unit_price < price)) continue;
-    const why = promoBlock(p, qty, now, mine);
+    const why = promoBlock(p, qty, now, mine, (clubs && clubs.spend) || 0);
     if (why === 'not-today') continue;
     if (why) { if (!other || p.unit_price < other.promo.unit_price) other = { promo: p, why }; continue; }
     const cost = r2(costWith(price, p, qty));
