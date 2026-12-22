@@ -11,6 +11,7 @@
 // transfer, the value goes up) or an ordinary expense.
 
 import { isTransfer } from './transfers.js';
+import { LOAN } from './loanWords.js';
 
 export const REFUND = 'refund';
 export const isRefund = (t) => !!t && t.nature === REFUND;
@@ -25,7 +26,8 @@ const open = (t, no) => t && t.id && !isTransfer(t) && !isRefund(t) && !no.has(t
 export const isBit = (t) => BIT.test(String(t.description || ''));
 // An investment line: its words, or the household's "השקעות" category.
 export function isInvest(t, categories = []) {
-  if (INVEST.test(String(t.description || ''))) return true;
+  // (Paying back a loan from an investment house is not a deposit.)
+  if (INVEST.test(String(t.description || ''))) return t.type === 'income' || !LOAN.test(String(t.description || ''));
   const cat = categories.find((c) => c.id === t.category_id || c.id === t.subcategory_id);
   return !!cat && /השקע/.test(cat.name || '');
 }

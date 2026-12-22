@@ -20,7 +20,8 @@ function Rise({ a, onAct }) {
   </div>`;
 }
 
-// A payment that comes every month and may be a loan: what it is, in a tap.
+// A payment that comes every month and may be a loan: what it is, in a tap
+// (or an open question, when nothing in the line says a loan).
 function Debt({ a, onAct }) {
   const d = a.debt;
   return html`<div class="card att-rise rise" style="--tone:var(--accent)">
@@ -29,7 +30,7 @@ function Debt({ a, onAct }) {
     <div class="ar-price"><b class="num">${money(d.amount)}</b><small>יורדים כל חודש, כבר ${d.months === 2 ? 'חודשיים' : d.months + ' חודשים'}</small></div>
     <div class="ar-acts"><button type="button" class="btn" onClick=${() => onAct(a.action)}>${a.action.label}</button>
       <button type="button" class="btn btn-ghost" onClick=${() => onAct(a.second)}>${a.second.label}</button></div>
-    <button type="button" class="btn-text ar-third" onClick=${() => onAct(a.third)}>${a.third.label}</button>
+    ${a.third && html`<button type="button" class="btn-text ar-third" onClick=${() => onAct(a.third)}>${a.third.label}</button>`}
   </div>`;
 }
 

@@ -19,7 +19,7 @@ import { routeView } from '../../domain/routes.js';
 
 const VIEWS = [{ key: 'list', label: 'תנועות' }, { key: 'cats', label: 'קטגוריות' }, { key: 'report', label: 'דוח' }];
 
-export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
+export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null, owner = false }) {
   // The household's months (from the day its month starts).
   const months = useMemo(() => monthsBack(new Date(), 12, data.monthStartDay || 1), [data.monthStartDay]);
   const [period, setPeriod] = useState('month');
@@ -80,7 +80,7 @@ export function MoneyScreen({ data, onAdd, onImport, onAddIncome = null }) {
     ${view === 'report' && html`<${ReportView} ...${common} />`}
     ${sheet && sheet.kind === 'fixed' && html`<${FixedSheet} fixed=${fx.fixed} hist=${fx.hist} pick=${fx.fixed.items[sheet.pick] ? sheet.pick : null}
       onPayee=${(q) => { setSheet(null); setView('list'); setPeriod('year'); setQuery(q); }} onClose=${() => setSheet(null)} />`}
-    ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)}
+    ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} owner=${owner} onClose=${() => setSheet(null)}
       waiting=${waiting.filter((t) => t.id !== sheetTx.id)} onNext=${(id) => setSheet({ kind: 'tx', id })}
       onMerchant=${(q) => { setSheet(null); setView('list'); setPeriod('year'); setQuery(q); }} />`}
     ${sheet && sheet.kind === 'transfers' && html`<${TransferSheet} data=${data} dupeOk=${new Set(data.dupeOk || [])} onClose=${() => setSheet(null)} />`}
