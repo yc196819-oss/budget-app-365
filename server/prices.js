@@ -286,6 +286,7 @@ function retryLater(done) {
   return (done || []).filter((c) => c && c.error && !c.online && !c.branch && !/HTTP 40[13]|^save:/i.test(String(c.error))).map((c) => c.key);
 }
 module.exports.retryLater = retryLater;
+const { bare } = require('./loadRetry');
 
 // A branch near a family whose own prices could not be read at night (the
 // sites of some chains do not answer then, and answer by day), kept in the
@@ -315,7 +316,7 @@ function afterBranchRetry(done, tried, still) {
   return (done || []).map((c) => {
     if (!c || !c.branch || !keys.has(c.key)) return c;
     const f = failed.get(c.key);
-    return f ? { ...c, retriedMorning: true, error: String(f.error).replace(/ \(.*$/, '') + ' (גם בבוקר)' } : { ...c, retriedMorning: true, error: null };
+    return f ? { ...c, retriedMorning: true, error: bare(f.error) + ' (גם בבוקר)' } : { ...c, retriedMorning: true, error: null };
   });
 }
 module.exports.afterBranchRetry = afterBranchRetry;
