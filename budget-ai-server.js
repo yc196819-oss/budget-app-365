@@ -36,9 +36,9 @@ const demo = require('./server/demo');
 // connection: up to 30 seconds to connect instead of 10, an IPv4 address
 // first, and the next address tried quickly.
 const undici = require('undici');
-const priceAgent = new undici.Agent({ connect: { timeout: 30000, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 500 }, headersTimeout: 120000, bodyTimeout: 300000 });
-// A connection these sites drop at once is asked again (server/loadRetry.js).
 const loadRetry = require('./server/loadRetry');
+const priceAgent = new undici.Agent({ connect: { timeout: 30000, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 500, lookup: loadRetry.rememberingLookup(require('dns').lookup) }, headersTimeout: 120000, bodyTimeout: 300000 });
+// A connection these sites drop at once is asked again (server/loadRetry.js).
 const priceFetch = loadRetry.sturdyFetch((url, opts = {}) => undici.fetch(url, { ...opts, dispatcher: priceAgent }));
 require('dns').setDefaultResultOrder('ipv4first');
 const twa = require('./server/twa');

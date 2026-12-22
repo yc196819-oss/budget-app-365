@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { retryParts, why, sturdyFetch, dealsRetry, onlineRetry, noteChainFailed, bare } = require('../server/loadRetry.js');
+const { rememberingLookup, retryParts, why, sturdyFetch, dealsRetry, onlineRetry, noteChainFailed, bare } = require('../server/loadRetry.js');
 
 const dropped = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
 const quick = { sleep: async () => {} };
@@ -90,4 +90,21 @@ test('lost parts are read again and the record is updated; what fails again keep
   assert.deepEqual(kept, [4, 4, 4, 4]);
   // The night's own record is not changed in place.
   assert.equal(done[0].deals, null);
+});
+
+test('when the name lookup fails for a moment, the last address that worked is used', () => {
+  let fail = null, t = 0;
+  const look = rememberingLookup((host, options, cb) => (fail ? cb(Object.assign(new Error('x'), { code: fail })) : cb(null, [{ address: '192.0.2.1', family: 4 }])), { now: () => t });
+  const ask = (host) => { let r; look(host, { all: true }, (err, found) => { r = err ? err.code : found[0].address; }); return r; };
+  fail = 'EAI_AGAIN';
+  assert.equal(ask('a.example'), 'EAI_AGAIN', 'nothing known yet');
+  fail = null;
+  assert.equal(ask('a.example'), '192.0.2.1');
+  fail = 'EAI_AGAIN';
+  assert.equal(ask('a.example'), '192.0.2.1');
+  assert.equal(ask('b.example'), 'EAI_AGAIN', 'another name is not guessed');
+  fail = 'ENOTFOUND';
+  assert.equal(ask('a.example'), 'ENOTFOUND', 'a name that is gone is gone');
+  fail = 'EAI_AGAIN'; t = 2 * 86400000;
+  assert.equal(ask('a.example'), 'EAI_AGAIN', 'too old');
 });

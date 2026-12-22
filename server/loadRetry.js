@@ -2,7 +2,7 @@
 // connections at night; a chain that failed whole was read again later, but a
 // chain that lost only its deals file, and a chain's online shop, were not
 // (6-7 chains a night kept prices without deals, 2026-12-17/18). Pure, except
-// sturdyFetch.
+// sturdyFetch and rememberingLookup.
 
 // What went wrong, with the reason underneath: Node says only "fetch failed"
 // and keeps the reason ("ECONNRESET", "UND_ERR_CONNECT_TIMEOUT") in `cause`.
@@ -25,6 +25,26 @@ function sturdyFetch(fetchFn, { tries = 3, waitMs = 2000, slowMs = 15000, now = 
         await sleep(waitMs * i);
       }
     }
+  };
+}
+
+// The server's own name lookup fails off and on at night ("EAI_AGAIN",
+// 2026-12-22: Rami Levy's four tries over two hours), and all the shared
+// site's chains sit behind one name. The last address that worked is used
+// when a lookup fails, for up to a day. (The site's certificate is still
+// checked against its name.)
+//   lookup: dns.lookup, or like it; the result is a `lookup` for connecting.
+function rememberingLookup(lookup, { keepMs = 86400000, now = Date.now } = {}) {
+  const last = new Map();
+  return (host, options, cb) => {
+    if (typeof options === 'function') { cb = options; options = {}; }
+    const key = host + '|' + JSON.stringify([!!(options && options.all), (options && options.family) || 0]);
+    lookup(host, options, (err, ...found) => {
+      if (!err) { last.set(key, { at: now(), found }); return cb(null, ...found); }
+      const old = last.get(key);
+      if (old && now() - old.at < keepMs && /EAI_AGAIN|ETIMEOUT|ESERVFAIL/.test(String(err.code))) return cb(null, ...old.found);
+      return cb(err);
+    });
   };
 }
 
@@ -75,4 +95,4 @@ async function retryParts(done, { loadOnline, loadDeals, reading = async () => {
   return list;
 }
 
-module.exports = { retryParts, why, sturdyFetch, dealsRetry, onlineRetry, noteChainFailed, bare };
+module.exports = { rememberingLookup, retryParts, why, sturdyFetch, dealsRetry, onlineRetry, noteChainFailed, bare };
