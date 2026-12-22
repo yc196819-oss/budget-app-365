@@ -8,6 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeIconVersion } from './icon-version.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -76,5 +77,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await page.screenshot({ path: join(root, file), omitBackground: true });
   }
   await browser.close();
-  console.log('logo written');
+  console.log('logo written, icon version ' + writeIconVersion());
 }
