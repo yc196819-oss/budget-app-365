@@ -964,13 +964,25 @@ export function unsizedLike(pick, p, chain) {
   return o && t && o.price >= t * 0.5 && o.price <= t * 2 ? 1 : 0;
 }
 
+// Its name is only the words asked, its maker's and a count ("8 יח").
+const COUNT_WORD = /^(יח|יחידות|יחידה|יח׳)$/;
+function onlyCount(p, asked) {
+  const mk = words(p.maker || '');
+  return words(p.name).every((w) => /\d/.test(w) || COUNT_WORD.test(w) || mk.includes(w) || asked.some((q) => w === q || w.startsWith(q)));
+}
 function unsizedPlain(c, p, chain) {
   const a = sizeOfProduct(c.pick), z = sizeOfProduct(p);
   // (A pack of many, "100 כוסות", too: a chain's cups filed as "1 unit"
   // stand for it at about its price; not one piece, an egg for a tray.)
-  if (!a || (a.unit === 'unit' && a.qty < 10) || (z && !(z.unit === 'unit' && z.qty <= 1))) return 0;
+  if (!a || (a.unit === 'unit' && a.qty < 10)) return 0;
   const nw = words(p.name);
-  if (!words(searchTerm(c.query, { plainOnly: true })).filter((w) => !/\d/.test(w)).every((w) => hit(w, nw))) return 0;
+  const asked = words(searchTerm(c.query, { plainOnly: true })).filter((w) => !/\d/.test(w));
+  if (!asked.every((w) => hit(w, nw))) return 0;
+  // (Nor a count against a weight, unless its name says nothing but what was
+  // asked, its maker and how many: Rami Levy's own "קרמבו מוקה ריאו 8 יח"
+  // for Strauss's 200 gram one, not "סוכר וניל 10 יח" for a kilo of sugar.
+  // 2026-12-22: its names are cut at 20 letters, and lost "שמיניית".)
+  if (z && !(z.unit === 'unit' && z.qty <= 1) && (z.unit !== 'unit' || a.unit === 'unit' || !onlyCount(p, asked))) return 0;
   const o = offerAt(p, chain), t = typicalPrice(c.pick);
   return o && t && o.price >= t * 0.5 && o.price <= t * 1.5 ? 1 : 0;
 }
