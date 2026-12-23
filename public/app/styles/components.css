@@ -2543,6 +2543,8 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .ar-acts { display: flex; gap: 8px; margin-top: 12px; }
 .ar-acts .btn { flex: 1; }
 .ar-ic-ask { background: var(--accent-tint); color: var(--accent); }
+.ar-ic-late { background: var(--danger-tint); color: var(--danger); }
+.sub-text { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
 .debt-what { font-size: 14px; line-height: 1.55; }
 .debt-cat { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .debt-cat input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }

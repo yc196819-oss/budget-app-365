@@ -8,6 +8,7 @@ import { isoDate, parseDate, sameMerchant, merchantKey, categoryRows, totalsFor 
 import { bestDuplicate, isCardCharge, samePayee, installmentOf } from './statement.js';
 import { coverage } from './recurring.js';
 import { LOAN, MORTGAGE } from './loanWords.js';
+import { subsToShow, knownKey, renewKey, lateKey } from './subs.js';
 import { loanQuestion } from './loanAsk.js';
 import { money } from './format.js';
 import { priceRises } from './rises.js';
@@ -545,7 +546,23 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
     // Nothing in the line says a lender (a transfer to a person): no guess.
     if (!debt.lender) Object.assign(out[out.findIndex((a) => a.kind === 'debt')], { title: 'מה התשלום הזה?', action: { label: 'לבחור מה זה', to: 'debt', debt, as: 'what' }, second: { label: 'לא לשאול', to: 'debt-skip', debt }, third: null });
   }
+  // A subscription: one card, on top of the limit too. One question at a
+  // time: it waits while a loan is asked about, unless it is being charged
+  // after it was cancelled.
+  const s = subsToShow(txs, { answers: dupeOk, today })[0];
+  if (s && (!debt || s.state === 'late')) out.splice(1, 0, subCard(s));
   return out;
+}
+
+const KNOWN_SUB = 'נשמר. לא נשאל על המנוי הזה שוב.';
+function subCard(s) {
+  const cancel = (label) => ({ label, to: 'sub', sub: s });
+  const ok = (label, key, event, toast) => ({ label, to: 'sub-ok', key, event, toast });
+  if (s.state === 'late') return { kind: 'sub', tone: 'danger', sub: s, title: 'ביטלתם, ועדיין מחייבים', detail: s.name + ' · ביטלתם ב-' + dm(s.cancelled), side: 'ירדו שוב ב-' + dm(s.line.tx_date), action: cancel('להודעה נוספת'), second: ok('זה בסדר', lateKey(s), 'sub_late_ok', 'נשמר. לא נזכיר את החיוב הזה שוב.') };
+  if (s.state === 'renew') return { kind: 'sub', tone: 'warn', sub: s, title: 'מנוי שנתי מתחדש ' + (s.days === 0 ? 'היום' : s.days === 1 ? 'מחר' : 'בעוד ' + s.days + ' ימים'), detail: s.name + ' · ב-' + dm(s.next), side: 'לפי החיוב בשנה שעברה', action: ok('להשאיר', renewKey(s), 'sub_keep', 'נשמר. נזכיר שוב לפני החידוש הבא.'), second: cancel('רוצה לבטל') };
+  // One charge so far: a month or a whole year, nobody knows yet.
+  const side = s.monthly ? 'בחודש, ' + money(s.amount * 12) + ' בשנה' : s.amount < 150 ? 'אם זה כל חודש: ' + money(s.amount * 12) + ' בשנה' : 'חיוב ראשון, אולי לשנה שלמה';
+  return { kind: 'sub', tone: 'accent', sub: s, title: 'מנוי חדש: ' + s.name, detail: 'חיוב ראשון ב-' + dm(s.first), side, action: ok('מוכר לי', knownKey(s), 'sub_known', KNOWN_SUB), second: cancel('רוצה לבטל') };
 }
 
 // The top categories of the month, for "where did the money go".

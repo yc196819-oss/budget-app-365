@@ -5,11 +5,13 @@
 
 import { merchantKey } from './money.js';
 import { isTransfer } from './transfers.js';
+import { serviceOf } from './subNames.js';
+import { splitBySum } from './subs.js';
 
 const KINDS = [
   { key: 'cell', name: 'סלולר', re: /פרטנר|סלקום|פלאפון|הוט מובייל|גולן טלקום|רמי לוי תקשורת|we4g|xphone|019 מובייל|012 מובייל|partner|cellcom|pelephone|golan/i },
   { key: 'net', name: 'אינטרנט וטלוויזיה', re: /בזק|הוט|\bhot\b|\byes\b|אינטרנט|ספקית|נטוויז'ן|סלקום tv|פרטנר tv|triple|bezeq/i },
-  { key: 'subs', name: 'מנויים', re: /netflix|נטפליקס|disney|דיסני|spotify|ספוטיפיי|apple\.com|itunes|youtube|amazon prime|icloud|google one|deezer|chatgpt|openai|microsoft 365|audible|storytel|מנוי/i },
+  { key: 'subs', name: 'מנויים', re: { test: (text) => !!serviceOf(text) } },
   { key: 'ins', name: 'ביטוחים', re: /ביטוח|הראל|הפניקס|מנורה מבטחים|ליברה|\baig\b|שירביט|wesure/i }
 ];
 const STREAM = /netflix|נטפליקס|disney|דיסני|youtube|amazon prime|yes\+|hot\+|סלקום tv|apple tv/i;
@@ -43,7 +45,12 @@ export function fixedCosts(txs, { categories = [], today = new Date() } = {}) {
     groups.set(key, g);
   }
   const items = [];
-  for (const g of groups.values()) {
+  // Several subscriptions through one store are several costs.
+  const apart = [...groups.values()].flatMap((g) => {
+    const store = g.kind === 'subs' && (serviceOf(g.name) || {}).store;
+    return store ? splitBySum(g.lines).map((lines) => ({ ...g, lines })) : [g];
+  });
+  for (const g of apart) {
     const byMonth = new Map();
     for (const t of g.lines) byMonth.set(ym(t.tx_date), (byMonth.get(ym(t.tx_date)) || 0) + Number(t.amount));
     if (byMonth.size < 2 && !g.fixed) continue;
