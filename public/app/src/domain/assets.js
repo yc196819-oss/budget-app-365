@@ -116,7 +116,7 @@ const round2 = (v) => Math.round(v * 100) / 100;
 const dayOnly = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Payment k (from 0): the first payment's day, k months on (the 31st is the
 // month's last day in a shorter month).
-function payDate(f, k) {
+export function payDate(f, k) {
   const y = f.y + Math.floor((f.m + k) / 12);
   const m = (f.m + k) % 12;
   return new Date(y, m, Math.min(f.d, new Date(y, m + 1, 0).getDate()));
@@ -125,7 +125,9 @@ const payAmount = (amount, monthly, k) => round2(Math.max(0, Math.min(monthly, a
 
 // Where a debt stands: how much is left today, how many payments were made
 // and are left, the next one (date and sum) and the month of the last. With
-// no monthly payment, just what was typed as left.
+// no monthly payment, just what was typed as left. A payment that did not
+// come (l.missed, loanPaid.js) is not taken off: it and all after it wait a
+// month.
 export function loanPlan(l, today = new Date()) {
   const amount = num(l.amount);
   const monthly = num(l.monthly_amount);
@@ -133,14 +135,16 @@ export function loanPlan(l, today = new Date()) {
   const f = parseDate(l.first_payment);
   const count = Math.max(1, Math.ceil(amount / monthly - 1e-9));
   const now = dayOnly(today);
+  const missed = new Set(l.missed || []);
   let paid = 0;
-  while (paid < count && payDate(f, paid) <= now) paid++;
+  let k = 0;
+  for (; paid < count && payDate(f, k) <= now; k++) if (!missed.has(k)) paid++;
   const left = round2(Math.max(0, amount - paid * monthly));
   return {
-    plan: true, amount, monthly, count, paid, left,
-    next: paid < count ? payDate(f, paid) : null,
+    plan: true, amount, monthly, count, paid, left, missed: missed.size,
+    next: paid < count ? payDate(f, k) : null,
     nextAmount: paid < count ? payAmount(amount, monthly, paid) : 0,
-    last: payDate(f, count - 1),
+    last: payDate(f, k + count - paid - 1),
     done: left <= 0
   };
 }

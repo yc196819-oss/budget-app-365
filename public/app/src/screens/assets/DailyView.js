@@ -14,7 +14,8 @@ function loanSub(l, p) {
 function loanNext(l, p) {
   if (!p.plan || !p.next) return null;
   const left = p.count - p.paid;
-  return (l.direction === 'tome' ? 'אמור להיכנס ' : 'יורד ') + money(p.nextAmount) + ' ב-' + p.next.getDate() + '.' + (p.next.getMonth() + 1) + ' · ' + (left === 1 ? 'תשלום אחרון' : 'נשארו ' + left + ' תשלומים');
+  const late = p.missed ? (p.missed === 1 ? 'תשלום אחד לא ירד' : p.missed + ' תשלומים לא ירדו') + ' · ' : '';
+  return late + (l.direction === 'tome' ? 'אמור להיכנס ' : 'יורד ') + money(p.nextAmount) + ' ב-' + p.next.getDate() + '.' + (p.next.getMonth() + 1) + ' · ' + (left === 1 ? 'תשלום אחרון' : 'נשארו ' + left + ' תשלומים');
 }
 
 const updated = (iso) => { if (!iso) return 'יתרה לא עודכנה'; const d = new Date(iso); return 'עודכן ב-' + d.getDate() + '.' + (d.getMonth() + 1); };

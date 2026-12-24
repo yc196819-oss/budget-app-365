@@ -168,6 +168,7 @@
 .fc-lines div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 14px; }
 .fc-lines div + div { border-top: 1px dashed var(--line); }
 .fc-lines .income { color: var(--income); }
+.fc-lines b { white-space: nowrap; }
 .whatif-result { padding: 10px 12px; border-radius: var(--radius-m); background: var(--accent-tint); font-size: 14px; line-height: 1.5; }
 .stepper { display: inline-flex; align-items: center; gap: 8px; }
 .stepper button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 18px; font-weight: 800; }

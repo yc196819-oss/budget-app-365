@@ -29,7 +29,7 @@ export function parseReply(raw) {
 // What the advisor gets: six months of income and spending, categories with
 // their trend, budgets against spending, goals, decisions the household
 // already made (memories), the forecast and the screen the person is on.
-export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], cardPending = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home', monthStartDay = 1 }) {
+export function buildSummary({ txs, categories, budgets, goals = [], installments = [], income = [], sharedDecisions = [], accounts = [], cards = [], cardPending = [], dupeOk = [], loans = [], investments = [], userId, userName, memories = [], today = new Date(), screen = 'home', monthStartDay = 1 }) {
   // The household's months (from the day its month starts).
   const months = monthsBack(today, 6, monthStartDay);
   const label = (mo) => (mo.s > 1 ? monthName(mo) + ' (' + monthSpan(mo) + ')' : MONTH_NAMES[mo.m] + ' ' + mo.y);
@@ -66,7 +66,7 @@ export function buildSummary({ txs, categories, budgets, goals = [], installment
   const plan = monthPlan({ txs, budgets, today, startDay: monthStartDay });
   // The very forecast Plans shows (same months, loans paid back, card
   // charges told, deposits to investments), so the numbers agree.
-  const fc = householdForecast({ txs, goals, installments, loans, categories, budgets, income, accounts, cards, cardPending, monthStartDay }, today);
+  const fc = householdForecast({ txs, goals, installments, loans, categories, budgets, income, accounts, cards, cardPending, monthStartDay, dupeOk }, today);
   const v = verdict(fc);
   const detail = spendingDetail({ txs, categories, today });
   const year = yearTotals({ txs, categories, today, startDay: monthStartDay });
