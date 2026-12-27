@@ -10,6 +10,7 @@
 import { parseDate } from './money.js';
 import { cardCycle } from './home.js';
 import { INVEST } from './moves.js';
+import { LOAN } from './loanWords.js';
 
 const num = (v) => Number(v) || 0;
 const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
@@ -115,7 +116,7 @@ const round2 = (v) => Math.round(v * 100) / 100;
 const dayOnly = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Payment k (from 0): the first payment's day, k months on (the 31st is the
 // month's last day in a shorter month).
-function payDate(f, k) {
+export function payDate(f, k) {
   const y = f.y + Math.floor((f.m + k) / 12);
   const m = (f.m + k) % 12;
   return new Date(y, m, Math.min(f.d, new Date(y, m + 1, 0).getDate()));
@@ -124,7 +125,9 @@ const payAmount = (amount, monthly, k) => round2(Math.max(0, Math.min(monthly, a
 
 // Where a debt stands: how much is left today, how many payments were made
 // and are left, the next one (date and sum) and the month of the last. With
-// no monthly payment, just what was typed as left.
+// no monthly payment, just what was typed as left. A payment that did not
+// come (l.missed, loanPaid.js) is not taken off: it and all after it wait a
+// month.
 export function loanPlan(l, today = new Date()) {
   const amount = num(l.amount);
   const monthly = num(l.monthly_amount);
@@ -132,14 +135,16 @@ export function loanPlan(l, today = new Date()) {
   const f = parseDate(l.first_payment);
   const count = Math.max(1, Math.ceil(amount / monthly - 1e-9));
   const now = dayOnly(today);
+  const missed = new Set(l.missed || []);
   let paid = 0;
-  while (paid < count && payDate(f, paid) <= now) paid++;
+  let k = 0;
+  for (; paid < count && payDate(f, k) <= now; k++) if (!missed.has(k)) paid++;
   const left = round2(Math.max(0, amount - paid * monthly));
   return {
-    plan: true, amount, monthly, count, paid, left,
-    next: paid < count ? payDate(f, paid) : null,
+    plan: true, amount, monthly, count, paid, left, missed: missed.size,
+    next: paid < count ? payDate(f, k) : null,
     nextAmount: paid < count ? payAmount(amount, monthly, paid) : 0,
-    last: payDate(f, count - 1),
+    last: payDate(f, k + count - paid - 1),
     done: left <= 0
   };
 }
@@ -209,7 +214,7 @@ const ymBack = (today, k) => { const d = new Date(today.getFullYear(), today.get
 export function investLine(categories = []) {
   const inv = new Set(categories.filter((c) => (c.kind || 'expense') !== 'income' && /השקע/.test(c.name || '')).map((c) => c.id));
   for (const c of categories) if (c.parent_id && inv.has(c.parent_id)) inv.add(c.id);
-  return (t) => (t.category_id ? inv.has(t.category_id) || inv.has(t.subcategory_id) : t.type !== 'income' && INVEST.test(String(t.description || '')));
+  return (t) => (t.category_id ? inv.has(t.category_id) || inv.has(t.subcategory_id) : t.type !== 'income' && INVEST.test(String(t.description || '')) && !LOAN.test(String(t.description || '')));
 }
 
 // Regular deposits or one-offs? Regular: in at least 3 of the last 4 full

@@ -100,6 +100,46 @@ test('"something else": kinds, a category only when left ticked, and installment
   await page.close();
 });
 
+test('no lender in the line: "what is this?", and the answer can be changed from the line', async () => {
+  const db = withLoan({ description: 'העברה לדוד דוגמה' });
+  const { page, errors } = await open(db);
+  const ask = page.locator('.att-rise', { hasText: 'מה התשלום הזה?' });
+  await ask.getByRole('button', { name: 'לא לשאול' }).click();
+  await ask.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'ביטול' }).click();
+  await ask.getByRole('button', { name: 'לבחור מה זה' }).click();
+  await page.locator('.mv-pick', { hasText: 'מנוי' }).click();
+  await page.waitForFunction(() => !document.querySelector('.sheet'));
+  assert.ok(db.tables.dupe_ok.some((r) => r.pair.startsWith('fk:subs|')));
+  // Later: from the line itself, it was a loan after all.
+  const line = async () => {
+    await page.goto(server.base + '/app/#/money');
+    await page.waitForSelector('.month-nav');
+    await page.click('text=12 החודשים האחרונים');
+    // (Away from the "קבוע" badge, which opens another sheet.)
+    await page.locator('.list .row', { hasText: 'העברה לדוד דוגמה' }).first().click({ position: { x: 20, y: 12 } });
+    await page.locator('.tx-said').waitFor();
+  };
+  await line();
+  assert.match(await page.locator('.tx-said').textContent(), /מנוי/);
+  await page.locator('.tx-said').getByRole('button', { name: 'לשנות' }).click();
+  await page.locator('.mv-pick', { hasText: 'הלוואה' }).click();
+  await page.fill('.sheet input', '12000');
+  await page.locator('.sheet button[type="submit"]').click();
+  await page.waitForFunction(() => !document.querySelector('.sheet'));
+  await page.waitForFunction(() => document.body.textContent.includes('ההלוואה נוספה'));
+  assert.equal(db.tables.loans.length, 1);
+  assert.ok(!db.tables.dupe_ok.some((r) => r.pair.startsWith('fk:')));
+  // Undo: the earlier answer is back.
+  await page.getByRole('button', { name: 'ביטול' }).click();
+  await page.waitForTimeout(500);
+  assert.equal(db.tables.loans.length, 0);
+  assert.ok(db.tables.dupe_ok.some((r) => r.pair.startsWith('fk:subs|')));
+  assert.ok(db.tables.dupe_ok.some((r) => r.pair.startsWith('ln:העברה')));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('the card and both sheets pass axe, light and dark', async () => {
   const { createRequire } = await import('node:module');
   const axe = createRequire(import.meta.url).resolve('axe-core');

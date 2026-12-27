@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { loanQuestion, loanQuestions, loanRow, answeredKey, laterKey, kindKey, endsKey, endMonth, endOf, categoryFor } from '../public/app/src/domain/loanAsk.js';
+import { loanQuestion, loanQuestions, loanRow, answeredKey, laterKey, kindKey, endsKey, endMonth, endOf, categoryFor, answerOf } from '../public/app/src/domain/loanAsk.js';
 import { recurringKeys, withRecurring, notFixedKey } from '../public/app/src/domain/recurring.js';
 import { recurringList } from '../public/app/src/domain/fixedList.js';
 import { attention, expectedFixed, monthPlan } from '../public/app/src/domain/home.js';
+import { isCardCharge } from '../public/app/src/domain/statement.js';
 import { loanPlan, openLoans } from '../public/app/src/domain/assets.js';
 
 // All names and sums are made up.
@@ -179,5 +180,79 @@ test('a payment that stopped is not expected; one whose statement is missing sti
 
 test('the usage events are known to the server', () => {
   const { EVENTS } = createRequire(import.meta.url)('../server/ops.js');
-  for (const e of ['debt_loan', 'debt_mortgage', 'debt_later', 'debt_other']) assert.ok(EVENTS.includes(e), e);
+  for (const e of ['debt_loan', 'debt_mortgage', 'debt_later', 'debt_other', 'debt_skip', 'debt_change']) assert.ok(EVENTS.includes(e), e);
+});
+
+// ── found in the review of the first version ────────────────────────────
+const sums = (txs, o = {}) => loanQuestions(txs, { today: TODAY, ...o }).map((i) => i.amount).sort((a, b) => a - b);
+
+test('a sum paid once on top (paying back early) is not part of the monthly payment', () => {
+  const t = monthly('משכנתא בנק דוגמה', 4000, [9, 10, 11, 12]);
+  assert.deepEqual(sums([...t, ...monthly('משכנתא בנק דוגמה', 50000, [12], 15)]), [4000]);
+  assert.deepEqual(sums([...monthly('הלוואה בנק דוגמה', 900, [9, 10, 11, 12]), ...monthly('הלוואה בנק דוגמה', 7000, [12], 15)]), [900]);
+});
+
+test('two loans at one bank are two questions, and one answer quiets one of them', () => {
+  const near = [...monthly('הלוואה בנק דוגמה', 900, [10, 11, 12]), ...monthly('הלוואה בנק דוגמה', 950, [10, 11, 12])];
+  assert.deepEqual(sums(near), [900, 950]);
+  const [first, second] = loanQuestions(near, { today: TODAY });
+  assert.deepEqual(sums(near, { answers: new Set([answeredKey(first)]) }), [second.amount]);
+  assert.deepEqual(sums(near, { answers: new Set([answeredKey(first), answeredKey(second)]) }), []);
+  assert.deepEqual(sums(near, { loans: [{ direction: 'iowe', counterparty: 'הלוואה בנק דוגמה', monthly_amount: 950 }] }), [900]);
+  // The same sum on two days; two banks behind the same first words.
+  assert.deepEqual(sums([...monthly('הלוואה בנק דוגמה', 900, [10, 11, 12], 2), ...monthly('הלוואה בנק דוגמה', 900, [10, 11, 12], 15)]), [900, 900]);
+  assert.deepEqual(sums([...monthly('החזר הלוואה בנק אלף', 900, [10, 11, 12]), ...monthly('החזר הלוואה בנק בית', 910, [10, 11, 12])]), [900, 910]);
+});
+
+test('answers kept by the first version still hold', () => {
+  const t = monthly('החזר הלוואה בנק אלף', 900, [10, 11, 12]);
+  for (const k of ['ln:החזר הלוואה|900', 'll:החזר הלוואה|900|2027-01-20']) assert.deepEqual(sums(t, { answers: new Set([k]) }), [], k);
+  assert.deepEqual(sums(t, { answers: new Set(['ll:החזר הלוואה|900|2026-12-20']) }), [900]);
+  assert.equal(endOf(ask(t), new Set(['fe:החזר הלוואה|900|2027-03'])), '2027-03');
+});
+
+test('the ways banks and card companies write a loan; the month\'s card bill is still a card bill', () => {
+  for (const d of ['כאל הלוואה', 'מקס הלוואה', 'ישראכרט מימון', 'מיטב הלוואות', 'הלוואה גמל להשקעה', 'פרעון הלואות', 'הלו. 12345', 'משכנ. 5521', 'טפחות משכ']) assert.equal(sums(monthly(d, 1200, [10, 11, 12])).length, 1, d);
+  assert.equal(sums(monthly('מימון ישיר', 1200, [10, 11, 12], 10, { card_id: 'c1' })).length, 1, 'on a card');
+  assert.equal(isCardCharge(tx({ description: 'כאל הלוואה', amount: 1200, tx_date: '2026-12-10' })), false);
+  assert.equal(isCardCharge(tx({ description: 'כאל', amount: 1200, tx_date: '2026-12-10' })), true);
+  for (const d of ['משכורת עובד דוגמה', 'שמשכה דוגמה', 'הלוך ושוב הסעות']) assert.equal(sums(monthly(d, 1200, [11, 12])).length, 0, d);
+});
+
+test('another loan of about the same sum does not hide this one', () => {
+  const t = monthly('דוגמה פיננסים', 1200, [9, 10, 11, 12]);
+  assert.deepEqual(sums(t, { loans: [{ direction: 'iowe', counterparty: 'הלוואה בנק אחר', monthly_amount: 1100 }] }), [1200]);
+  assert.deepEqual(sums(t, { loans: [{ direction: 'iowe', counterparty: 'הלוואה מהבנק', monthly_amount: 1200 }] }), []);
+  assert.deepEqual(sums(t, { loans: [{ direction: 'iowe', counterparty: 'דוגמה פיננסים', monthly_amount: 1100 }] }), []);
+  assert.deepEqual(sums(t, { loans: [{ direction: 'tome', counterparty: 'דוגמה פיננסים', monthly_amount: 1200 }] }), [1200]);
+});
+
+test('no lender in the line: an open question, no guess', () => {
+  const card = (d) => attention({ txs: monthly(d, 1500, [9, 10, 11, 12]), categories: [], budgets: [], cards: [], today: TODAY, plan: {} }).find((a) => a.kind === 'debt');
+  const open = card('העברה לדוד דוגמה');
+  assert.deepEqual([open.title, open.action.as, open.second.to, open.third], ['מה התשלום הזה?', 'what', 'debt-skip', null]);
+  assert.equal(card('דוגמה פיננסים').title, 'זו הלוואה?');
+});
+
+test('the owner\'s mortgage written with an apartment is not asked about; it waits until they load', () => {
+  const t = [...monthly('משכנתא בנק דוגמה', 3000, [10, 11, 12]), ...monthly('הלוואה בנק דוגמה', 900, [10, 11, 12])];
+  const homes = [{ mortgage: { balance: 500000, rate: 4, months: 240, payment: 3050 } }];
+  assert.deepEqual(sums(t), [900, 3000]);
+  assert.deepEqual(sums(t, { properties: homes }), [900]);
+  assert.deepEqual(sums(t, { properties: null }), [900]);
+  assert.deepEqual(sums(t, { properties: [{ mortgage: null }] }), [900, 3000]);
+});
+
+test('an answer can be found from a line and changed', () => {
+  const t = monthly('דוגמה פיננסים', 1200, [9, 10, 11, 12]);
+  const q = ask(t);
+  const of = (keys, loans = []) => answerOf(t[1], t, { today: TODAY, answers: new Set(keys), loans });
+  assert.equal(of([]), null);
+  assert.equal(of([answeredKey(q), kindKey(q, 'subs')]).title, 'מנוי');
+  assert.equal(of([answeredKey(q)]).title, 'תשלום קבוע');
+  assert.equal(of([laterKey(q, TODAY)]).title, 'לא ידוע כרגע');
+  const no = of([answeredKey(q), notFixedKey(t[0])]);
+  assert.equal(no.title, 'זה לא תשלום קבוע');
+  assert.equal(no.keys.length, 2);
+  assert.equal(of([answeredKey(q)], [{ direction: 'iowe', counterparty: 'הלוואה · דוגמה פיננסים', monthly_amount: 1200 }]).title, 'הלוואה');
 });

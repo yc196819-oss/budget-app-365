@@ -1,4 +1,5 @@
 import { INVEST } from './moves.js';
+import { LOAN } from './loanWords.js';
 // Pure logic for importing a card or bank statement. No DOM, no network.
 // An imported item looks like:
 //   { key, date: 'YYYY-MM-DD', description, amount: >0, type: 'expense'|'income',
@@ -307,7 +308,7 @@ export function applyAiCategories(items, sent, answers, categories) {
 export function categorizeByWords(items, categories) {
   const invest = (categories || []).find((c) => !c.parent_id && (c.kind || 'expense') === 'expense' && /השקע/.test(c.name || ''));
   if (!invest) return items;
-  return items.map((t) => (!t.category_id && t.type !== 'income' && INVEST.test(String(t.description || '')) ? { ...t, category_id: invest.id, subcategory_id: null, auto: 'words' } : t));
+  return items.map((t) => (!t.category_id && t.type !== 'income' && INVEST.test(String(t.description || '')) && !LOAN.test(String(t.description || '')) ? { ...t, category_id: invest.id, subcategory_id: null, auto: 'words' } : t));
 }
 
 // What this household chose for the same merchant before wins over anything else.
@@ -401,13 +402,14 @@ export function bestDuplicate(item, pool) {
 // A bank statement's monthly charge of a credit card ("מקס", "כאל", "חיוב
 // כרטיס אשראי"): the purchases themselves come from the card's statement, so
 // counting this line too counts the same money twice. Card fees ("דמי
-// כרטיס") and small amounts are left alone.
+// כרטיס") and small amounts are left alone, and so is a loan from a card
+// company ("כאל הלוואה"): it is not the month's purchases.
 const CARD_CO = /(^|[^א-תa-z])(מקס|max|כאל|cal|ישראכרט|isracard|לאומי\s*קארד|אמריקן\s*אקספרס|אמקס|amex|דיינרס|diners|ויזה|visa|מסטרקארד|mastercard)([^א-תa-z]|$)/i;
 const CARD_WORDS = /חיוב\s*(ב)?כרטיס|כרטיס(י)?\s*אשראי|חיובי\s*אשראי|חיוב\s*אשראי/;
 export function isCardCharge(t) {
   if (!t || t.type === 'income' || !(Number(t.amount) >= 150)) return false;
   const d = String(t.description || '');
-  if (/דמי|עמלה|ריבית/.test(d)) return false;
+  if (/דמי|עמלה|ריבית/.test(d) || LOAN.test(d)) return false;
   return CARD_CO.test(d) || CARD_WORDS.test(d);
 }
 

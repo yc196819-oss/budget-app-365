@@ -19,7 +19,8 @@ import { parseDate, isoDate, merchantKey, monthsBack, inMonth } from './money.js
 import { isTransfer } from './transfers.js';
 import { isCardCharge, installmentOf } from './statement.js';
 import { samePayeeStrict } from './home.js';
-import { notFixedKey, coverage, LOAN } from './recurring.js';
+import { notFixedKey, coverage } from './recurring.js';
+import { LOAN } from './loanWords.js';
 import { endOf } from './loanAsk.js';
 import { isGeneric } from './money.js';
 import { periodOf, periodKey, periodAdd, periodBounds, dateInPeriod } from './period.js';
