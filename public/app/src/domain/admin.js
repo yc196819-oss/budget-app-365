@@ -73,9 +73,13 @@ export function night(state, now = new Date()) {
   if (state.running) return { status: 'running', ok: (state.chainsDone || []).filter((c) => c.count > 0 && !c.error).length, total: state.parts || state.mainChains || 0, failed: [] };
   const run = state.lastRun;
   if (!run) return { status: 'none', ok: 0, total: state.mainChains || 0, failed: [] };
-  const chains = Array.isArray(run.chains) ? run.chains : [];
+  // A branch near a family (c.branch) is not a chain: only one that failed
+  // shows, among the failed ones.
+  const all = Array.isArray(run.chains) ? run.chains : [];
+  const chains = all.filter((c) => c && !c.branch);
   const good = chains.filter((c) => c && c.count > 0 && !c.error);
-  const failed = chains.filter((c) => c && !(c.count > 0 && !c.error)).map((c) => c.name || c.key);
+  const failed = chains.filter((c) => c && !(c.count > 0 && !c.error)).map((c) => c.name || c.key)
+    .concat(all.filter((c) => c && c.branch && c.error).map((c) => c.name || c.key));
   const total = chains.length || state.mainChains || 0;
   const hours = run.ended_at ? Math.round((now.getTime() - Date.parse(run.ended_at)) / 3600000) : null;
   const status = run.error && !good.length ? 'failed' : failed.length || run.error ? 'partial' : 'ok';

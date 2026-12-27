@@ -4,6 +4,7 @@
 // its full price file, and keep each product by its barcode, so the same
 // product is compared at every chain. Free; no outside service.
 const zlib = require('zlib');
+const { chainCode } = require('./chainCode');
 
 // Chains on the shared price site (one login name each, no password).
 const CERBERUS = [
@@ -65,9 +66,11 @@ function parsePriceFile(xml, chain) {
   let m;
   while ((m = re.exec(xml))) {
     const it = m[1];
-    const code = tag(it, 'ItemCode').replace(/\D/g, '');
+    const printed = tag(it, 'ItemCode').replace(/\D/g, '');
     const price = Number(tag(it, 'ItemPrice'));
-    if (!/^[0-9]{8,14}$/.test(code) || !(price > 0 && price < 100000)) continue;
+    if (!/^[0-9]{8,14}$/.test(printed) || !(price > 0 && price < 100000)) continue;
+    // (A chain's own code for loose produce: kept as that chain's alone.)
+    const code = chainCode(printed, chain.key);
     const unit = tag(it, 'UnitOfMeasure') || tag(it, 'UnitQty');
     out.push({
       barcode: code,
@@ -88,19 +91,30 @@ function parsePriceFile(xml, chain) {
 // wrote it so (some branch lists are).
 // The first file inside a ZIP (some branches' files are zipped, not gzipped:
 // Rami Levy's online warehouse read as nothing before).
-function unzipFirst(buf) {
+// The biggest real file today is about 20 MB unpacked (Tiv Taam). Stop
+// Market's deals file unpacks to about 1 GB (14.7 MB packed): unpacking it
+// ran the server (512 MB) out of memory, four nights in December, and the
+// night's load stopped after 10 of 30 chains. A file past this is refused.
+const MAX_UNPACKED = 80 * 1024 * 1024;
+const TOO_BIG = 'file too big (over ' + Math.round(MAX_UNPACKED / 1048576) + ' MB unpacked)';
+function unzipFirst(buf, max = MAX_UNPACKED) {
   if (!(buf.length > 30 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 3 && buf[3] === 4)) return null;
   const method = buf.readUInt16LE(8);
   const size = buf.readUInt32LE(18);
   const start = 30 + buf.readUInt16LE(26) + buf.readUInt16LE(28);
   const data = size > 0 ? buf.subarray(start, start + size) : buf.subarray(start);
-  if (method === 0) return Buffer.from(data);
-  if (method === 8) return zlib.inflateRawSync(data, { finishFlush: zlib.constants.Z_SYNC_FLUSH });
+  if (method === 0) { if (data.length > max) throw new Error(TOO_BIG); return Buffer.from(data); }
+  if (method === 8) return zlib.inflateRawSync(data, { finishFlush: zlib.constants.Z_SYNC_FLUSH, maxOutputLength: max });
   return null;
 }
-function gunzip(buf) {
+function gunzip(buf, max = MAX_UNPACKED) {
   let b = buf;
-  try { b = unzipFirst(buf) || zlib.gunzipSync(buf); } catch (_e) { /* not packed */ }
+  try { b = unzipFirst(buf, max) || zlib.gunzipSync(buf, { maxOutputLength: max }); } catch (e) {
+    // Too big: said so (the chain keeps its prices, without its deals).
+    if (e && (e.code === 'ERR_BUFFER_TOO_LARGE' || e.message === TOO_BIG)) throw new Error(TOO_BIG);
+    /* not packed */
+  }
+  if (b.length > max) throw new Error(TOO_BIG);
   if ((b[0] === 0xff && b[1] === 0xfe) || (b.length > 3 && b[1] === 0 && b[3] === 0)) return b.toString('utf16le').replace(/^\uFEFF/, '');
   return b.toString('utf8').replace(/^\uFEFF/, '');
 }
@@ -124,6 +138,12 @@ async function shufersal(fetchFn, avoid = null) {
 
 // The shared site: logged in by name; then its files can be listed (by
 // kind) and taken.
+// The shared site renames the files it closes (2026-12-20: over Shabbat every
+// file became "...gz.locked", in a packed form we cannot read; at night only
+// those were there, and 12 chains loaded 0 products with no error). A closed
+// file is never taken; with only closed ones the chain has "no files" and is
+// tried again later.
+const locked = (name) => /\.locked$/i.test(String(name || ''));
 async function cerberusSession(fetchFn, chain) {
   const jar = new Map();
   const keep = (r) => { for (const c of (r.headers.getSetCookie ? r.headers.getSetCookie() : [])) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar.set(kv.slice(0, i), kv.slice(i + 1)); } };
@@ -138,7 +158,7 @@ async function cerberusSession(fetchFn, chain) {
   return {
     list: async (kind) => {
       const dir = await call('/file/json/dir', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ sEcho: '1', iColumns: '5', iDisplayStart: '0', iDisplayLength: '100000', sSearch: kind, cd: chain.dir || '/', csrftoken: t2 }) });
-      return ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => new RegExp('^' + kind, 'i').test(f.fname || ''));
+      return ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => new RegExp('^' + kind, 'i').test(f.fname || '') && !locked(f.fname));
     },
     get: async (fname) => {
       const r = await call('/file/d' + (chain.dir || '') + '/' + encodeURIComponent(fname));
@@ -162,7 +182,7 @@ async function cerberus(fetchFn, chain, avoid = null) {
   if (!/\/file/.test(login.headers.get('location') || '')) throw new Error('login refused');
   const t2 = token(await (await call('/file')).text());
   const dir = await call('/file/json/dir', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ sEcho: '1', iColumns: '5', iDisplayStart: '0', iDisplayLength: '100000', sSearch: 'PriceFull', cd: chain.dir || '/', csrftoken: t2 }) });
-  const list = ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => /^PriceFull/i.test(f.fname || '') && !(avoid && avoid.has(storeOfFile(f.fname))));
+  const list = ((await dir.json().catch(() => ({}))).aaData || []).filter((f) => /^PriceFull/i.test(f.fname || '') && !locked(f.fname) && !(avoid && avoid.has(storeOfFile(f.fname))));
   if (!list.length) throw new Error('no files');
   // The biggest branch of the last day and a half: at night only a few
   // branches have today's file yet, and the biggest of those may be a small
@@ -173,7 +193,11 @@ async function cerberus(fetchFn, chain, avoid = null) {
   const best = (recent.length ? recent : list).sort((a, b) => (b.size || 0) - (a.size || 0))[0];
   const r = await call('/file/d' + (chain.dir || '') + '/' + encodeURIComponent(best.fname));
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return withStore(parsePriceFile(gunzip(Buffer.from(await r.arrayBuffer())), chain), best.fname);
+  const rows = withStore(parsePriceFile(gunzip(Buffer.from(await r.arrayBuffer())), chain), best.fname);
+  // A file with no products is a failure to say (and to try again later),
+  // not a night with nothing to save.
+  if (!rows.length) throw new Error('empty file');
+  return rows;
 }
 
 // The other shared site: the chain's list of full price files, the newest
@@ -452,4 +476,4 @@ async function storePrices(fetchFn, chain, storeId) {
 // One branch's deals (the newest full deals file of that branch), as text.
 const storePromos = (fetchFn, chain, storeId) => storeFile(fetchFn, chain, storeId, 'PromoFull');
 
-module.exports = { unzipFirst, gunzip, storePromos, storeFile, fileName, parseBlobList, haziList, superpharmList, pageHint, parsePriceFile, parseStores, storeOfFile, shufersal, cerberus, bina, own, ownList, allChains, chainStores, storePrices, CERBERUS, BINA, OWN, CHAINS };
+module.exports = { locked, MAX_UNPACKED, unzipFirst, gunzip, storePromos, storeFile, fileName, parseBlobList, haziList, superpharmList, pageHint, parsePriceFile, parseStores, storeOfFile, shufersal, cerberus, bina, own, ownList, allChains, chainStores, storePrices, CERBERUS, BINA, OWN, CHAINS };

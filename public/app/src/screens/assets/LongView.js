@@ -27,7 +27,7 @@ function Section({ title, list, market, onOpen, empty, addLabel, kind }) {
           const v = investmentValue(i, market);
           const g = gain(i, v.value);
           if (i.derived) return html`<${AssetRow} key=${i.id} icon="📈" title=${i.name} sub="לפי ההפקדות, מתעדכן לבד · לעדכן כמה שווה היום" amount=${money(v.value)} onClick=${() => claim(i, onOpen)} />`;
-          const sub = [i.asset_type, i.fromDeposits ? 'ההפקדות מתעדכנות לבד' : null, v.live ? 'מחיר חי' + (v.changePct != null ? ' · ' + changeWhen(v.at) + ' ' + (v.changePct >= 0 ? '+' : '') + v.changePct.toFixed(1) + '%' : '') : null].filter(Boolean).join(' · ');
+          const sub = [i.asset_type, i.fromDeposits ? 'ההפקדות מתעדכנות לבד' : null, v.live ? 'מחיר חי' + (v.changePct != null ? ' · ' + changeWhen(v.at) + ' ' + (v.changePct >= 0 ? '+' : '') + v.changePct.toFixed(1) + '%' : '') : v.lastKnown ? 'מחיר אחרון שנשמר' : null].filter(Boolean).join(' · ');
           // How it did (a yearly rate once the money is in a year), and how
           // old a value typed by hand is.
           const perf = performance(flowsIn(i), v.value);
@@ -88,6 +88,6 @@ export function LongView({ data, investments = data.investments, market, marketE
     ${deposits && html`<${Deposits} d=${deposits} />`}
     <${Section} title="השקעות" kind="investment" list=${inv} market=${market} onOpen=${onOpen} addLabel="+ השקעה" empty="עוד אין השקעות. אפשר להוסיף קרן, מניה או תיק, עם סימול למחיר חי או עם שווי ידני." />
     <${Section} title="פנסיה והשתלמות" kind="pension" list=${pension} market=${market} onOpen=${onOpen} addLabel="+ קרן" empty="הוסיפו את קרן הפנסיה וקרן ההשתלמות, עם השווי מהדוח השנתי." />
-    ${marketError && html`<span class="faint" style="font-size:12px">מחירים חיים לא זמינים כרגע. מוצג השווי האחרון שהוזן.</span>`}
+    ${marketError && html`<span class="faint" style="font-size:12px">${investments.some((i) => investmentValue(i, market).lastKnown) ? 'מחירים חיים לא זמינים כרגע. מוצג המחיר האחרון שנשמר, עם התאריך שלו.' : 'מחירים חיים לא זמינים כרגע. מוצג השווי האחרון שהוזן.'}</span>`}
   </div>`;
 }

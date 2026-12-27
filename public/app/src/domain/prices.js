@@ -77,7 +77,7 @@ const NONFOOD = new RegExp([
   'חיתול', 'טיטול', 'מגבונים', 'מוצץ',
   // cleaning and laundry
   'אקונומיקה', 'נוזל כלים', 'אבקת כביסה', 'ג\'?ל כביסה', 'מרכך כביסה', 'קפסולות כביסה', 'מסיר כתמים', 'למדיח', 'מבריק', 'ספוג', 'ספוגית', 'מטליות',
-  'ניקוי', 'מנקה', 'מטהר אוויר', 'מפיג ריח', 'קוטל', 'מלכודת', 'תרסיס', 'אנטי קאלק', 'פותח סתימות', 'ריצפז', 'סנובון', 'סנוקליר',
+  'ניקוי', 'מנקה', 'רצפות', 'ריצפות', 'מטהר אוויר', 'מפיג ריח', 'קוטל', 'מלכודת', 'תרסיס', 'אנטי קאלק', 'פותח סתימות', 'ריצפז', 'סנובון', 'סנוקליר',
   'ג\'?ל אוקסיגן', 'אוקסיגן \\d', 'דוחה תיקנים', 'להסרת כתמים', 'מרכך מקסימה', 'מרכך בדין', 'מרכך פינוק', 'תחליב (רחצה|פינוק|גוף)',
   // paper, plastic and disposables
   'נייר טואלט', 'מגבות נייר', 'נייר מגבת', 'טישו', 'ממחטות', 'מפיות', 'נייר אפייה', 'נייר כסף', 'נייר אלומיניום', 'רדיד אלומיניום', 'ניילון נצמד',
@@ -97,7 +97,7 @@ export const nonFood = (product) => { const n = String((product && product.name)
 // nothing in it says it was made into something (a salad, jam, juice, a
 // canned, frozen, dried, crushed or cooked product), which is food like any
 // other and is checked. When unsure, it is checked.
-const NOT_FRESH = /ריב|קונפיטור|מרמלד|לפתן|אבקת|גרוס|טחון|כתוש|יבש|צימוק|תבלין|קופס|פחית|צנצנ|סירופ|ג['׳]?לי|סוכרי|שמן|(^|\s)תה(\s|$)|חליט|מחית|קטשופ|יין|בירה|ליקר|רכז|תרכיז|מוגז|שייק|פסטה|פיצה|עוג|מאפ|בורקס|לחם|במבה|ביסלי|גבינ|יוגורט|מעדן|קפה|בסגנון|קלוי|אפוי|מבושל|צלוי|ממותק|זרעי|גרעין|נמס|טבליות|גבישי|פתית|מוחמצ|מוחמץ|מטחנה|מיונז|גומי|פלפלונים|תפוזינה|ט\.|(^|\s)עם(\s|$)|\d\s*ל['׳]?(\s|$)|פלפל (שחור|לבן|אנגלי|ורוד)|(^|\s)ב(לימון|שמן|חומץ|רוטב|מלח|טעם)|מ["״]?ל(\s|$)|ליטר/;
+const NOT_FRESH = /ריב|קונפיטור|מרמלד|לפתן|אבקת|גרוס|טחון|כתוש|(?<!^(בצל|שום) )יבש|צימוק|תבלין|קופס|פחית|צנצנ|סירופ|ג['׳]?לי|סוכרי|שמן|(^|\s)תה(\s|$)|חליט|מחית|קטשופ|יין|בירה|ליקר|רכז|תרכיז|מוגז|שייק|פסטה|פיצה|עוג|מאפ|בורקס|לחם|במבה|ביסלי|גבינ|יוגורט|מעדן|קפה|בסגנון|קלוי|אפוי|מבושל|צלוי|ממותק|זרעי|גרעין|נמס|טבליות|גבישי|פתית|מוחמצ|מוחמץ|מטחנה|מיונז|גומי|פלפלונים|תפוזינה|ט\.|(^|\s)עם(\s|$)|\d\s*ל['׳]?(\s|$)|פלפל (שחור|לבן|אנגלי|ורוד)|(^|\s)ב(לימון|שמן|חומץ|רוטב|מלח|טעם)|מ["״]?ל(\s|$)|ליטר/;
 const PRODUCE_WORDS = AISLES.find((a) => a.key === 'produce').words.filter((w) => !['ירקות', 'פירות'].includes(w));
 export const freshProduce = (product) => {
   const n = String((product && product.name) || '').trim();
@@ -145,21 +145,28 @@ function sizeOf(qty, unitText) {
   return out;
 }
 // The size written in the product's name, when the file has none: "300
-// גרם", "1.5 ל'", "6*40 גרם" (a pack of six), "12 יח'".
-const NAME_SIZE = /(\d+(?:[.,]\d+)?)\s*(?:[*xX×]\s*(\d+(?:[.,]\d+)?))?\s*(ק"ג|ק״ג|קג|קילו|גרם|גר'|גר|ג'|מ"ל|מ״ל|מל|ליטר|ל'|יח'|יחידות|יח)(?![א-ת])/;
+// גרם", "1.5 ל'", "6*40 גרם" (a pack of six), "12 יח'"; also in Latin
+// letters ("1.5L", "100g", "6X1.5L") and with the count after the size
+// ("1.5 ליטר X6" is six bottles).
+const NAME_SIZE = /(\d+(?:[.,]\d+)?)\s*(?:[*xX×]\s*(\d+(?:[.,]\d+)?))?\s*(ק"ג|ק״ג|קג|קילו|גרם|גר'|גר|ג'|מ"ל|מ״ל|מל|ליטר|ל'|יח'|יחידות|יח|kg|KG|Kg|ml|ML|ltr|LTR|L|l|gr|g)(?![א-תA-Za-z])(?:\s*[*xX×]\s*(\d{1,2})(?![\d.,]))?/;
+// (Disposables also say how many as "ארוז 100": a pack of 100 plates.)
+const PACKED_COUNT = /ארוז\s*(\d{2,3})(?!\d)/;
 function sizeFromName(name) {
   const m = NAME_SIZE.exec(String(name || ''));
-  if (!m) return null;
-  const n = Number(m[1].replace(',', '.')) * (m[2] ? Number(m[2].replace(',', '.')) : 1);
+  if (!m) { const k = PACKED_COUNT.exec(String(name || '')); return k ? { unit: 'unit', qty: Number(k[1]) } : null; }
+  // A single Latin letter counts only right after the number ("1.5L"): "ביצים 12 L" is eggs of size L.
+  if (/^[Llg]$/.test(m[3]) && /\s$/.test(m[0].slice(0, m[0].lastIndexOf(m[3])))) return null;
+  const n = Number(m[1].replace(',', '.')) * (m[2] ? Number(m[2].replace(',', '.')) : 1) * (m[4] ? Number(m[4]) : 1);
   return sizeOf(n, m[3]);
 }
 // A pack of several ("שישייה", "רביעיות") priced as one package: its size is
 // all of them. Not when the name already says how many times how much
 // ("4 * 140 גרם"): that size is the whole pack already.
-const PACK = [[/שישי(?:י)?ה|שישיות/, 6], [/חמישי(?:י)?ה|חמישיות/, 5], [/רביעי(?:י)?ה|רביעיות/, 4], [/שלישי(?:י)?ה|שלישיות/, 3]];
+// ("שישיית מים" is a six-pack too.)
+const PACK = [[/שישי(?:י)?[הת]|שישיות/, 6], [/חמישי(?:י)?[הת]|חמישיות/, 5], [/רביעי(?:י)?[הת]|רביעיות/, 4], [/שלישי(?:י)?[הת]|שלישיות/, 3]];
 function packOf(name) {
   const n = String(name || '');
-  if (/\d\s*[*xX×]\s*\d/.test(n)) return 1;
+  if (/\d\s*[*xX×]\s*\d|[*xX×]\s*\d{1,2}(?![\d.,])/.test(n)) return 1;
   for (const [re, k] of PACK) if (re.test(n)) return k;
   return 1;
 }
@@ -188,7 +195,12 @@ export function sizeText(s) {
 }
 
 // ── matching what was typed to product names ──
-const clean = (s) => plainLetters(String(s || '').toLowerCase()).replace(/[״"׳'`,.()\-+/\\*]/g, ' ').replace(/\s+/g, ' ').trim();
+// (A geresh inside a word is part of it: "ג'לי" is one word, not "ג" and
+// "לי", or onion powder "396 ג" would match it; 2026-12-17.)
+// (A number stuck to a word is apart from it, "שמיר25%" is "שמיר 25%"; and
+// "גב." is short for "גבינת", as the chains write it: "גב.שמנת שום שמיר".
+// 2026-12-21 receipt.)
+const clean = (s) => plainLetters(String(s || '').toLowerCase()).replace(/(^|\s)גב\.\s*/g, '$1גבינת ').replace(/([\u05d0-\u05ea])['׳`]([\u05d0-\u05ea])/g, '$1$2').replace(/([\u05d0-\u05ea])(\d)/g, '$1 $2').replace(/[״"׳'`,.()\-+/\\*]/g, ' ').replace(/\s+/g, ' ').trim();
 const STOP = new Set(['של', 'עם', 'בטעם', 'את', 'ה']);
 // (Remembered: the same names are split thousands of times on a long list.)
 const WORDS_SEEN = new Map();
@@ -213,9 +225,19 @@ const ENDING = /^(י|ימ|ים|ות|ה|ת|יה|יות|ית|יימ|יים|יי|י
 function whole(w, nameWords) {
   return nameWords.some((n) => (n.startsWith(w) && ENDING.test(n.slice(w.length))) || (n.length > 2 && 'הובלמש'.includes(n[0]) && n.slice(1).startsWith(w) && ENDING.test(n.slice(1 + w.length))));
 }
+// The last word of a name cut at 20 letters (19 when the cut fell after a
+// space), when it is long enough to tell (3 letters and more).
+function cutWord(name, nw) {
+  const n = [...String(name || '').trim()].length;
+  const last = nw[nw.length - 1] || '';
+  return (n === 19 || n === 20) && nw.length >= 2 && last.length >= 3 && !/\d/.test(last) ? last : null;
+}
 // A label a butcher's name starts with: "בשר מס' 9 אסאדו", "נתחי פרגית".
 const MEAT_LABEL = /^(בשר|נתח|נתחי)$/;
-const leadWords = (nw) => (MEAT_LABEL.test(nw[0] || '') ? nw.slice(1).filter((w) => !/\d/.test(w) && w !== 'מס') : nw);
+// A pack word a name may start with ("שמיניית קרמבו", "שישיית קולה"): the
+// product is named after it (2026-12-21 receipt: Rio krembo).
+const PACK_LABEL = /^(שמיניית|שמינית|שישיית|שישית|רביעיית|רביעית|שלישיית|מארז)$/;
+const leadWords = (nw) => (MEAT_LABEL.test(nw[0] || '') ? nw.slice(1).filter((w) => !/\d/.test(w) && w !== 'מס') : PACK_LABEL.test(nw[0] || '') && nw.length > 1 ? nw.slice(1) : nw);
 // How well a product matches: 0 when a typed word is missing; more when the
 // name starts with the first typed word ("חלב 3%" is milk, not chocolate milk).
 export function score(query, product) {
@@ -225,7 +247,10 @@ export function score(query, product) {
   let best = 0;
   for (const name of names) {
     const nw = words(name);
-    if (!q.every((w) => hit(w, nw))) continue;
+    // Most chains cut a name at 20 letters ("נקניקיות עוף פיקנטיו"): its
+    // last word may be the start of the typed one.
+    const cut = cutWord(name, nw);
+    if (!q.every((w) => hit(w, nw) || (cut && w.startsWith(cut)))) continue;
     let s = 1;
     // A typed word found only as the start of a longer, other word ("גיל"
     // in "גילט", Gillette): a weaker match than the word itself or its
@@ -326,14 +351,14 @@ export function allowed(product, pref) {
 // person means by "עגבניות", "בצל", "תה" or "עוף" unless they typed it.
 // Words that make a product a special kind of the thing typed: a person who
 // writes "קפה" or "קמח" means the ordinary one, not capsules or pizza flour.
-const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים/i;
+const SPECIAL = /אורג(?:\s|$)|קפסול|מחית|ללא גל|פיצה|כוסמין|אורגני|ללא גלוטן|גלוטן|(^|\s)GO(\s|$)|חלבון|פרוטאין|לקישוט|דיאט|לייט|זירו|ספריי|מיני(\s|$)|לתינוק|תינוקות|ללא לקטוז|קטו(\s|$)|טבעוני|(^|\s)מלאה?(\s|$)|סושי|סטיקי|שרי(\s|$)|תופח|מגורד|פומפרניקל|שיפון|מחמצת|כוסמת|ספלט|רב[\s-]?דגן|דגנים|(^|\s)נטול(\s|$)/i;
 // A flavour or an addition ("חמוץ חריף", "עם לימון", "נוגט"): still the
 // product, but the plain one comes first when the list says just "במבה".
 const FLAVOUR = /נענע|קמומיל|לואיזה|פיסטוק|(^|\s)תפוח(?:י|ים)?(\s|$)|אפרסק|פירות יער|פיצפוצי|פצפוצ|קורנפלקס|אוראו|עוגיות|אגוזי|שקדים|חריף|חמוץ|במילוי|נוגט|ברביקיו|צ['׳]?דר|(^|\s)עם(\s|$)|יום הולדת|מתובל|לימון|ליים|מילשייק|פלפל|שום|בצל|שמיר|זעתר|קינואה|ג['׳]?ינג['׳]?ר|מאנצ/;
 const FLAVOUR_ALL = new RegExp(FLAVOUR.source, 'g');
 // Tea comes in endless tastes: plain "תה" (or a brand's tea) is the plain
 // black or green one, not Earl Grey, lemon verbena or salted-caramel chai.
-const TEA_TASTE = /ארל גריי|מליסה|לימונית|וניל|צ['׳]?אי|קרמל|מנגו|יסמין|פירות|תות|אפרסק|ליצ['׳]?י|רויבוס|הדרים|קינמון|דבש|תפוז|פטל|חליטה|צמחים|אוכמניות|דובדבן|רימון|פסיפלורה|ורדים|קוקוס/g;
+const TEA_TASTE = /ארל גריי|מליסה|לימונית|וניל|צ['׳"״]?אי|קרמל|מנגו|יסמין|פירות|תות|אפרסק|ליצ['׳]?י|רויבוס|הדרים|קינמון|דבש|תפוז|פטל|חליטה|צמחים|אוכמניות|דובדבן|רימון|פסיפלורה|ורדים|קוקוס/g;
 export function flavoured(name, query) {
   const tea = /^תה(\s|$)/.test(String(query || '').trim());
   const found = [...(String(name || '').match(FLAVOUR_ALL) || []), ...(tea ? String(name || '').match(TEA_TASTE) || [] : [])];
@@ -341,9 +366,12 @@ export function flavoured(name, query) {
   // Asked for one of its flavours: it is what they want.
   return !found.some((f) => String(query || '').includes(f.trim()));
 }
+// (Every such word counts, not only the first: "עגבנית שרי אורגנית" asked as
+// "עגבניות שרי" is still organic; 2026-12-20 receipt replay.)
+const SPECIAL_ALL = new RegExp(SPECIAL.source, 'gi');
 export function special(name, query) {
-  const n = String(name || '').match(SPECIAL);
-  return !!n && !String(query || '').toLowerCase().includes(n[0].trim().toLowerCase());
+  const q = String(query || '').toLowerCase();
+  return [...String(name || '').matchAll(SPECIAL_ALL)].some((n) => !q.includes(n[0].trim().toLowerCase()));
 }
 const MADE = /סיידר|מסוכר|(^|\s)קולה|קורנישון|כבוש|מרוסק|חתוכ|מקולפ|במלח|בחומץ|חמוצ|מטוגן|קפוא|מצופ|בציפוי|צ['׳]?יפס|ציפס|שוקולד|במילוי|ממולא|בטעם|פקק|נאט|מיקרו|רסק|ממרח|סלט|שניצל|נקניק|פסטרמה|צונגו|קציצ|מעושן|משומר|שימורי|מיובש|פירה|רוטב|מתוק|חטיף|עוגיות|מאפה|גלידה|נגיסי|אצבעות|פרוס|מקורמל|פריכי|קרם|קוביות|מיקס|ירוק|קצוץ|קצוצ|מוקפא|מיץ|משקה|נקטר|(^|\s)מלח(\s|$)|(^|\s)חומץ(\s|$)|(^|\s)קר(\s|$)/;
 // Beef for roasting is sold frozen as often as fresh, and sliced across the
@@ -384,13 +412,14 @@ export function processed(name, query) {
 // What a person who writes just "מלח", "שמן זית" or "קמח" never means: a
 // different thing that shares the name (dishwasher salt, olive oil for
 // lamps). Never priced for the item unless asked.
-const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער|(^|\s)מחמאה|טוסטעים|(^|\s)גביעי(\s|$)/;
+// (Pretzels, "בייגלה", are not bagels, "בייגל"; 2026-12-18, round 10.)
+const NOT_IT = /סוכרי|סוכרז|למדיח|(^|\s)מדיח|למאור|(^|\s)מאור(\s|$)|להדלקה|הדלקת|(^|\s)ל?נרות(\s|$)|לכביסה|לאמבט|לחתול|לכלב|לציפור|שעו(?:ו)?ה|להסרת שיער|הסרת שיער|(^|\s)מחמאה|טוסטעים|(^|\s)גביעי(\s|$)|(^|\s)לח(?:ים|ות)?(\s|$)|(^|\s)בייגלה(\s|$)/;
 // A fancier kind of the same thing (a jar or a shaker, refined olive oil,
 // challah flour, basmati rice, Himalayan or sea salt): still it, but each
 // chain's plain one comes first, and only the plain ones stand in for each
 // other at a chain's cheapest (2026-11-30: "מלח" is the plain bag of salt,
 // "שמן זית" each chain's cheapest olive oil).
-const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה|עזים|כבשים|איפור|לפנים|אנטי קאלק|לניקוי|לחיטוי|לרצפ|לאסלה|לרהיטים|לשירותים|לקידוש|שניצל דג|שניצלוני|גן חיות/;
+const NOT_BASIC = /זית\s.*מזוכך|פומאס|מופחת|פחות|(^|\s)דל(\s|$)|(^|\s)ללא(\s|$)|לפסח|עגול|ללחם|בלוגה|שחורות|טבעות|כוכב|(^|\s)אורז(\s|$)|תירס|לחלה|צנצנת|צנצ(\s|$)|מלחי(?:י)?ה|מטחנה|דמררה|(^|\s)חום(\s|$)|בסמטי|יסמין|פרסי|הימל|הימאל|(^|\s)ים(\s|$)|אטלנטי|מעושן|ורוד|מתובל|כמהין|שקדיה|טרטופו|ספריי|תרסיס|במבצע|מארז|שלישי(?:י)?ה|רביעי(?:י)?ה|אומגה|עזים|כבשים|איפור|לפנים|אנטי קאלק|לניקוי|לחיטוי|לרצפ|לאסלה|לרהיטים|לשירותים|לקידוש|שניצל דג|שניצלוני|גן חיות|מתיישן|רזרב/;
 // Any of the words found that the list did not ask for (every one counts:
 // "אורז פרסי" for "אורז" is Persian rice, though "אורז" was asked).
 const NOT_IT_ALL = new RegExp(NOT_IT.source, 'g');
@@ -402,7 +431,9 @@ export const notIt = (name, query) => unasked(NOT_IT_ALL, name, query);
 // white (2026-12-16: "שוקולד פרה" was priced as the dark one).
 const CHOC_KIND = /מריר|(^|\s)לבן(\s|$)|\d+%/g;
 export function notBasic(name, query) {
-  return unasked(NOT_BASIC_ALL, name, query) || (/^שוקולד/.test(String(query || '').trim()) && unasked(CHOC_KIND, name, query)) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
+  // (Bare "שוקולד" is the milk chocolate tablet: not caramel, Jamaica or
+  // blondie; 2026-12-18.)
+  return unasked(NOT_BASIC_ALL, name, query) || (/^שוקולד/.test(String(query || '').trim()) && unasked(CHOC_KIND, name, query)) || (/^שוקולד( פרה| עלית)?$/.test(String(query || '').trim()) && !/(^|\s)חלב/.test(String(name || ''))) || flavoured(name, query) || special(name, query) || madeFrom(name, query);
 }
 
 // ── the automatic choice for one item on the list ──
@@ -411,13 +442,40 @@ export function notBasic(name, query) {
 // nothing is confirmed for their kashrut, the cheapest product whose kashrut
 // nobody marked yet is priced, marked "unverified" for the person to check
 // (one whose name speaks of a certifier they rely on comes first); a product
-// known to have another kashrut is never picked. With `strict`, only
-// confirmed products are picked, and the item waits for the person instead.
+// known to have another kashrut is picked only when nothing else is there
+// ("other"). `strict` (the family asked for verified kashrut only) no longer
+// leaves a line without a price (2026-12-20): such lines are priced the same
+// way and the screen marks them strongly, "not in your certifiers".
 // `pool`: the products that may stand for this item at a chain that does not
 // sell the picked one (the same kashrut standing as the pick).
 // `name`: the item as the list says it, when `query` is the search term made
 // of it ("פילה דג מושט" searched as "פילה מושט"): what it is comes from it.
-export function choose(query, products, pref = 'any', { keep, strict = false, name = null } = {}) {
+// Leafy vegetables and herbs, where insects are checked: a mehadrin family
+// buys them checked ("מהדרין", "חסלט", "עלה בעלה", "גוש קטיף").
+const LEAFY = /^(כרוב|חסה|חסות|פטרוזיליה|כוסברה|שמיר|נענע|סלרי|בצל ירוק|תרד|מנגולד|ברוקולי|כרובית|קייל|רוקט|בזיליקום|כרישה|עלי )/;
+// A name that says it is checked or under a mehadrin supervision.
+const MEHADRIN = /מהדרין|ללא חרקים|נקי מחרקים|חסלט|עלה בעלה|גוש קטיף|מחפוד|בד["״]?[ץצ]|(^|\s)חלק(\s|$)|גלאט|לנדא|רובין|עדה החרדית|שארית ישראל|חתם סופר|אגודת ישראל/;
+// A colour word in a name ("בצל אדום", "כרוב סגול").
+const COLOUR = /^(אדומ|אדומה|אדומים|ירוק|ירוקה|ירוקים|צהוב|צהובה|צהובים|כתומ|כתומה|סגול|סגולה|לבנ|לבנה|שחור|שחורה)$/;
+export function choose(query, products, pref = 'any', opts = {}) {
+  const what = opts.name || query;
+  const all = products || [];
+  // A family with a Haredi kashrut: leafy vegetables checked for insects
+  // and meat under a mehadrin supervision, when the chains sell such, even
+  // dearer (2026-12-21, kobi: "כן" to preferring them; his receipt had
+  // "כרוב לבן מהדרין" ₪12.90 a kilo and "כרעיים עוף מחפוד" ₪38.90). At a
+  // chain that sells none of them, the ordinary one (`wider`), marked so.
+  if (!opts.keep && mehadrinItem(what, pref)) {
+    const m = all.filter((p) => MEHADRIN.test(p.name || ''));
+    if (m.length && m.length < all.length) {
+      const c = chooseIn(query, m, pref, opts);
+      if (c.pick) return { ...c, wider: chooseIn(query, all, pref, opts) };
+    }
+  }
+  return chooseIn(query, all, pref, opts);
+}
+const mehadrinItem = (what, pref) => haredi(pref) && (LEAFY.test(plainName(what).trim()) || aisleOf(what) === 'meat');
+function chooseIn(query, products, pref = 'any', { keep, strict = false, name = null, usual: asked = null, want = null } = {}) {
   const what = name || query;
   const fresh = isFresh(what);
   // The same for every product: worked out once.
@@ -430,8 +488,14 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The most a kilo of it may cost (fresh food we know): a dearer product is
   // the wrong one or mislabeled, never a fair price for it.
   const kind = fresh && !cooked ? produceOf(what) : null;
-  const ceiling = kind ? kind.max : null;
-  const scored = products.map((p) => {
+  // (Checked vegetables and mehadrin meat cost more: up to three times the
+  // usual most a kilo.)
+  const mehadrin = mehadrinItem(what, pref);
+  const ceiling = kind ? kind.max * (mehadrin ? 3 : 1) : null;
+  // The word it is named for ("בשר בקר טחון": בקר, as the chains name it
+  // after the "בשר" label), compared with each product's.
+  const lead0 = leadWords(qWords)[0] || qWords[0];
+  let scored = products.map((p) => {
     // Another fresh food that starts the same ("תפוח אדמה" for "תפוחים",
     // "בצל ירוק" for "בצל") is not it.
     const other = kind && (produceOf(p.name) || kind).group !== kind.group;
@@ -444,7 +508,7 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     // and only what is named for it first ("תפוחים ירוקים", not "סיידר תפוחים").
     // One sold by the piece or the bunch (a head of garlic, coriander) is
     // fine too; a small pack by weight is not.
-    const pack = byWeight && ((sz && !(sz.unit === 'kg' && sz.qty >= 0.9) && !(sz.unit === 'unit' && sz.qty <= 1)) || !hit(qWords[0], leadWords(words(p.name)).slice(0, 1)));
+    const pack = byWeight && ((sz && !(sz.unit === 'kg' && sz.qty >= 0.9) && !(sz.unit === 'unit' && sz.qty <= 1)) || !hit(lead0, leadWords(words(p.name)).slice(0, 1)));
     // (A pack of fruit or vegetables is left out: no plain one means "sold
     // by weight", not a cake that has apples in its name.)
     const odd = special(p.name, query);
@@ -455,6 +519,12 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     const dear = ceiling && b && (sz && sz.unit === 'kg' ? b.perUnit > ceiling : !sz || sz.unit === 'unit' ? b.price > ceiling * Math.max(0.1, kind.g / 1000) * 3 : false);
     return { p, s: pack || dear || (fresh && odd) || notIt(p.name, query) ? 0 : s0 > 0 && odd ? s0 - 0.7 : s0, b, plain: !notBasic(p.name, query) };
   }).filter((x) => x.s > 0 && x.b);
+  // No weight asked: a package, not food from the counter priced by the
+  // kilo, when packages are sold ("שמנת שום שמיר" is a 225 gram tub, not
+  // ₪41 for a kilo from the deli; 2026-12-21 receipt).
+  // (Only from the fridge, cheese and the deli: a kilo of salt or rice
+  // filed as "1 ק"ג" is a package.)
+  if (!byWeight && !askedKg(want) && /^(dairy|deli)$/.test(aisleOf(what)) && scored.some((x) => !looseKg(x.p))) scored = scored.filter((x) => !looseKg(x.p));
   if (!scored.length) return { query, status: fresh && products.length ? 'fresh' : 'none', pick: null, options: [], pool: [] };
   const top = Math.max(...scored.map((x) => x.s));
   // Close matches only (a clearly worse name match is not "the same thing"),
@@ -468,7 +538,9 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // the one most chains sell is a pack, not the tomatoes themselves.)
   // What a family means by the bare word, in size: "ביצים" is a tray of 30
   // (2026-12-01, kobi), even where trays are sold at fewer chains.
-  const preset = USUAL_SIZE.find(([re]) => re.test(String(what).trim()));
+  // A size the list itself gives ("חלב 3% 1 ליטר", "ביצים" × 12) comes
+  // first: it is what they buy (2026-12-17: "1 ליטר" found the 1.5 liter).
+  const preset = asked ? [null, asked] : USUAL_SIZE.find(([re]) => re.test(String(what).trim()));
   const isPreset = (x) => { const z = preset && sizeOfProduct(x.p); return !!z && z.unit === preset[1].unit && z.qty === preset[1].qty; };
   const close = most >= 4 && !byWeight ? near.filter((x) => sold(x) >= most * 0.5 || isPreset(x)) : near;
   // Per liter, kilo or unit, only between products sized the same way (eggs
@@ -484,8 +556,15 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // The usual package (the size most of the chains' products come in, a
   // liter of milk, a kilo of rice) before a bigger or smaller one, so every
   // chain is compared on the same thing.
+  // The size the item says ("קולה 1.5 ליטר", "קמח 1 ק"ג") is the usual one
+  // even when no product is exactly that size: a bottle, not a pack of six
+  // that is cheaper by the liter. (In the name, or as the amount: "קולה" with
+  // "1.5 ליטר".)
+  const said = asked || sizeFromName(what) || (want ? sizeFromName(want) : null);
   const usualSize = (() => {
     if (preset && mainUnit === preset[1].unit && close.some(isPreset)) return preset[1].qty;
+    // (Not fruit and vegetables by the kilo: "2 ק"ג עגבניות" are two kilos of loose ones.)
+    if (said && !byWeight && mainUnit === said.unit && !(said.unit === 'unit' && said.qty <= 1) && close.some((x) => { const z = sizeOfProduct(x.p); return z && z.unit === said.unit && z.qty / said.qty >= 0.8 && z.qty / said.qty <= 1.25; })) return said.qty;
     const w = new Map();
     // (from the plain products, when there are: the usual size of "במבה" is
     // the plain one's, not the flavours').
@@ -512,8 +591,11 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
     if (au !== bu) return au ? -1 : 1;
     const am = unitOf(a) === mainUnit, bm = unitOf(b) === mainUnit;
     if (am !== bm) return am ? -1 : 1;
-    return am ? a.b.perUnit - b.b.perUnit || a.b.price - b.b.price : a.b.price - b.b.price;
+    // (At the same price, one with no colour the list did not say: "בצל"
+    // is the ordinary yellow onion, not the red one; 2026-12-21 receipt.)
+    return (am ? a.b.perUnit - b.b.perUnit || a.b.price - b.b.price : a.b.price - b.b.price) || colourOf(a.p.name) - colourOf(b.p.name);
   };
+  const colourOf = (n) => (words(n).some((w) => COLOUR.test(w) && !qWords.includes(w)) ? 1 : 0);
   const ok = close.filter((x) => allowed(x.p, pref)).sort(byPrice);
   const rest = near.filter((x) => !ok.includes(x));
   const options = [...ok, ...rest.filter((x) => allowed(x.p, pref)).sort(byPrice), ...rest.filter((x) => !allowed(x.p, pref)).sort(byPrice)].slice(0, 8).map((x) => x.p);
@@ -528,9 +610,20 @@ export function choose(query, products, pref = 'any', { keep, strict = false, na
   // cheapest of them that it sells stands for the item (not one brand
   // everywhere). Only when the pick is plain itself.
   const plainOf = (xs) => (xs[0] && xs[0].plain ? near.filter((x) => x.plain && xs.includes(x)).map((x) => x.p) : null);
-  if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max, g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
-  const maybe = strict ? [] : close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
-  if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), hint: maybe[0].h === 0 };
+  if (ok.length) return { query, status: 'auto', pick: ok[0].p, options, pool: okPool, plain: plainOf([ok[0], ...near.filter((x) => x !== ok[0] && allowed(x.p, pref))]), ...(byWeight ? { byWeight, fresh: kind ? { max: kind.max * (mehadrin ? 3 : 1), g: kind.g, bunch: kind.bunch, pack: kind.pack } : null } : {}) };
+  const maybe = close.filter((x) => unknownKashrut(x.p)).map((x) => ({ ...x, h: hintFits(x.p, pref) ? 0 : 1 })).sort((a, b) => a.h - b.h || byPrice(a, b));
+  // (Here too the chain's own cheapest plain one stands for a plain pick, of
+  // the same standing: nobody marked its kashrut either, and a name that
+  // speaks of their certifier only for such a pick. 2026-12-18 receipt:
+  // white flour was ₪7.50 at Rami Levy, the chain's own one ₪3.48.)
+  const h0 = maybe.length ? maybe[0].h : 1;
+  const plainMaybe = maybe.length && maybe[0].plain ? near.filter((x) => x.plain && unknownKashrut(x.p) && (h0 === 1 || hintFits(x.p, pref))).map((x) => x.p) : null;
+  if (maybe.length) return { query, status: 'unverified', pick: maybe[0].p, options, pool: near.filter((x) => unknownKashrut(x.p)).map((x) => x.p), plain: plainMaybe, hint: maybe[0].h === 0 };
+  // Only products known to have another kashrut: still priced, marked
+  // "another kashrut" for the person to see (a list never stays without a
+  // price; 2026-12-19). Never one known not to be kosher.
+  const other = close.filter((x) => { const c = certOf(x.p); return !c || c.cert !== NOT_KOSHER; }).sort(byPrice);
+  if (other.length) return { query, status: 'other', pick: other[0].p, options, pool: other.map((x) => x.p) };
   return { query, status: 'unsure', pick: null, options, pool: [] };
 }
 // Nobody said what kashrut it has (not "another kashrut", not "not kosher").
@@ -559,20 +652,43 @@ const AS_SOLD = [
 // family buys for them, so they get a price: "שתייה קלה" is a bottle of cola,
 // "דג לשבת" a tilapia fillet, "סלטים מוכנים" a tub of hummus salad.
 const GENERIC = [
-  [/^(עוף|עוף לשבת|חלקי עוף|עוף חלקים)$/, 'כרעיים עוף'], [/^(דג|דגים|דג לשבת|דגים לשבת)$/, 'פילה אמנון'],
+  [/^(עוף|עוף לשבת|חלקי עוף|עוף חלקים|נתחי עוף)$/, 'כרעיים עוף'], [/^(דג|דגים|דג לשבת|דגים לשבת)$/, 'פילה אמנון'],
   [/^(סלטים|סלטים מוכנים|סלט מוכן)$/, 'סלט חומוס'], [/^(יין לקידוש|יין קידוש|יין לשבת)$/, 'יין אדום מתוק'], [/^(שתייה|שתיה|שתייה קלה|שתיה קלה|משקה קל|משקאות קלים)$/, 'קולה 1.5 ליטר'],
   [/^(פירות|פירות העונה|פרי)$/, 'תפוחים'], [/^(ירקות|ירקות לסלט)$/, 'עגבניות'],
   [/^(בשר לצלי|בשר לצלייה|בשר לצליה|בשר לשבת)$/, 'צלי כתף'], [/^(עוגה פרווה|עוגה לשבת)$/, 'עוגת שיש'], [/^(מעדנים|מעדן)$/, 'מעדן חלב'],
   // ("חומוס" on a list is the spread, not dry chickpeas; "טוסט" the bread,
   // not a toaster; "סבון" for hands, not for the toilet; minced meat is beef.)
-  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
+  // (Pineapple in a can is sold as "אננס חתוך במיץ" or "אננס בסירופ".)
+  [/^אננס (בקופס[הא]|משומר|בפחית|בשימורים|שימורים)$/, 'אננס במיץ'],
+  // (Jelly powder is sold as "ג'לי בטעם פטל", without "אבקת"; with the geresh,
+  // or "גלי" also finds ice cream (גלידת) and coconut rolls (גליליות).)
+  [/^(אבקת|אבקה להכנת|אבקה ל) ?ג['׳]?לי$/, "ג'לי בטעם"],
+  // (Dish soap is "נוזל כלים" at the chains; tinned corn "תירס מתוק".)
+  [/^(סבון כלים|סבון לכלים)$/, 'נוזל כלים'], [/^חלב (סויה|שקדים|שיבולת שועל|אורז|קוקוס)$/, 'משקה $1'], [/^תירס (שימורים|בשימורים|בקופסה|קופסה|משומר|בפחית|פחית)$/, 'תירס מתוק'],
+  // (White cheese is "גבינה 5% תנובה" at the chains, without "לבנה": "גבינה
+  // לבנה 5%" found an olive one at one chain only; the bare word is the 5%
+  // cup. Chocolate spread is "ממרח שוקולד". 2026-12-18, round 7.)
+  [/^גבינה לבנה (\d+%)$/, 'גבינה $1'], [/^גבינה לבנה$/, 'גבינה 5%'], [/^(שוקולד למריחה|שוקולד ממרח)$/, 'ממרח שוקולד'],
+  // (Foil is "רדיד אלומיניום" at the chains, sandwich bags "שקיות אוכל";
+  // 2026-12-18, round 8.)
+  [/^(נייר כסף|נייר אלומיניום)$/, 'רדיד אלומיניום'], [/^שקיות (ל?סנדוויץ['׳]?|לאוכל)$/, 'שקיות אוכל'],
+  // (Labaneh is "לאבנה" at the chains (the bare "לבנה" found a goat one at
+  // ₪69 a kilo); vanilla for baking is the vanilla sugar; pickles are
+  // "מלפפון חמוץ"; frozen berries "מיקס פירות יער". 2026-12-18, round 9.)
+  [/^לבנה$/, 'לאבנה'], [/^וניל$/, 'סוכר וניל'], [/^חמוצים$/, 'מלפפון חמוץ'], [/^פירות יער (קפואים|מוקפאים)$/, 'מיקס פירות יער'],
+  [/^חומוס$/, 'סלט חומוס'], [/^(טוסט|לחם לטוסט)$/, 'לחם טוסט'], [/^(סבון|סבון נוזלי)$/, 'סבון ידיים'], [/^(בשר טחון|טחון|בשר|בשר בקר)$/, 'בשר בקר טחון'], [/^(תותים|תות)$/, 'תות שדה'], [/^ריבה$/, 'ריבת תות']
 ];
+// Words people often spell otherwise than the chains do.
+const SPELLING = { 'קטשאפ': 'קטשופ', 'קטצ\'ופ': 'קטשופ', 'קאטשופ': 'קטשופ', 'מיונייז': 'מיונז', 'מיונס': 'מיונז', 'דיאודורנט': 'דאודורנט', 'קורנפלייקס': 'קורנפלקס', 'טונא': 'טונה', 'שוקולאד': 'שוקולד', 'ספאגטי': 'ספגטי', 'מינרליים': 'מינרל', 'מינרלים': 'מינרל' };
 const BY_DEFAULT = [[/^לחם$/, 'לחם אחיד'], [/^חלב$/, 'חלב 3%']];
 // The package a bare word means, when the chains sell several: "ביצים" is a
 // tray of 30 (2026-12-01, kobi); "12 ביצים" or "ביצים 12" is as written.
 // A cup of cottage or white cheese is the 250 gram one (not the 100 gram
 // mini cup that is cheapest as a package).
-const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה לבנה$/, { unit: 'kg', qty: 0.25 }]];
+// (Milk is the liter carton: "חלב" × 3 is not three 2-liter bottles.)
+// (Tuna is the 160 gram tin: "טונה" × 4 is four tins, not four packs of
+// four; 2026-12-18, round 7.)
+const USUAL_SIZE = [[/^ביצים$/, { unit: 'unit', qty: 30 }], [/^חלב( 3%)?$/, { unit: 'l', qty: 1 }], [/^קוטג['׳]?$/, { unit: 'kg', qty: 0.25 }], [/^גבינה (לבנה|\d+%)$/, { unit: 'kg', qty: 0.25 }], [/^טונה( בשמן| במים)?$/, { unit: 'kg', qty: 0.16 }]];
 // A chain's name as people know it: some old rows say "Osher Ad (אושר עד)".
 export function chainHe(name) {
   const m = /^[A-Za-z][^(]*\(([^)]+)\)\s*$/.exec(String(name || '').trim());
@@ -588,12 +704,18 @@ export function plainName(name) {
   if (n1) n = n1;
   const alt = /^(.*?[\u0590-\u05FF]{2,})\s*\/\s*[\u0590-\u05FF]{2,}/.exec(n);
   if (alt) n = alt[1].trim();
-  for (const [re, to] of GENERIC) if (re.test(n)) return to;
+  for (const [re, to] of GENERIC) if (re.test(n)) return n.replace(re, to);
   return n;
 }
 // plainOnly: without the bare-word defaults (a looser search never narrows).
 export function searchTerm(name, { plainOnly = false } = {}) {
-  const n = plainName(name);
+  // Nuts and seeds as the bins are labeled: "אגוזי מלך" is sold as "אגוז
+  // מלך", "גרעיני אבטיח" as "גרעין אבטיח" (and the search finds both).
+  // (A word misspelled the way people often write it, as the chains write it.)
+  const n = plainName(name).split(' ').map((w) => SPELLING[w] || w).join(' ').replace(/^אגוזי(?=\s)/, 'אגוז').replace(/^גרעיני(?=\s)/, 'גרעין')
+    // Cups as the chains write them, either way: "שתיה", "שתייה" or
+    // "לשתייה" (the search finds a name with any; 2026-12-17 receipt).
+    .replace(/(\S\s)ל?שתי(?:י)?ה(?=\s|$)/, '$1שתי');
   for (const [re, to] of AS_SOLD) if (re.test(n)) return isFresh(to) ? freshTerm(to) : to;
   if (!plainOnly) for (const [re, to] of BY_DEFAULT) if (re.test(n)) return to;
   // Fresh food: each word's base, so the plural finds the single
@@ -620,6 +742,24 @@ export function looser(term) {
   const plain = t.split(' ').filter((w) => !/^(אדום|אדומה|ירוק|ירוקה|צהוב|צהובה|כתום|כתומה|סגול|סגולה|לבן|לבנה)$/.test(w));
   if (plain.length >= 2 && plain.length < t.split(' ').length) return plain.join(' ');
   const w = t.split(' ');
+  // A brand after the kind of drink ("בירה קרומבאכר"): the brand alone, as
+  // the chains name it.
+  // (Also a dessert by its brand: "מעדן גמדים" is sold as "מארז גמדים".)
+  if (w.length >= 2 && /^(בירה|יין|וודקה|ויסקי|ליקר|מעדן|מעדני)$/.test(w[0])) return w.slice(1).join(' ');
+  // A long last word (7 letters and more), as a name cut at 20 letters may
+  // end it ("פיקנטיות" is "פיקנטיו" there): its first four letters, before
+  // it is dropped.
+  const last = w[w.length - 1] || '';
+  if (w.length >= 3 && [...last].length >= 7 && !/\d/.test(last)) return [...w.slice(0, -1), [...last].slice(0, 4).join('')].join(' ');
+  // A plural the chains write in the single ("יוגורטים" is sold as "יוגורט",
+  // "פיתות" as "פיתה"): each long word without its plural ending, and paper
+  // as the chains shorten it ("נ.טואלט").
+  // (Only one plural word: "עוגיות שוקולדיות" is a kind and its adjective,
+  // and the two cut together find nothing better.)
+  const isPlural = (w) => w.length >= 5 && /[\u0590-\u05FF](?:ים|ות)$/.test(w);
+  const one = t.split(' ').filter(isPlural).length > 1 ? t : t.split(' ').map((w) => (isPlural(w) ? w.slice(0, -2).replace(/יי$/, 'י') : w)).join(' ')
+    .replace(/(^|\s)נייר\s+(?=(טואלט|מגבת|סופג)(\s|$))/, '$1');
+  if (one !== t && one.split(' ').every((w) => w.length >= 2)) return one;
   return w.length > 2 ? w.slice(0, -1).join(' ') : null;
 }
 
@@ -630,8 +770,34 @@ export function chooseAll(items, catalog, pref = 'any', { strict = false } = {})
   return items.map((it) => {
     const products = catalog[it.name] || [];
     const term = (products[0] && products[0].by) || searchTerm(it.name);
-    return { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name) }), query: it.name };
+    const c = { id: it.id, ...choose(term, products, pref, { keep: it.barcode, strict, name: plainName(it.name), usual: usualAsked(it), want: it.qty || null }), query: it.name };
+    // Asked by weight ("230 גרם"): the weight is what is bought, whatever
+    // package or bin it comes from.
+    const kg = askedKg(it.qty);
+    if (kg && c.pick && !c.byWeight) c.kg = kg;
+    // (a size asked, in the name or the amount: that size, not another)
+    if (usualAsked(it) || sizeFromName(String(it.qty || ''))) c.sized = true;
+    return c;
   });
+}
+
+// The package size an item asks for itself: written in its name ("חלב 3% 1
+// ליטר"), or a count of what is sold in trays ("ביצים", 12). Null: none.
+function usualAsked(it) {
+  const z = sizeFromName(plainName(it.name));
+  if (z && z.qty > 0) return z;
+  const m = /^(\d{1,2})\s*(יח['׳]?|יחידות)?$/.exec(String(it.qty || '').trim());
+  return m && BY_PIECE.test(plainName(it.name)) && Number(m[1]) > 1 ? { unit: 'unit', qty: Number(m[1]) } : null;
+}
+
+// The weight a list asks for, in kilos ("230 גרם", "0.5 ק"ג", "חצי קילו"),
+// or null when it asks for something else (packs, pieces, liters).
+export function askedKg(qtyText) {
+  const t = String(qtyText || '').trim().replace(/^חצי\s+/, '0.5 ').replace(/^(קילו|ק"ג)$/, '1 ק"ג');
+  const m = /^(\d+(?:[.,]\d+)?)\s*(\S.*)$/.exec(t);
+  if (!m) return null;
+  const s = size(Number(m[1].replace(',', '.')), m[2].trim());
+  return s && s.unit === 'kg' && s.qty > 0 ? s.qty : null;
 }
 
 // Chains a family that relies on a Haredi kashrut does not shop at: open on
@@ -798,19 +964,108 @@ export function unsizedLike(pick, p, chain) {
   return o && t && o.price >= t * 0.5 && o.price <= t * 2 ? 1 : 0;
 }
 
+function unsizedPlain(c, p, chain) {
+  const a = sizeOfProduct(c.pick), z = sizeOfProduct(p);
+  // (A pack of many, "100 כוסות", too: a chain's cups filed as "1 unit"
+  // stand for it at about its price; not one piece, an egg for a tray.)
+  if (!a || (a.unit === 'unit' && a.qty < 10) || (z && !(z.unit === 'unit' && z.qty <= 1))) return 0;
+  const nw = words(p.name);
+  if (!words(searchTerm(c.query, { plainOnly: true })).filter((w) => !/\d/.test(w)).every((w) => hit(w, nw))) return 0;
+  const o = offerAt(p, chain), t = typicalPrice(c.pick);
+  return o && t && o.price >= t * 0.5 && o.price <= t * 1.5 ? 1 : 0;
+}
+
 // The cheapest plain product of the item a chain sells, from 80% to 125% of
 // the picked size, counted for the picked size (a 700 gram ketchup for a 750
 // gram one costs 750/700 of its price). null when the chain sells none.
+// A pack of k of the picked size (k from 2 to 12, within 10%, or 15% when
+// its name says it is a pack: four 140 gram tins for a 160 gram one), when at
+// least k are asked: 0 otherwise.
+function timesPick(pick, p, q) {
+  const a = sizeOfProduct(pick), b = sizeOfProduct(p);
+  if (!a || !b || a.unit !== b.unit || a.unit === 'unit' || !(a.qty > 0)) return 0;
+  const x = b.qty / a.qty, k = Math.round(x);
+  // (a name that says it is a pack may be a little off: four tins of 140)
+  const tol = /\d\s*[*xX×]\s*\d|רביעי|שישי|שלישי|מארז/.test(p.name || '') ? 0.15 : 0.1;
+  return k >= 2 && k <= 12 && k <= q && Math.abs(x - k) <= k * tol ? k : 0;
+}
 function cheapestPlain(c, chain, q, now, clubs) {
   if (!c.plain || !c.plain.length) return null;
   let best = null;
   for (const p of c.plain) {
-    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p);
-    const po = r && offerAt(p, chain);
+    // (A chain that files its own as "1 unit", no size: the same plain kind
+    // stands for it when every word asked is in its name and it costs about
+    // what the pick does; 2026-12-17: Rami Levy's own red grape juice.)
+    // (and the same product named shorter or longer, one of the two with no
+    // size: Rami Levy's "שמיניית קרמבו וניל ריאו" for "קרמבו 1/8 וניל")
+    const r = p === c.pick || p.barcode === c.pick.barcode ? 1 : equivalent(c.pick, p) || unsizedPlain(c, p, chain) || unsizedLike(c.pick, p, chain);
+    // (Several of the item, and a pack of that many of it: four tins of tuna
+    // are one pack of four where a chain sells mostly those; 2026-12-18,
+    // round 7: four single tins at ₪15.50 for a ₪25.90 four-pack.)
+    const k = r ? 0 : timesPick(c.pick, p, q);
+    const po = (r || k) && offerAt(p, chain);
     if (!po || tooDear(c, p, po)) continue;
-    const d = promoCost(po, q, now, clubs);
-    const per = (d.cost / q) * r;
+    const d = k ? promoCost(po, Math.ceil(q / k - 0.001), now, clubs) : promoCost(po, q, now, clubs);
+    const per = k ? d.cost / q : (d.cost / q) * r;
+    // (Five times what the pick costs is another product, not its plain
+    // stand-in: a ₪99.90 aged wine for kiddush wine; 2026-12-18.)
+    const t = typicalPrice(c.pick);
+    if (t > 0 && per > t * 5) continue;
     if (!best || per < best.per - 0.005 || (Math.abs(per - best.per) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d, per };
+  }
+  // No size asked ("מיונז", "נוזל רצפות"): one package of the chain's own
+  // plain one in another size (60% to 80%, or 1.5 to 2.5 times the picked one), when it is
+  // cheaper by the kilo or liter and costs less in all. It is what one buys
+  // there. 2026-12-21
+  // receipt: 4 liters of floor cleaner at ₪10.90, not 2 liters at ₪29.90;
+  // 500 grams of mayonnaise at ₪9.90, not 789 grams at ₪22.90.
+  const a = best && !c.sized && !c.kg && sizeOfProduct(c.pick);
+  if (a && a.unit !== 'unit' && a.qty > 0) {
+    const t = typicalPrice(c.pick), bar = best.per, barKilo = bar / a.qty;
+    for (const p of c.plain) {
+      if (p === c.pick || p.barcode === c.pick.barcode) continue;
+      const z = sizeOfProduct(p);
+      if (!z || z.unit !== a.unit || !(z.qty > 0)) continue;
+      const x = z.qty / a.qty;
+      // (a bigger one only from one and a half times: a 125 gram cup of
+      // jelly is not an 85 gram packet of jelly powder)
+      if (x < 0.6 || x > 2.5 || (x >= 0.8 && x < 1.5)) continue;
+      const po = offerAt(p, chain);
+      if (!po || tooDear(c, p, po)) continue;
+      const d = promoCost(po, q, now, clubs);
+      const per = d.cost / q;
+      if (t > 0 && per > t * 5) continue;
+      // (cheaper by the kilo, and in all: a bigger one for less)
+      if (per / z.qty < barKilo - 0.005 && per < bar - 0.005 && per < best.per - 0.005) best = { product: p, paid: po.price, d, per };
+    }
+  }
+  return best;
+}
+
+// The weight asked of a product (c.kg) at a chain: of the same plain kind
+// (or, when the pick is not plain, the close matches), the cheapest way to
+// buy it there, a kilo price times the weight or whole packs.
+function weighedCost(c, chain, qtyOf, now, clubs) {
+  const plain = c.plain && c.plain.length ? weighedFrom(c.plain, c, chain, qtyOf, now, clubs) : null;
+  // (No plain one at this chain: the close matches, as a pick that is not
+  // plain has. 2026-12-18, Osher Ad receipt: 1.666 kilos of asado were
+  // "missing" there, its asado is "עם עצם", not the plain kind picked.)
+  return plain || weighedFrom([c.pick, ...(c.pool || [])], c, chain, qtyOf, now, clubs);
+}
+function weighedFrom(list, c, chain, qtyOf, now, clubs) {
+  let best = null;
+  for (const p of new Set(list)) {
+    const po = offerAt(p, chain);
+    if (!po || tooDear(c, p, po)) continue;
+    const n = qtyOf({ ...c, pick: p });
+    const z = sizeOfProduct(p);
+    // (Meat or fish filed as "1 יחידה" or with no size, priced by the kilo:
+    // the weight times its price, as count() reads it.)
+    const perKg = (!z || (z.unit === 'unit' && z.qty <= 1)) && !sizeFromName(p.name || '') && (isFresh(c.query || '') || isFresh(p.name || ''));
+    // (only what is sold by weight: a pack with no weight is not "230 grams")
+    if (((!z || z.unit !== 'kg') && !perKg) || !(n > 0)) continue;
+    const d = perKg || kiloPriced(p, c.query) ? perKiloCost(po, n, now, clubs) : promoCost(po, n, now, clubs);
+    if (!best || d.cost < best.d.cost - 0.005 || (Math.abs(d.cost - best.d.cost) <= 0.005 && p === c.pick)) best = { product: p, paid: po.price, d };
   }
   return best;
 }
@@ -827,40 +1082,61 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
   const picks = choices.filter((c) => c.pick);
   const chains = new Map();
   const stores = new Map();
-  for (const c of picks) for (const p of [c.pick, ...(c.pool || [])]) for (const o of validOffers(p)) {
+  for (const c of picks) for (const p of [c.pick, ...(c.pool || []), ...(c.wider && c.wider.pick ? [c.wider.pick, ...(c.wider.pool || [])] : [])]) for (const o of validOffers(p)) {
     if (o.price > 0 && !chains.has(o.chain)) chains.set(o.chain, o.chain_name || o.chain);
     if (o.store && !stores.has(o.chain)) stores.set(o.chain, o.store);
   }
-  const rows = [...chains.entries()].map(([chain, name]) => {
+  const rowAt = ([chain, name], clubs) => {
     let total = 0, missing = 0, swaps = 0, sizes = 0, gap = 0, saved = 0;
     const lines = [];
-    for (const c of picks) {
+    const plainOnes = new Set();
+    for (const c0 of picks) {
+      // (a mehadrin pick no product of which is sold here: the ordinary one)
+      const c = c0.wider && c0.wider.pick && ![c0.pick, ...(c0.pool || []), ...(c0.plain || [])].some((p) => offerAt(p, chain)) ? { ...c0.wider, id: c0.id, query: c0.query, ...(c0.kg ? { kg: c0.kg } : {}), ...(c0.sized ? { sized: true } : {}), notMehadrin: true } : c0;
+      if (c !== c0) plainOnes.add(c.id);
       const q = qtyOf(c);
       const o0 = offerAt(c.pick, chain);
       const o = o0 && !tooDear(c, c.pick, o0) ? o0 : null;
+      // (Fresh food sold by the kilo: a deal on one kilo is a lower price a
+      // kilo, for any weight up to its limit; 2026-12-17 receipt: tomatoes
+      // at the ₪4.90 deal, 848 grams.)
       // (Fresh food: the kilos needed, asked as if the pick were sold loose.)
       const kgNeed = c.byWeight ? qtyOf({ ...c, pick: { name: c.pick.name, qty: 1, unit: 'קילוגרם', offers: [] } }) : 0;
       // Asked plainly ("שמן זית", no brand, not chosen by hand): the
       // chain's own cheapest plain one of about the same size, whichever
       // brand it is. Not "a similar product": it is what was asked for.
-      const cheap = !c.byWeight && c.status === 'auto' && cheapestPlain(c, chain, q, now, clubs);
+      // Asked by weight, not fresh produce (nuts, spices, sweets from the
+      // bin): what that weight costs at the chain, from the bin by the kilo
+      // or in packs, whichever is cheaper (2026-12-17: 230 grams of gummies
+      // were ₪90, as packs, for ₪10.35 from the bin).
+      const byKg = c.kg && !c.byWeight && weighedCost(c, chain, qtyOf, now, clubs);
+      if (byKg) {
+        total += byKg.d.cost; saved += byKg.d.saved;
+        lines.push({ id: c.id, product: byKg.product, price: byKg.paid, cost: byKg.d.cost, promo: byKg.d.promo, other: byKg.d.other, swap: false, ...(byKg.product !== c.pick ? { cheaper: true } : {}) });
+        continue;
+      }
+      const cheap = !c.byWeight && (c.status === 'auto' || c.status === 'unverified' || c.status === 'other') && cheapestPlain(c, chain, q, now, clubs);
       if (cheap) {
         // (counted for the picked size, as a swap is)
-        total += Math.round(cheap.per * 100) / 100 * q; saved += cheap.d.saved;
-        lines.push({ id: c.id, product: cheap.product, price: cheap.paid, cost: cheap.d.cost, promo: cheap.d.promo, other: cheap.d.other, swap: false, ...(cheap.product !== c.pick ? { cheaper: true } : {}) });
+        const counted = Math.round(cheap.per * 100) / 100 * q;
+        total += counted; saved += cheap.d.saved;
+        lines.push({ id: c.id, product: cheap.product, price: cheap.paid, cost: cheap.d.cost, counted, promo: cheap.d.promo, other: cheap.d.other, swap: false, ...(cheap.product !== c.pick ? { cheaper: true } : {}) });
         continue;
       }
       if (o) {
-        const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? perKiloCost(o, kgNeed, now, clubs) : promoCost(o, q, now, clubs);
+        const d = c.byWeight && perKiloAfterAll(c, c.pick, o) ? perKiloCost(o, kgNeed, now, clubs) : c.byWeight && looseKg(c.pick) ? perKiloCost(o, q, now, clubs) : promoCost(o, q, now, clubs);
         total += d.cost; saved += d.saved;
-        lines.push({ id: c.id, product: c.pick, price: o.price, cost: d.cost, promo: d.promo, other: d.other, swap: false });
+        lines.push({ id: c.id, product: c.pick, price: o.price, cost: d.cost, counted: d.cost, promo: d.promo, other: d.other, swap: false });
         continue;
       }
       let best = null;
       // Fresh food is counted for what is needed of the product itself (its
       // own size: 600 grams of a salmon sold by the kilo is 0.6 of its price).
       const own = (p, po) => {
-        const d = perKiloAfterAll(c, p, po) ? perKiloCost(po, kgNeed, now, clubs) : promoCost(po, qtyOf({ ...c, pick: p }), now, clubs);
+        const n = qtyOf({ ...c, pick: p });
+        // (A deal a kilo, "עגבניה ב-4.90", is for 850 grams too: the price
+        // a kilo is lower, not "buy one kilo".)
+        const d = perKiloAfterAll(c, p, po) ? perKiloCost(po, kgNeed, now, clubs) : looseKg(p) ? perKiloCost(po, n, now, clubs) : promoCost(po, n, now, clubs);
         return { product: p, price: Math.round((d.cost / q) * 100) / 100, paid: po.price, d };
       };
       // (the plain ones first: a jar of salt only where no bag is sold, or
@@ -884,6 +1160,10 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
               // Counted for the picked size (a bigger package is not "dearer").
               const d = promoCost(po, q, now, clubs);
               o = { product: p, price: Math.round((d.cost / q) * r * 100) / 100, paid: po.price, d };
+              // (five times the pick's price is another product: a ₪119.90
+              // aged wine does not stand for kiddush wine; 2026-12-18)
+              const t = typicalPrice(c.pick);
+              if (t > 0 && o.price > t * 5) continue;
             }
             if (!found || o.price < found.price) found = o;
           }
@@ -909,9 +1189,10 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       }
       if (best) {
         total += best.price * q; swaps++; if (best.otherSize) sizes++; saved += best.d.saved;
-        lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
+        lines.push({ id: c.id, product: best.product, price: best.paid, cost: best.d.cost, counted: best.price * q, promo: best.d.promo, other: best.d.other, swap: true, ...(best.otherSize ? { otherSize: true } : {}) });
       } else { missing++; gap += typicalPrice(c.pick) * q; lines.push({ id: c.id, product: null, price: null, swap: false }); }
     }
+    for (const l of lines) if (l.product && plainOnes.has(l.id)) l.notMehadrin = true;
     // One deal on several products ("6 ב-20" on any of the chain's snacks):
     // two of each of three kinds is six, as the till counts it (2026-12-16
     // receipt). Lines whose deal has the same words, count and price.
@@ -951,6 +1232,16 @@ export function basket(choices, qtyOf = () => 1, now = new Date(), clubs = null)
       // The whole list there, the missing products at about their usual price:
       // the number chains are compared by.
       fair: Math.round((total + gap) * 100) / 100 };
+  };
+  // A deal with a minimum purchase ("בקנייה מעל ₪75") counts when the list
+  // there comes to that much without it: counted again with that sum.
+  const rows = [...chains.entries()].map((e) => {
+    const r = rowAt(e, clubs);
+    const minBuy = r.lines.some((l) => l.product && ((offerAt(l.product, e[0]) || {}).promos || []).some((p) => p.min_buy > 0));
+    if (!minBuy) return r;
+    const spend = r.total - (r.delivery && r.lines.some((l) => l.product) ? r.delivery.fee : 0);
+    const r2 = rowAt(e, Object.assign(new Set(clubs || []), { spend }));
+    return r2.total < r.total ? r2 : r;
   });
   // Cheapest for the whole list first. A missing product is a guess and a
   // second trip, so each one makes the chain count 3% dearer: a chain with
@@ -971,7 +1262,10 @@ export function twoChains(rows, { min = 15, top = 6 } = {}) {
   const best = rows[0];
   if (!best) return null;
   const pool = rows.filter((r) => !chainNote(r.chain)).slice(0, top);
-  const costOf = (r, id) => { const l = r.lines.find((x) => x.id === id); return l && l.product && l.cost != null ? l.cost : null; };
+  // What the line adds to the chain's total: for another size, counted for
+  // the size asked (half a kilo of rice at ₪5 is ₪10 a kilo, not cheaper
+  // than a kilo at ₪12), so the split compares the same amounts.
+  const costOf = (r, id) => { const l = r.lines.find((x) => x.id === id); if (!l || !l.product) return null; const v = l.counted != null ? l.counted : l.cost; return v != null ? v : null; };
   let out = null;
   for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
     const a = pool[i], b = pool[j];
@@ -1087,17 +1381,43 @@ const kiloPriced = (product, name = null) => {
 };
 // A weight in kilos, to the gram.
 const kilos = (kg) => Math.max(0.05, Math.min(99, Math.round(kg * 1000) / 1000));
+// Fresh food a bare number of means kilos as often as pieces.
+const BY_KILO_COUNT = /^(תפוח(?:י)? אדמה|גזר|גזרים|בטטה|בטטות)/;
 // Counted by the piece on a list ("ביצים 12" is twelve eggs).
 const BY_PIECE = /^(ביצ|לחמני|פית|בייגל|קרואסונ|ג['׳]חנונ|מלוואח|בורקס|חלות|חלה)/;
+// About what one piece of a baked good weighs, in grams (a "ביס" or mini
+// one about a third of it).
+const BAKED = [[/^קרואסו[ןנ]/, 70], [/^רוגל/, 30], [/^בורקס/, 90], [/^ג['׳]חנו[ןנ]/, 150], [/^מלוואח/, 120], [/^בייגל(?!ה)/, 100], [/^לחמני/, 80], [/^(עוגיי?ה|עוגיות)/, 15], [/^(סופגני)/, 80]];
+function bakedGrams(name, productName) {
+  const n = plainName(name).trim();
+  const hit = BAKED.find(([re]) => re.test(n));
+  if (!hit) return 0;
+  return /(^|\s)(ביס|מיני|קטן|קטנים|קטנות)(\s|$)/.test(productName + ' ' + n) ? Math.round(hit[1] / 3) : hit[1];
+}
 // Nuts, seeds and dried fruit, sold loose by the kilo.
 const NUTS = /פיצוח|גרעינ|אגוז|בוטנ|שקד|קשיו|פיסטוק|צימוק|פירות יבשים|תמר|חמוציות|מיקס/;
 // `name`: the item as the list says it ("4 עגבניות" is counted in tomatoes).
+// Bought by the head when nothing is said: "שום" is one head, not a kilo
+// (2026-12-17: ₪29.90 for a kilo of fresh garlic, the till ₪2.90).
+const ONE_HEAD = /^שום$/;
 export function count(qtyText, product = null, name = null) {
-  let t = String(qtyText || '').trim();
+  // "×2 תבניות" (how the advisor's week writes it) is "2 תבניות".
+  let t = String(qtyText || '').trim().replace(/^[×x]\s*(\d+(?:[.,]\d+)?)\s+(?=\D)/, '$1 ');
+  if (!t && ONE_HEAD.test(plainName(name || ''))) t = "1 יח'";
+  // A pack written in the name, not the amount ("קולה זירו שישייה", × 2):
+  // as "2 שישייה" (2026-12-21 receipt: one bottle was priced for six).
+  const inName = /(^|\s)(שישייה|שישיה|שישיות|רביעייה|רביעיה|רביעיות)(?=\s|$)/.exec(String(name || ''));
+  if (inName && (!t || /^×?\s*\d{1,2}$/.test(t))) t = (t.replace(/^×?\s*/, '') + ' ' + inName[2]).trim();
   // Fresh food counted in pieces or bunches ("4 יח'", "1 צרור") and
   // sold by weight: the pieces are a weight first. Four tomatoes are about
   // 600 grams, not four kilos; a head of garlic is 50 grams, not a kilo.
   const each = pieceGrams(name || '') || pieceGrams((product && product.name) || '');
+  // A small bare number of fruit or vegetables bought by the piece ("לימונים
+  // 4", "אבוקדו" × 3) is pieces, not kilos (2026-12-18: 4 lemons were
+  // priced as 4 kilos, ₪31). Not potatoes, carrots or sweet potatoes: "2"
+  // of them is as often kilos.
+  const few = /^×?\s*(\d{1,2})$/.exec(t);
+  if (each && product && few && Number(few[1]) >= 1 && Number(few[1]) <= 12 && isFresh(name || '') && !BY_KILO_COUNT.test(plainName(name || ''))) t = few[1] + " יח'";
   const pc = /^(\d+(?:[.,]\d+)?)\s*(יח'?|יח׳|יחידות|יחידה|צרור|צרורות|ראש|ראשים|שן|שיניים|פרוסות|פרוסה|חתיכות|חתיכה)$/.exec(t);
   if (each && pc && product) {
     const n = Number(pc[1].replace(',', '.'));
@@ -1123,12 +1443,23 @@ export function count(qtyText, product = null, name = null) {
   if (pack) {
     const each = PACKS[pack[2]], times = Number(pack[1] || 1);
     const isPack = product && new RegExp('(שישי|רביעי|' + each + '\\s*(יח|\\*|×|x|ב-?)|\\b' + each + 'X)', 'i').test(product.name || '');
+    // (A cut name that does not say so, of 2.5 liters and more, is the pack
+    // of bottles, not one: "מים מינרליים טבעיים", 9 liters, ₪14.90, was six
+    // of it, ₪89.40; 2026-12-18, round 8.)
+    const z = product && sizeOfProduct(product);
+    if (!isPack && z && z.unit === 'l' && z.qty >= 2.5) return Math.max(1, Math.min(99, times));
     return Math.max(1, Math.min(99, times * (isPack ? 1 : each)));
   }
   // "2-3" (as many as written, the most of them).
   t = t.replace(/^(\d{1,2})\s*[-–]\s*(\d{1,2})$/, '$2');
   // "חצי קילו" is half a kilo.
   t = t.replace(/^חצי\s+/, '0.5 ').replace(/^(קילו|ק"ג)$/, '1 ק"ג');
+  // Baked goods sold loose by the kilo, asked in pieces ("קרואסון" × 6): a
+  // weight of that many, not six kilos (2026-12-18, round 9: ₪324 for six
+  // croissants at ₪54 a kilo).
+  const baked = product && looseKg(product) && /^×?\s*(\d{1,2})$/.exec(t);
+  const g = baked && bakedGrams(name || product.name || '', product.name || '');
+  if (g) return kilos((Number(baked[1]) * g) / 1000);
   let m = /^×\s*(\d+)$/.exec(t);
   if (m) return Math.max(1, Math.min(99, Number(m[1])));
   m = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(t);
@@ -1145,7 +1476,10 @@ export function count(qtyText, product = null, name = null) {
   // packs, not two rolls.
   if ((!unit && BY_PIECE.test(String(name || '').trim())) || /^(יח'?|יח׳|יחידות|יחידה)$/.test(unit)) {
     const inName = /(?:^|\s)(\d{1,2})\s*(?:יח['׳]?|יחידות)(?=\s|$)/.exec((product && product.name) || '');
-    const k = has && has.unit === 'unit' && has.qty > 1 ? has.qty : inName && Number(inName[1]) > 1 ? Number(inName[1]) : 1;
+    // (A bag of pitas or rolls that does not say how many: the usual bag,
+    // 10 pitas, 6 rolls; 2026-12-18: 10 pitas were priced as 10 bags, ₪119.)
+    const bag = /(^|\s)פיתות(\s|$)/.test((product && product.name) || '') ? 10 : /(^|\s)לחמניות(\s|$)/.test((product && product.name) || '') ? 6 : 1;
+    const k = has && has.unit === 'unit' && has.qty > 1 ? has.qty : inName && Number(inName[1]) > 1 ? Number(inName[1]) : bag;
     return Math.max(1, Math.min(99, k > 1 ? Math.ceil(n / k - 0.05) : Math.round(n)));
   }
   if (!unit) return Math.max(1, Math.min(99, Math.round(n)));
@@ -1168,7 +1502,7 @@ export function count(qtyText, product = null, name = null) {
 // open: the open items ({ id, name, barcode, qty }); catalog: searchPrices'
 // answer; the rest: the family's settings. priced: how many have a price.
 export function listCost(open, catalog, { area = null, pref = 'any', strict = false, shown = [], clubs = null, now = new Date() } = {}) {
-  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
+  const choices = chooseAll(open.map((i) => ({ id: i.id, name: i.name, barcode: i.barcode, qty: i.qty })), withoutChains(nearby(catalog, !!area, area ? area.stores : null), hiddenChains(pref, shown)), pref, { strict });
   const qtyOf = (c) => count((open.find((i) => i.id === c.id) || {}).qty, c.pick, c.query);
   const chains = basket(choices, qtyOf, now, clubs);
   const priced = choices.filter((c) => c.pick).length;

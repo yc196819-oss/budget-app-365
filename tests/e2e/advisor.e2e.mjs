@@ -148,6 +148,9 @@ test('while the advisor thinks, an animated indicator shows; it gives way to the
   assert.equal(await page.locator('.adv-compose .adv-stop').count(), 1);
   release();
   await page.waitForSelector('.adv-msg.ai:has-text("תשובה קצרה.")');
+  // The answer shows while it streams in; "stop" gives way once the reply is
+  // saved (a moment later), so wait for that instead of checking at once.
+  await page.waitForSelector('.adv-compose .adv-stop', { state: 'detached' });
   assert.equal(await page.locator('.adv-thinking').count(), 0);
   assert.equal(await page.locator('.adv-compose .adv-stop').count(), 0);
   assert.equal(await page.locator('.adv-compose button[type="submit"]').count(), 1);

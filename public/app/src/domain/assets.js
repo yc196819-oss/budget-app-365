@@ -10,6 +10,7 @@
 import { parseDate } from './money.js';
 import { cardCycle } from './home.js';
 import { INVEST } from './moves.js';
+import { LOAN } from './loanWords.js';
 
 const num = (v) => Number(v) || 0;
 const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
@@ -35,10 +36,14 @@ export function quoteRate(currency, market) {
 
 // With a live quote and units, the value is units × price × the currency's
 // rate; otherwise the value typed in by hand. `at` is when the price is from.
+// A price kept from an earlier visit (q.lastKnown: the quotes server is down
+// or missed this symbol) still gives units × price, but not as live: the
+// screen says how old it is.
 export function investmentValue(inv, market) {
   const q = market && market.quotes && inv.symbol ? market.quotes[inv.symbol] : null;
   if (q && !q.error && num(inv.units) > 0) {
-    const rate = quoteRate(q.currency, market);
+    const rate = quoteRate(q.currency, q.lastKnown ? q.rates || market : market);
+    if (rate > 0 && q.lastKnown) return { value: num(inv.units) * num(q.price) * rate, live: false, lastKnown: true, changePct: null, at: q.at || null };
     if (rate > 0) return { value: num(inv.units) * num(q.price) * rate, live: true, changePct: q.changePct ?? null, at: q.at || null };
   }
   return { value: num(inv.current_value), live: false, changePct: null, at: inv.value_updated_at || null };
@@ -46,6 +51,37 @@ export function investmentValue(inv, market) {
 
 // "היום" only when the price is from today; on a weekend or a holiday the
 // change is from the last trading day.
+// The last good price of each symbol, with the rates it was worth by, to
+// keep on this device: last (what was kept before) updated by a fresh answer.
+export function keepLastKnown(market, last) {
+  const out = { quotes: { ...((last && last.quotes) || {}) } };
+  if (!market || !market.quotes) return out;
+  const when = market.fetchedAt || new Date().toISOString();
+  for (const [sym, q] of Object.entries(market.quotes)) {
+    if (!q || q.error || !(num(q.price) > 0)) continue;
+    const rates = { usdIls: market.usdIls, fx: market.fx || {} };
+    if (!(quoteRate(q.currency, rates) > 0)) continue;
+    out.quotes[sym] = { symbol: sym, price: num(q.price), currency: q.currency, at: q.at || when, rates };
+  }
+  return out;
+}
+
+// A fresh answer with the kept prices filling in the symbols it lacks (or
+// got an error for), marked lastKnown. market null: only the kept ones.
+// null when there is nothing either way.
+export function withLastKnown(market, last) {
+  const kept = (last && last.quotes) || {};
+  if (!market) {
+    const keys = Object.keys(kept);
+    return keys.length ? { quotes: Object.fromEntries(keys.map((k) => [k, { ...kept[k], lastKnown: true }])), lastKnownOnly: true } : null;
+  }
+  const quotes = { ...(market.quotes || {}) };
+  for (const [sym, q] of Object.entries(kept)) {
+    if (!quotes[sym] || quotes[sym].error) quotes[sym] = { ...q, lastKnown: true };
+  }
+  return { ...market, quotes };
+}
+
 export function changeWhen(at, today = new Date()) {
   if (!at) return 'היום';
   const d = new Date(at);
@@ -80,7 +116,7 @@ const round2 = (v) => Math.round(v * 100) / 100;
 const dayOnly = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Payment k (from 0): the first payment's day, k months on (the 31st is the
 // month's last day in a shorter month).
-function payDate(f, k) {
+export function payDate(f, k) {
   const y = f.y + Math.floor((f.m + k) / 12);
   const m = (f.m + k) % 12;
   return new Date(y, m, Math.min(f.d, new Date(y, m + 1, 0).getDate()));
@@ -89,7 +125,9 @@ const payAmount = (amount, monthly, k) => round2(Math.max(0, Math.min(monthly, a
 
 // Where a debt stands: how much is left today, how many payments were made
 // and are left, the next one (date and sum) and the month of the last. With
-// no monthly payment, just what was typed as left.
+// no monthly payment, just what was typed as left. A payment that did not
+// come (l.missed, loanPaid.js) is not taken off: it and all after it wait a
+// month.
 export function loanPlan(l, today = new Date()) {
   const amount = num(l.amount);
   const monthly = num(l.monthly_amount);
@@ -97,14 +135,16 @@ export function loanPlan(l, today = new Date()) {
   const f = parseDate(l.first_payment);
   const count = Math.max(1, Math.ceil(amount / monthly - 1e-9));
   const now = dayOnly(today);
+  const missed = new Set(l.missed || []);
   let paid = 0;
-  while (paid < count && payDate(f, paid) <= now) paid++;
+  let k = 0;
+  for (; paid < count && payDate(f, k) <= now; k++) if (!missed.has(k)) paid++;
   const left = round2(Math.max(0, amount - paid * monthly));
   return {
-    plan: true, amount, monthly, count, paid, left,
-    next: paid < count ? payDate(f, paid) : null,
+    plan: true, amount, monthly, count, paid, left, missed: missed.size,
+    next: paid < count ? payDate(f, k) : null,
     nextAmount: paid < count ? payAmount(amount, monthly, paid) : 0,
-    last: payDate(f, count - 1),
+    last: payDate(f, k + count - paid - 1),
     done: left <= 0
   };
 }
@@ -122,6 +162,16 @@ export function loanDueIn(l, mo) {
   const count = Math.max(1, Math.ceil(amount / monthly - 1e-9));
   if (k < 0 || k >= count) return null;
   return { amount: payAmount(amount, monthly, k), n: k + 1, count, date: payDate(f, k) };
+}
+
+// A monthly payment written in a loan's note ("1,450 בחודש", "₪800 לחודש",
+// "החזר חודשי 1200"), or null.
+export function monthlyFromNote(note) {
+  const t = String(note || '');
+  const m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(?:₪|ש["״]?ח|שקל(?:ים)?)?\s*(?:בחודש|לחודש|כל חודש)/) || t.match(/(?:החזר|תשלום)\s+חודשי\s*(?:של)?\s*₪?\s*(\d[\d,]*(?:\.\d+)?)/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ''));
+  return n > 0 ? n : null;
 }
 
 // properties: the family's apartments (their value is had, their mortgage owed).
@@ -164,7 +214,7 @@ const ymBack = (today, k) => { const d = new Date(today.getFullYear(), today.get
 export function investLine(categories = []) {
   const inv = new Set(categories.filter((c) => (c.kind || 'expense') !== 'income' && /השקע/.test(c.name || '')).map((c) => c.id));
   for (const c of categories) if (c.parent_id && inv.has(c.parent_id)) inv.add(c.id);
-  return (t) => (t.category_id ? inv.has(t.category_id) || inv.has(t.subcategory_id) : t.type !== 'income' && INVEST.test(String(t.description || '')));
+  return (t) => (t.category_id ? inv.has(t.category_id) || inv.has(t.subcategory_id) : t.type !== 'income' && INVEST.test(String(t.description || '')) && !LOAN.test(String(t.description || '')));
 }
 
 // Regular deposits or one-offs? Regular: in at least 3 of the last 4 full

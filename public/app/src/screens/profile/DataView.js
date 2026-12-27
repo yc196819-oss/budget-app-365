@@ -2,7 +2,7 @@ import { html } from '../../lib/html.js';
 import { Icon } from '../../components/Icon.js';
 import { useEffect, useState } from 'preact/hooks';
 import { money } from '../../domain/format.js';
-import { toCsv, txRows, TX_COLUMNS, exportName, binLine, daysLeft } from '../../domain/exporting.js';
+import { toCsv, txRows, TX_COLUMNS, TX_HEADERS, exportName, binLine, daysLeft } from '../../domain/exporting.js';
 import { exportAll, binItems, restore, download, binBatches, restoreBatch } from '../../data/account.js';
 import { listImports, removeImport, renameImport } from '../../data/household.js';
 import { showToast } from '../../lib/toast.js';
@@ -55,7 +55,7 @@ export function DataView({ hid, userId, onBack }) {
     try {
       const all = await exportAll(hid, userId);
       download(exportName('all'), JSON.stringify(all, null, 2), 'application/json');
-      download(exportName('transactions'), toCsv(txRows(all.tables.transactions, all.tables.categories), TX_COLUMNS), 'text/csv;charset=utf-8');
+      download(exportName('transactions'), toCsv(txRows(all.tables.transactions, all.tables.categories), TX_COLUMNS, TX_HEADERS), 'text/csv;charset=utf-8');
       showToast(all.failed.length ? 'ירדו שני קבצים. חלק מהנתונים לא נקראו, נסו שוב.' : 'ירדו שני קבצים: כל המידע, והתנועות לאקסל');
     } catch (_e) { showToast('הייצוא לא הצליח. נסו שוב.'); }
     setBusy('');

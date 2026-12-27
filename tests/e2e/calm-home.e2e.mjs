@@ -85,7 +85,8 @@ test('a recurring payment that got dearer: the old price, the new one and the ye
     d.tables.transactions = d.tables.transactions.filter((t) => t.tx_date < '2026-08-01' || t.type === 'income' || t.category_id);
     for (const [m, a] of [['08', 180], ['09', 180], ['10', 180], ['11', 202]]) d.tables.transactions.push({ id: 'ins' + m, household_id: d.hid, type: 'expense', amount: a, description: 'ביטוח בדוי', tx_date: '2026-' + m + '-04', category_id: 'home', nature: 'fixed' });
   } });
-  const card = page.locator('.att-rise');
+  // (The family's mortgage has a question card of its own.)
+  const card = page.locator('.att-rise', { hasText: 'התייקר' });
   await card.waitFor();
   const text = await card.textContent();
   assert.match(text, /ביטוח בדוי התייקר/);
@@ -93,7 +94,7 @@ test('a recurring payment that got dearer: the old price, the new one and the ye
   assert.match(text, /₪180.*₪202/);
   assert.match(text, /₪264 יותר בשנה/);
   await card.locator('text=ידוע לי').click();
-  await page.waitForFunction(() => !document.querySelector('.att-rise'));
+  await card.waitFor({ state: 'detached' });
   for (let i = 0; i < 30 && !db.tables.dupe_ok.length; i++) await page.waitForTimeout(100);
   assert.deepEqual(db.tables.dupe_ok.map((r) => r.pair), ['rise:ins11']);
   assert.deepEqual(errors(), []);

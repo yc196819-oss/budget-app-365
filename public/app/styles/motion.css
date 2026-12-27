@@ -50,6 +50,14 @@ label.check:active { background: var(--surface-2); }
 input[type="checkbox"] { transition: transform var(--dur-1) var(--move); }
 input[type="checkbox"]:not(:disabled):active { transform: scale(.88); }
 
+/* The moments that matter. A checked item's box gives a small pop and the
+   line crosses it out (components.css); then it slides into "בעגלה" (lib/flip.js).
+   A just-saved expense glows once where it landed in the list. */
+@keyframes tick { 50% { transform: scale(1.2); } }
+.shop-item.just .shop-check input { animation: tick var(--dur-2) var(--spring); }
+@keyframes landed { from { background-color: var(--accent-tint); } }
+.row.just-added { animation: landed var(--dur-5) var(--out) var(--dur-3) backwards; }
+
 /* New things pop in: badges, a chosen answer, a status. */
 @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
 .nav-badge { animation: pop var(--dur-4) var(--spring) both; }

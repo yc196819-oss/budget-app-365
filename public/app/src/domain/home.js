@@ -5,7 +5,11 @@
 import { transferPairs } from './transfers.js';
 import { linesToAsk } from './moves.js';
 import { isoDate, parseDate, sameMerchant, merchantKey, categoryRows, totalsFor } from './money.js';
-import { bestDuplicate, isCardCharge, samePayee } from './statement.js';
+import { bestDuplicate, isCardCharge, samePayee, installmentOf } from './statement.js';
+import { coverage } from './recurring.js';
+import { LOAN, MORTGAGE } from './loanWords.js';
+import { subsToShow, knownKey, renewKey, lateKey } from './subs.js';
+import { loanQuestion } from './loanAsk.js';
 import { money } from './format.js';
 import { priceRises } from './rises.js';
 import { periodOf, periodKey, periodAdd, periodBounds, dayOfPeriod, dateInPeriod, periodShare } from './period.js';
@@ -36,9 +40,20 @@ export function expectedFixed(txs, today, startDay = 1) {
   const now = txs.filter((t) => inP(t, cur));
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const out = [];
+  // Tracks of a loan or a mortgage: each is a charge of its own, matched one
+  // to one with this month's (one that came does not stand for the other).
+  const pool = now.filter((t) => LOAN.test(t.description));
   for (const t of prev) {
-    if (now.some((n) => sameLine(n, t))) continue;
-    if (out.some((o) => sameLine(o, t))) continue;
+    // The last payment of a purchase in installments: nothing comes after it.
+    const inst = installmentOf(t.description);
+    if (inst && inst.n >= inst.of) continue;
+    if (LOAN.test(t.description)) {
+      const i = pool.findIndex((n) => sameLine(n, t) && Math.abs(Number(n.amount) - Number(t.amount)) <= Number(t.amount) * 0.15);
+      if (i >= 0) { pool.splice(i, 1); continue; }
+    } else {
+      if (now.some((n) => sameLine(n, t))) continue;
+      if (out.some((o) => sameLine(o, t))) continue;
+    }
     const on = dateInPeriod(cur, parseDate(t.tx_date).d, startDay);
     // A payment whose day already passed may just be late; still expected this month.
     out.push({ date: isoDate(on < t0 ? t0 : on), day: on.getDate(), description: t.description, category_id: t.category_id, amount: Number(t.amount) || 0, type: t.type, late: on < t0 });
@@ -49,7 +64,19 @@ export function expectedFixed(txs, today, startDay = 1) {
 // Words that say what kind of payment a line is, not who gets it.
 const KIND_WORDS = new Set(['העברה', 'העברת', 'תשלום', 'תשלומים', 'הוראת', 'קבע', 'מעשרות', 'מעשר', 'תרומה', 'תרומות', 'חיוב', 'זיכוי', 'בעמ', 'חברת', 'חברה', 'בית', 'של', 'עבור', 'משיכת', 'מזומן', 'משכורת', 'משכורות', 'שכר', 'קצבת', 'קצבה']);
 const sk = (w) => w.replace(/[וי]/g, '');
+// Kept per description, like merchantKey (asked again and again per pair).
+const PAYEE_WORDS = new Map();
 function payeeWords(d) {
+  const s = String(d || '');
+  let w = PAYEE_WORDS.get(s);
+  if (w === undefined) {
+    w = Object.freeze(payeeWordsOf(s));
+    if (PAYEE_WORDS.size > 20000) PAYEE_WORDS.clear();
+    PAYEE_WORDS.set(s, w);
+  }
+  return w;
+}
+function payeeWordsOf(d) {
   return String(d || '').replace(/["'׳״]/g, '').replace(/[^\u05D0-\u05EAa-zA-Z ]/g, ' ').trim().split(/\s+/)
     .map((w) => (w.length > 3 && w[0] === 'ל' ? w.slice(1) : w))
     .filter((w) => w.length >= 3 && !KIND_WORDS.has(w));
@@ -83,6 +110,7 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
     byCat.get(t.category_id).push({ t, k, a: Number(t.amount), day: d.d });
   }
   const out = [];
+  const covered = coverage(txs);
   for (const [cat, list] of byCat) {
     const past = list.filter((x) => x.k !== now).sort((p, q) => q.k - p.k);
     const used = new Set();
@@ -100,6 +128,13 @@ export function recurringComing(txs, today, { min = 300, skip = [], startDay = 1
       group.forEach((o) => used.add(o));
       // Once a month (many purchases of the same sum, like the supermarket, are not a monthly payment).
       if (inMonths.size < 2 || group.length > inMonths.size) continue;
+      // Missing from a full month whose lines are here: it stopped (the last
+      // month), or it comes every two months (the one between).
+      const gone = (k) => {
+        const p = periodAdd(periodOf(today, startDay), k - now);
+        return !inMonths.has(k) && covered(x.t, isoDate(dateInPeriod(p, x.day, startDay)), periodBounds(p, startDay).until);
+      };
+      if (gone(now - 1) || (inMonths.has(now - 3) && gone(now - 2))) continue;
       const amounts = group.map((o) => o.a).sort((p, q) => p - q);
       const amount = amounts[Math.floor(amounts.length / 2)];
       // Already here this month (about the same sum, same category and payee:
@@ -416,7 +451,7 @@ export function doubleCardCharges(txs) {
 // The same two lines, whichever came first.
 export const dupePair = (d) => [d.tx.id, d.of.id].sort().join('|');
 
-export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1 }) {
+export function attention({ txs, categories, budgets, cards, today, plan, limit = 3, dupeOk = new Set(), transferDays = 2, startDay = 1, loans = [], properties = [] }) {
   const items = [];
   // Counted twice: it changes every number in the app, so it comes first.
   const twice = doubleCardCharges(txs);
@@ -500,7 +535,34 @@ export function attention({ txs, categories, budgets, cards, today, plan, limit 
   if (loose.length) {
     items.push({ kind: 'loose', tone: 'accent', title: loose.length === 1 ? 'תנועה אחת בלי קטגוריה' : loose.length + ' תנועות בלי קטגוריה', detail: 'בלי קטגוריה הן לא נספרות בתקציב של אף קטגוריה.', action: loose.length === 1 ? { label: 'לסווג', to: 'tx', id: loose[0].id } : { label: 'לסווג את כולן', to: 'sort' } });
   }
-  return items.slice(0, limit);
+  const out = items.slice(0, limit);
+  // A payment that looks like a loan or a mortgage: asked about, one at a time.
+  // Second in line and on top of the limit: it is seen, and pushes nothing out.
+  const debt = loanQuestion(txs, { categories, loans, properties, today, answers: dupeOk });
+  if (debt) {
+    const mortgage = MORTGAGE.test(debt.description);
+    out.splice(1, 0, { kind: 'debt', tone: 'accent', debt, title: mortgage ? 'זו משכנתא?' : 'זו הלוואה?', detail: money(debt.amount) + ' יורדים כל חודש, כבר ' + (debt.months === 2 ? 'חודשיים' : debt.months + ' חודשים') + '.', action: { label: mortgage ? 'משכנתא' : 'הלוואה', to: 'debt', debt, as: mortgage ? 'mortgage' : 'loan' },
+      second: { label: mortgage ? 'הלוואה' : 'משכנתא', to: 'debt', debt, as: mortgage ? 'loan' : 'mortgage' }, third: { label: 'משהו אחר', to: 'debt', debt, as: 'other' } });
+    // Nothing in the line says a lender (a transfer to a person): no guess.
+    if (!debt.lender) Object.assign(out[out.findIndex((a) => a.kind === 'debt')], { title: 'מה התשלום הזה?', action: { label: 'לבחור מה זה', to: 'debt', debt, as: 'what' }, second: { label: 'לא לשאול', to: 'debt-skip', debt }, third: null });
+  }
+  // A subscription: one card, on top of the limit too. One question at a
+  // time: it waits while a loan is asked about, unless it is being charged
+  // after it was cancelled.
+  const s = subsToShow(txs, { answers: dupeOk, today })[0];
+  if (s && (!debt || s.state === 'late')) out.splice(1, 0, subCard(s));
+  return out;
+}
+
+const KNOWN_SUB = 'נשמר. לא נשאל על המנוי הזה שוב.';
+function subCard(s) {
+  const cancel = (label) => ({ label, to: 'sub', sub: s });
+  const ok = (label, key, event, toast) => ({ label, to: 'sub-ok', key, event, toast });
+  if (s.state === 'late') return { kind: 'sub', tone: 'danger', sub: s, title: 'ביטלתם, ועדיין מחייבים', detail: s.name + ' · ביטלתם ב-' + dm(s.cancelled), side: 'ירדו שוב ב-' + dm(s.line.tx_date), action: cancel('להודעה נוספת'), second: ok('זה בסדר', lateKey(s), 'sub_late_ok', 'נשמר. לא נזכיר את החיוב הזה שוב.') };
+  if (s.state === 'renew') return { kind: 'sub', tone: 'warn', sub: s, title: 'מנוי שנתי מתחדש ' + (s.days === 0 ? 'היום' : s.days === 1 ? 'מחר' : 'בעוד ' + s.days + ' ימים'), detail: s.name + ' · ב-' + dm(s.next), side: 'לפי החיוב בשנה שעברה', action: ok('להשאיר', renewKey(s), 'sub_keep', 'נשמר. נזכיר שוב לפני החידוש הבא.'), second: cancel('רוצה לבטל') };
+  // One charge so far: a month or a whole year, nobody knows yet.
+  const side = s.monthly ? 'בחודש, ' + money(s.amount * 12) + ' בשנה' : s.amount < 150 ? 'אם זה כל חודש: ' + money(s.amount * 12) + ' בשנה' : 'חיוב ראשון, אולי לשנה שלמה';
+  return { kind: 'sub', tone: 'accent', sub: s, title: 'מנוי חדש: ' + s.name, detail: 'חיוב ראשון ב-' + dm(s.first), side, action: ok('מוכר לי', knownKey(s), 'sub_known', KNOWN_SUB), second: cancel('רוצה לבטל') };
 }
 
 // The top categories of the month, for "where did the money go".

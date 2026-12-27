@@ -113,7 +113,7 @@ function CompareView({ receipt, trip }) {
     // By the barcodes on the receipt first (exact); by name only what they
     // did not find.
     (async () => {
-      const byCode = await pricesByBarcode(items.map((l) => l.code)).catch(() => ({}));
+      const byCode = await pricesByBarcode(items.map((l) => l.code), trip.chain).catch(() => ({}));
       const first = compareReceipt(receipt, {}, { ...opts, byCode });
       const names = [...new Set(items.filter((l, i) => first[i].ours == null).map((l) => shortName(l.name) || l.name))];
       const found = names.length ? await searchPrices(names).catch(() => ({})) : {};

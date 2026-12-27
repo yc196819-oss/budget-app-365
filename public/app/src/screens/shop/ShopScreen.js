@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon.js';
 import { Loading } from '../../components/Loading.js';
 import { spokenList, parseItems, aisleOf, grouped, usual, previousList, onList, listText, perWeek, suggestNames, similarOnList, stepQty, onListAs, commonNames } from '../../domain/shopping.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
+import { useFlip } from '../../lib/flip.js';
 import { categoryRows } from '../../domain/money.js';
 import { periodOf, periodShare } from '../../domain/period.js';
 import { money } from '../../domain/format.js';
@@ -220,6 +221,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // the next thing does not slide under the finger (a quick second tap would
   // mark it instead). Ids, each leaving to "בעגלה" after a second and a half.
   const [settling, setSettling] = useState([]);
+  // A checked thing slides down into "בעגלה", and the rest close the gap (FLIP).
+  const flipRef = useRef(null);
+  useFlip(flipRef);
   const settle = (id) => {
     setSettling((s) => [...s.filter((x) => x !== id), id]);
     setTimeout(() => setSettling((s) => s.filter((x) => x !== id)), 1500);
@@ -347,11 +351,13 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const add = async (list, from = 'typed') => {
     // (Typed twice in one line, "חלב, ביצים, חלב" or "ביצים, ביצה": once.)
     const fresh = list.filter((i, n) => !onList(items, i.name) && !list.slice(0, n).some((y) => onList([y], i.name)));
-    if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return; }
+    if (!fresh.length) { showToast(list.length === 1 ? (onListAs(items, list[0].name) || list[0].name) + ' כבר ברשימה' : 'הכול כבר ברשימה'); return true; }
     setBusy(true);
+    let ok = false;
     try {
       const rows = await addItems(data.hid, fresh, withLists ? openList : null);
       shop.patch((all) => [...all, ...rows.filter((r) => !all.some((a) => a.id === r.id))]);
+      ok = true;
       if (many && data.hid) toldAdded(data.hid, rows.map((r) => r.name));
       track(from === 'typed' ? 'shop_add' : from === 'starter' ? 'shop_starter' : from === 'store' ? 'shop_store_add' : 'shop_reuse');
       // "חלב" next to "חלב 3%": said, with a way to take it back.
@@ -363,14 +369,16 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
           try { await removeItem(row.id); } catch (_e) { shop.reload(); }
         } });
       }
-    } catch (_e) { showToast('לא נוסף. נסו שוב.'); }
+    } catch (_e) { if (!ok) showToast('לא נוסף. נסו שוב.'); }
     setBusy(false);
+    return ok;
   };
   const submit = async (e) => {
     e.preventDefault();
     const list = parseItems(text);
     if (!list.length || busy) return;
-    await add(list);
+    // (What could not be added stays in the box, to try again.)
+    if (!(await add(list))) return;
     setText('');
     if (input.current) input.current.focus();
   };
@@ -425,8 +433,9 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   const ideas = [...mine, ...commonNames(all, typing, mine.map((s) => s.name), 5 - mine.length)];
   const takeIdea = async (name) => {
     const rest = parts.slice(0, -1).map((x) => x.trim()).filter(Boolean);
+    const was = text;
     setText(rest.length ? rest.join(', ') + ', ' : '');
-    await add([{ name, qty: null, aisle: aisleOf(name) }], 'suggest');
+    if (!(await add([{ name, qty: null, aisle: aisleOf(name) }], 'suggest'))) setText(was);
     if (input.current) input.current.focus();
   };
   // The order things were added in (a thing just bought keeps its place).
@@ -473,13 +482,13 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
   // the pencil) opens it to correct; the X takes it off.
   const row = (i) => (editing === i.id
     ? html`<${ItemEdit} key=${i.id} item=${i} who=${many && data.members[i.added_by] ? data.members[i.added_by].split(' ')[0] : ''} onSave=${(n, q) => saveEdit(i, n, q)} onCancel=${() => setEditing(null)} />`
-    : html`<div class=${'shop-item' + (i.done ? ' done' : '')} key=${i.id}>
+    : html`<div class=${'shop-item' + (i.done ? ' done' : '') + (settling.includes(i.id) ? ' just' : '')} key=${i.id} data-flip=${i.id}>
       <label class="shop-check"><input type="checkbox" checked=${i.done} onChange=${() => toggle(i)} aria-label=${(i.done ? 'בוטל סימון: ' : 'נקנה: ') + i.name} /><span class="shop-name">${i.name}</span></label>
       ${!i.done && lp && lp.byId && lp.byId[i.id] != null && html`<span class="shop-price num" title=${'ב' + lp.best.name}>${money2(lp.byId[i.id])}</span>`}
       <button type="button" class=${'shop-qty' + (i.qty ? '' : ' none')} aria-label=${'לשנות את ' + i.name + (i.qty ? ', כמות ' + i.qty : '')} onClick=${() => { setEditing(i.id); seenEdit(); }}>${i.qty && html`<span class="num">${i.qty}</span>`}<${Icon} name="edit" size=${14} /></button>
       <button type="button" class="icon-btn shop-del" aria-label=${'להוריד את ' + i.name + ' מהרשימה'} onClick=${() => remove(i)}><${Icon} name="x" size=${15} /></button>
     </div>`);
-  return html`<div class="shop-host"><div class="shop">
+  return html`<div class="shop-host"><div class="shop" ref=${flipRef}>
     ${asUser && html`<div class="card shop-asuser" role="status"><span><b>תצוגת משתמש רגיל</b><small class="muted">כך משפחה רגילה רואה את הקניות, בלי הניסויים של לוח הבעלים.</small></span>
       ${onOwnerView && html`<button type="button" class="btn btn-ghost" onClick=${onOwnerView}>לחזור לתצוגת הבעלים</button>`}</div>`}
     <div class="shop-listhead">
@@ -554,11 +563,11 @@ export function ShopScreen({ data, owner = false, asUser = false, onOwnerView = 
           <span>${STARTERS.filter((n) => !onList(items, n)).map((n) => html`<button type="button" class="chip" key=${n} disabled=${busy} onClick=${() => add([{ name: n, qty: null, aisle: aisleOf(n) }], 'starter')}>+ ${n}</button>`)}</span></div>`}</div>`}
       ${editTip && open.some((i) => !i.done) && html`<p class="shop-tip" role="note"><${Icon} name="edit" size=${15} /><span>לשנות שם או כמות? נוגעים בעיפרון שליד המוצר.</span><button type="button" class="icon-btn shop-tip-x" aria-label="הבנתי, לסגור" onClick=${seenEdit}><${Icon} name="x" size=${14} /></button></p>`}
       <div class="shop-groups">${groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done || settling.includes(i.id)).sort(inPlace) })).filter((g) => g.items.length).map((g) => html`<div class="shop-group" key=${g.aisle}>
-        <h2 class="shop-aisle"><${Icon} name=${AISLE_ICON[g.aisle] || 'cart'} size=${15} stroke=${1.8} />${g.label}<span class="shop-aisle-n">${g.items.length}</span></h2>
+        <h2 class="shop-aisle" data-flip=${'aisle:' + g.aisle}><${Icon} name=${AISLE_ICON[g.aisle] || 'cart'} size=${15} stroke=${1.8} />${g.label}<span class="shop-aisle-n">${g.items.length}</span></h2>
         <div class="card shop-items">${g.items.map(row)}</div>
       </div>`)}</div>
       ${inCart.length > 0 && html`<div class="shop-cart">
-        <button type="button" class="shop-cart-h" aria-expanded=${cartOpen} onClick=${() => setCartOpen(!cartOpen)}><${Icon} name="cart" size=${16} />בעגלה <span class="num">(${inCart.length})</span><span class="shop-cart-tw" aria-hidden="true">${cartOpen ? '▴' : '▾'}</span></button>
+        <button type="button" data-flip="cart" class="shop-cart-h" aria-expanded=${cartOpen} onClick=${() => setCartOpen(!cartOpen)}><${Icon} name="cart" size=${16} />בעגלה <span class="num">(${inCart.length})</span><span class="shop-cart-tw" aria-hidden="true">${cartOpen ? '▴' : '▾'}</span></button>
         ${cartOpen && html`<div class="card shop-items">${inCart.map(row)}</div>`}
       </div>`}
       ${bought > 0 && html`<button type="button" class="btn shop-finish" onClick=${owner ? () => setFinishing(true) : finish}>סיימתי לקנות (${bought} נקנו)</button>`}

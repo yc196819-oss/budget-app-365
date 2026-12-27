@@ -31,7 +31,7 @@ for (const f of FAMILIES) {
     const { choices, rows } = run(f);
     assert.equal(choices.length, f.list.length);
     // Every item is accounted for: picked, waiting for them, or said why not.
-    for (const c of choices) assert.ok(['auto', 'unverified', 'unsure', 'fresh', 'none'].includes(c.status), c.query + ': ' + c.status);
+    for (const c of choices) assert.ok(['auto', 'unverified', 'other', 'unsure', 'fresh', 'none'].includes(c.status), c.query + ': ' + c.status);
     const priced = choices.filter((c) => c.pick);
     assert.ok(priced.length >= Math.ceil(f.list.length * 0.6), f.town + ': most of the list is priced (' + priced.length + '/' + f.list.length + ')');
     // What was typed is what was picked: no candy for sugar, no drink for a banana.
@@ -60,8 +60,9 @@ for (const f of FAMILIES) {
       assert.ok(close ? equivalent(c.pick, l.product) > 0 : equivalent(c.pick, l.product, true) > 0 || unsizedLike(c.pick, l.product, r.chain) > 0 || (l.otherSize && equivalent(c.pick, l.product, 'any') > 0), c.pick.name + ' ↔ ' + l.product.name);
       if (l.otherSize) assert.ok(!equivalent(c.pick, l.product), 'marked another size: ' + l.product.name);
     }
-    // Strict: only confirmed kashrut, so nothing unverified.
-    assert.ok(run(f, { strict: true }).choices.every((c) => c.status !== 'unverified'));
+    // Strict (verified kashrut only) still prices every line the same way;
+    // the screen marks the ones not in their certifiers (2026-12-20).
+    assert.deepEqual(run(f, { strict: true }).choices.map((c) => c.status), choices.map((c) => c.status));
   });
 }
 

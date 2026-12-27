@@ -253,8 +253,20 @@ test('prices: the household picks the certifiers it relies on once, then every i
   // Eggs: nobody marked the kashrut yet: priced, marked "not verified", and
   // the household can say what the package shows.
   const eggs = page.locator('.price-item', { hasText: 'ביצים' }).first();
-  assert.match(await eggs.textContent(), /ביצים L 12.*כשרות לא אומתה/);
+  assert.match(await eggs.textContent(), /ביצים L 12.*כשרות לא ידועה/);
   assert.match(await page.locator('.pp-note-k').textContent(), /מוצר אחד.*לבדוק את החותמת/);
+  // "Verified kashrut only": the eggs keep their price, marked strongly as not
+  // found in their certifiers, with a note above the list (2026-12-20).
+  assert.equal(await page.locator('.pp-note-flag').count(), 0);
+  await page.locator('.pp-set-sum').click();
+  await page.locator('.pp-strict input').check();
+  await page.locator('.pp-note-flag').waitFor();
+  assert.match(await page.locator('.pp-note-flag').textContent(), /מוצר אחד לא נמצא בכשרויות שסימנתם/);
+  assert.match(await eggs.locator('.pp-tag.t-flag').textContent(), /כשרות לא ידועה · לא בכשרויות שסימנתם/);
+  assert.match(await eggs.textContent(), /ביצים L 12/, 'still priced');
+  await page.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/strict.png' : '/tmp/strict-e2e.png' });
+  await page.locator('.pp-strict input').uncheck();
+  await page.locator('.pp-set-sum').click();
   await eggs.locator('.pp-row-h').click();
   assert.equal(await eggs.locator('.price-vote .chip').count(), 0, 'the certifiers stay closed until asked');
   assert.equal(await page.locator('.ask-fab').isVisible(), false, 'the advisor button does not cover the prices');
@@ -680,8 +692,8 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   await page.route('**/rest/v1/rpc/price_by_barcodes', (r) => {
     asked.codes = JSON.parse(r.request().postData()).p_barcodes;
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-      { barcode: '7290000000011', name: 'מיץ ענבים טבעי 1 ליטר', names: '', qty: 1, unit: 'ליטר', offers: [off(11.9)] },
-      { barcode: '7290000000028', name: 'ג\'ל כביסה 5 ליטר', names: '', qty: 5, unit: 'ליטר', offers: [off(39.9, [{ text: '2 ב-64', unit_price: 32, need: 2, everyone: true }])] }
+      { barcode: '7290001000011', name: 'מיץ ענבים טבעי 1 ליטר', names: '', qty: 1, unit: 'ליטר', offers: [off(11.9)] },
+      { barcode: '7290001000028', name: 'ג\'ל כביסה 5 ליטר', names: '', qty: 5, unit: 'ליטר', offers: [off(39.9, [{ text: '2 ב-64', unit_price: 32, need: 2, everyone: true }])] }
     ]) });
   });
   await page.route('**/rest/v1/rpc/price_search', (r) => {
@@ -692,8 +704,8 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
   });
   await page.route('**/api/receipts/scan', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ store: 'רשת א', date: '2026-11-07', total: 200, items: [
-    { name: 'מיץ ענבים', code: '7290000000011', qty: 1, price: 9.6 },
-    { name: 'ג\'ל כביסה', code: '7290000000028', qty: 1, price: 32 },
+    { name: 'מיץ ענבים', code: '7290001000011', qty: 1, price: 9.6 },
+    { name: 'ג\'ל כביסה', code: '7290001000028', qty: 1, price: 32 },
     { name: 'דג פילה', code: '8611', qty: 1.5, price: 90, unit_price: 60, weighed: true },
     { name: 'שקית', qty: 1, price: 0.6 }
   ] }) }));
@@ -704,7 +716,7 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   await page.waitForSelector('.trip-table');
   // The barcodes were asked (a short store code also as its full barcode);
   // by name only what they did not find.
-  assert.deepEqual(asked.codes.sort(), ['7290000000011', '7290000000028', '7290000008611', '8611']);
+  assert.deepEqual(asked.codes.sort(), ['7290000008611', '7290001000011', '7290001000028', '8611']);
   assert.ok(!asked.names.some((n) => /מיץ|כביסה/.test(n)), 'nothing found by barcode is searched by name');
   assert.match(await page.locator('.trip-table tr', { hasText: 'ג\'ל כביסה' }).textContent(), /במבצע · 2 ב-64.*32\.00.*39\.90/);
   assert.match(await page.locator('.trip-table tr', { hasText: 'מיץ ענבים' }).textContent(), /זול מאצלנו.*9\.60.*11\.90/);
@@ -713,7 +725,7 @@ test('a receipt with barcodes: found by barcode (not by a similar name), deals s
   assert.match(await page.locator('.trip-sum').textContent(), /3\/4\s*מוצרים הושוו/);
   // 9.60 + 32 + 60×1.5 = 131.60 paid; 11.90 + 39.90 + 59.90×1.5 = 141.65 regular.
   assert.match(await page.locator('.trip-fair').textContent(), /על 3 המוצרים שהושוו שילמתם ₪131\.60.*₪141\.65.*חסכתם ₪10\.05/);
-  assert.equal(db.tables.shop_receipts[0].items[0].code, '7290000000011', 'the barcodes are kept with the receipt');
+  assert.equal(db.tables.shop_receipts[0].items[0].code, '7290001000011', 'the barcodes are kept with the receipt');
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -1598,4 +1610,28 @@ test('the keyboard on a computer: A to the add box, arrows between the items, Sp
   await phone.page.waitForSelector('.shop-item');
   assert.equal(await phone.page.locator('.shop-keys').count(), 0);
   await phone.page.close();
+});
+
+test('prices: a Haredi family gets checked cabbage; a chain without it shows the ordinary one, marked (2026-12-21)', async () => {
+  const { page, db, errors } = await open(1280, (d) => {
+    d.tables.shopping_items = [
+      { id: 's1', household_id: d.hid, name: 'כרוב לבן', qty: '1 ק"ג', aisle: 'produce', done: false, created_at: '2026-11-08T08:00:00Z', cleared_at: null }
+    ];
+    d.tables.price_prefs = [{ household_id: d.hid, kosher: 'mehadrin', certs: ['בד"ץ העדה החרדית'], updated_at: '2026-11-08T08:00:00Z' }];
+    d.tables.kosher_votes = [];
+  }, OWNER);
+  const { cat } = await priceRoutes(page, { db });
+  cat['כרוב לבן'] = [
+    { barcode: '5001', name: 'כרוב לבן', names: 'כרוב לבן', maker: null, qty: 1, unit: 'קילוגרם', offers: [{ chain: 'x', chain_name: 'רשת א', price: 3.3 }, { chain: 'y', chain_name: 'רשת ב', price: 3.5 }], kosher: {} },
+    { barcode: '5002', name: 'כרוב לבן מהדרין', names: 'כרוב לבן מהדרין', maker: null, qty: 1, unit: 'קילוגרם', offers: [{ chain: 'x', chain_name: 'רשת א', price: 12.9 }], kosher: {} }
+  ];
+  await page.click('.shop-cost');
+  const item = page.locator('.price-item', { hasText: 'כרוב לבן' }).first();
+  await item.waitFor();
+  // The cheapest chain sells no checked cabbage: the ordinary one, marked.
+  await item.locator('.pp-tag.t-flag').waitFor();
+  assert.match(await item.locator('.pp-tag.t-flag').textContent(), /אין מהדרין ברשת ב: מוצר רגיל/);
+  if (process.env.PREVIEW_DIR) { await item.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: process.env.PREVIEW_DIR + '/mehadrin.png' }); }
+  assert.deepEqual(errors, []);
+  await page.close();
 });

@@ -74,3 +74,27 @@ test('an account that has not confirmed the terms sees them first; confirming op
   assert.equal(updated.data.terms_version, '2026-10');
   await page.close();
 });
+
+test('round 13 (Shabbat 3): signed up but never confirmed: the login says so and sends the email again', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let resent = null;
+  await page.route('**/*.supabase.co/**', (r) => {
+    const url = r.request().url();
+    if (url.includes('/auth/v1/token')) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'email_not_confirmed', error_code: 'email_not_confirmed', msg: 'Email not confirmed' }) });
+    if (url.includes('/auth/v1/resend')) { resent = JSON.parse(r.request().postData()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+    return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  await page.goto(server.base + '/app/');
+  await page.fill('input[type="email"]', 'dana@example.com');
+  await page.fill('input[type="password"]', 'password123');
+  await page.click('form button[type="submit"]');
+  await page.waitForSelector('.error');
+  assert.match(await page.locator('.error').textContent(), /צריך לאשר את האימייל/);
+  // Before: only the message, no way to get a new link from here.
+  await page.click('text=לשלוח שוב את מייל האימות');
+  await page.waitForSelector('.notice');
+  assert.match(await page.locator('.notice').textContent(), /שלחנו שוב את מייל האימות/);
+  assert.equal(resent.type, 'signup');
+  assert.equal(resent.email, 'dana@example.com');
+  await page.close();
+});

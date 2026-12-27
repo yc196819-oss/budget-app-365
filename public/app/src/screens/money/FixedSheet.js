@@ -82,12 +82,12 @@ export function FixedSheet({ fixed, hist, pick = null, onPayee, onClose }) {
       ${items.map((x, i) => {
         const ch = changeOf(i);
         return html`<button type="button" role="listitem" class=${'row' + (sel === i ? ' fx-on' : '')} aria-pressed=${String(sel === i)} onClick=${() => setSel(i)}>
-          <span class="row-main"><b>${x.description}</b><span>${x.paid ? 'ירד החודש · הבא ב-' + dm(x.next) : 'צפוי ב-' + dm(x.next)}</span></span>
+          <span class="row-main"><b>${x.description}</b><span>${x.paid ? (x.left === 0 ? 'ירד החודש' : 'ירד החודש · הבא ב-' + dm(x.next)) : 'צפוי ב-' + dm(x.next)}${x.every === 2 ? ' · פעם בחודשיים' : ''}${x.ends ? ' · ' + (x.left === 0 ? 'זה היה התשלום האחרון' : 'נגמר ב-' + x.ends.slice(5) + '/' + x.ends.slice(0, 4)) : ''}</span></span>
           <span class="fx-amt"><span class="amt num">${money(x.amount)}</span>
             <small class=${'fx-change' + (ch ? (ch.up ? ' up' : ' down') : '')}>${ch ? ch.text : 'בלי שינוי בשנה'}</small></span>
         </button>`;
       })}
     </div>
-    <span class="faint fixed-note">תשלום נחשב קבוע כשהוא מגיע פעם בחודש, בערך באותו סכום ובאותו יום. משהו כאן לא קבוע? נוגעים בתנועה עצמה ומורידים את הסימון.</span>
+    <span class="faint fixed-note">תשלום נחשב קבוע כשהוא מגיע פעם בחודש, בערך באותו סכום ובאותו יום. חשבון שמגיע פעם בחודשיים נספר בחצי. משהו כאן לא קבוע? נוגעים בתנועה עצמה ומורידים את הסימון.</span>
   <//>`;
 }

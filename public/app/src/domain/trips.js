@@ -64,6 +64,23 @@ const CITIES = [
 ];
 const CURRENCY_COUNTRY = { RON: 'רומניה', HUF: 'הונגריה', CZK: 'צ׳כיה', PLN: 'פולין', GBP: 'אנגליה', GEL: 'גאורגיה', TRY: 'טורקיה', THB: 'תאילנד', AED: 'דובאי', CHF: 'שווייץ', BGN: 'בולגריה', JPY: 'יפן', RSD: 'סרביה', EGP: 'מצרים', MAD: 'מרוקו', SEK: 'שוודיה', DKK: 'דנמרק', NOK: 'נורווגיה', ISK: 'איסלנד', VND: 'וייטנאם', INR: 'הודו', CAD: 'קנדה' };
 
+// A two-letter country code at the end of a Latin name: "… BUCURESTI RO".
+// Some codes are also English words that end shop names in Israel ("TOYS R
+// US", "PLUG IN", "DO IT", "FOR ME"): those count only after a place word
+// (a word of 3+ letters that is not a small English word), with 3+ words.
+const WORD_CODES = new Set(['US', 'IT', 'IN', 'ME', 'IS', 'AL', 'NO', 'BE', 'AT', 'DE', 'CA']);
+const SMALL_WORDS = new Set(['R', 'DO', 'FOR', 'AND', 'THE', 'CHECK', 'PLUG', 'OF', 'TO', 'BY', 'WITH', 'JUST', 'LOVE', 'ALL', 'GET', 'BUY', 'FIX', 'MAKE', 'TRY', 'JOIN', 'CALL', 'FIND', 'MADE', 'WHO', 'THIS', 'WHAT', 'ONE']);
+function codeAtEnd(d) {
+  const m = d.match(/(?:\s|,)([A-Z]{2})\s*$/);
+  if (!m || !COUNTRY_CODES[m[1]]) return null;
+  if (WORD_CODES.has(m[1])) {
+    const words = d.replace(/[^A-Za-z]+/g, ' ').trim().split(' ');
+    const prev = words[words.length - 2] || '';
+    if (words.length < 3 || prev.length < 3 || SMALL_WORDS.has(prev.toUpperCase())) return null;
+  }
+  return m[1];
+}
+
 const latin = (d) => /[A-Za-z]/.test(d) && !/[֐-׿]/.test(d);
 // Paid from home to a site abroad: not a sign of being there.
 const ONLINE = /NETFLIX|SPOTIFY|GOOGLE|APPLE\.COM|ITUNES|MICROSOFT|ANTHROPIC|OPENAI|CHATGPT|AMAZON|ALIEXPRESS|SHEIN|TEMU|EBAY|PAYPAL|ZOOM|CANVA|ADOBE|DROPBOX|YOUTUBE|STEAM|PLAYSTATION|XBOX|WOLT|UBER ?EATS|IHERB|ASOS|PATREON|WIX|GODADDY|NAMECHEAP|CLOUDFLARE|DIGITALOCEAN|LINKEDIN|FACEBOOK|TIKTOK/i;
@@ -75,8 +92,8 @@ export function placeOf(tx) {
   if (ONLINE.test(d) || /תשלום\s*\d+\s*מתוך/.test(d)) return null;
   const cur = String(tx.currency || '').toUpperCase();
   for (const [re, country] of CITIES) if (re.test(d)) return country;
-  const code = d.match(/(?:\s|,)([A-Z]{2})\s*$/);
-  if (code && COUNTRY_CODES[code[1]] && latin(d)) return COUNTRY_CODES[code[1]];
+  const code = codeAtEnd(d);
+  if (code && latin(d)) return COUNTRY_CODES[code];
   if (CURRENCY_COUNTRY[cur]) return CURRENCY_COUNTRY[cur];
   if (cur && cur !== 'ILS' && cur !== '₪' && cur !== 'NIS') return '';
   if (/חו"?ל|חו״ל/.test(d)) return '';
@@ -90,8 +107,8 @@ export function whyAbroad(tx) {
   const d = String(tx.description || '').trim();
   if (isPrep(d)) return 'הזמנה או הוצאה בדרך';
   for (const [re, country] of CITIES) { const m = d.match(re); if (m) return 'כתוב ' + m[0].trim().toUpperCase() + ' (' + country + ')'; }
-  const code = d.match(/(?:\s|,)([A-Z]{2})\s*$/);
-  if (code && COUNTRY_CODES[code[1]] && latin(d)) return 'סיומת ' + code[1] + ' (' + COUNTRY_CODES[code[1]] + ')';
+  const code = codeAtEnd(d);
+  if (code && latin(d)) return 'סיומת ' + code + ' (' + COUNTRY_CODES[code] + ')';
   const cur = String(tx.currency || '').toUpperCase();
   if (cur && cur !== 'ILS' && cur !== '₪' && cur !== 'NIS') return 'במטבע ' + cur;
   if (/חו"?ל|חו״ל/.test(d)) return 'כתוב חו״ל';

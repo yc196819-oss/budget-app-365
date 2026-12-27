@@ -486,3 +486,28 @@ test('the guide\'s logo tiles: a wide logo fits whole inside its tile, and a dar
   await page.close();
   assert.deepEqual(errors, []);
 });
+
+test('round 15 (Shabbat 3): a card is charged on days 1–28 only; a bank account a card is charged to is not removed', async () => {
+  const { page, db } = await open(390, (d) => {
+    d.tables.bank_accounts = [{ id: 'acc-b', household_id: d.hid, name: 'לאומי', bank_name: 'לאומי', provider: 'leumi' }];
+    d.tables.credit_cards = [{ id: 'card-b', household_id: d.hid, name: 'מקס', provider: 'max', billing_day: 10, bank_account_id: 'acc-b', is_active: true }];
+    // Lines on other accounts only: nothing points at this one but the card.
+    for (const t of d.tables.transactions) { t.account_id = null; t.card_id = null; }
+    d.tables.imports = [];
+  });
+  await openAll(page);
+  await page.click('text=עריכת בנקים וכרטיסים');
+  await page.waitForSelector('.pic-picker');
+  // The bank: − leaves an account that a card is charged to.
+  await page.locator('.pic-q', { hasText: 'לאומי' }).locator('button[aria-label="פחות"]').click();
+  await page.waitForSelector('.toast:has-text("כרטיס שיורד ממנו")');
+  assert.equal(db.tables.bank_accounts.length, 1, 'before: deleted, the card left without its account');
+  // The salary may come on the 31st; a card is charged on the 28th at most (the database refuses more).
+  assert.equal(await page.locator('.pic-q', { hasText: 'לאומי' }).locator('select option').count(), 32);
+  await page.click('.pic-chosen button:has-text("המשך")');
+  await page.waitForSelector('.pic-title:has-text("כרטיסי אשראי")');
+  const days = await page.locator('.pic-qs:not(.pic-bankcards) .pic-q', { hasText: 'מקס' }).locator('select option').allTextContents();
+  assert.equal(days.length, 28);
+  assert.equal(days.at(-1), '28');
+  await page.close();
+});

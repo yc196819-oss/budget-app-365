@@ -1,4 +1,5 @@
 import { INVEST } from './moves.js';
+import { LOAN } from './loanWords.js';
 // Pure logic for importing a card or bank statement. No DOM, no network.
 // An imported item looks like:
 //   { key, date: 'YYYY-MM-DD', description, amount: >0, type: 'expense'|'income',
@@ -88,12 +89,21 @@ export function parseCsv(text) {
 // own header, so the header is looked for again on every row.
 
 const DATE_WORDS = ['תאריך עסקה', 'תאריך רכישה', 'תאריך העסקה', 'תאריך ערך', 'תאריך', 'date'];
-const DESC_WORDS = ['שם בית העסק', 'שם בית עסק', 'בית העסק', 'בית עסק', 'שם העסק', 'תיאור', 'פרטים', 'הפעולה', 'description', 'merchant'];
+// Banks name the line's text differently: "תיאור התנועה" (Leumi, Discount),
+// "פרטים" / "הפעולה" (Hapoalim), "סוג תנועה" (Mizrahi), and "תאור" without
+// the yod (some banks write it so).
+const DESC_WORDS = ['שם בית העסק', 'שם בית עסק', 'בית העסק', 'בית עסק', 'שם העסק', 'תיאור', 'תאור', 'פרטים', 'הפעולה', 'סוג תנועה', 'סוג הפעולה', 'description', 'details', 'merchant'];
 const CHARGE_WORDS = ['סכום חיוב', 'סכום לחיוב', 'סכום החיוב', 'סכום בש"ח', 'סכום בש״ח', 'סכום'];
 const DEBIT_WORDS = ['חובה'];
 const CREDIT_WORDS = ['זכות'];
 const AMOUNT_WORDS = ['amount'];
 const CARD_COL_WORDS = ['4 ספרות', 'ספרות אחרונות', 'מספר כרטיס', 'כרטיס'];
+// Card files say an installment payment in a notes column ("הערות" at Max
+// and Cal, "פירוט נוסף" at Isracard), and some give the charge date apart.
+const NOTE_WORDS = ['הערות', 'פירוט נוסף', 'הערה'];
+const CHARGE_DATE_WORDS = ['תאריך חיוב', 'מועד חיוב'];
+// "תשלום 3 מתוך 12", "3 מתוך 12", "תשלום 3 מ-12", "3/12".
+const NOTE_INSTALLMENT = /(?:תשלום\s*)?(\d{1,3})\s*(?:מתוך|מ-|\/)\s*(\d{1,3})/;
 const SKIP_ROW = /סה"כ|סה״כ|סך הכל|total|יתרה/i;
 
 function findCol(header, words) {
@@ -119,10 +129,15 @@ export function detectHeader(row) {
   const debit = findCol(header, DEBIT_WORDS);
   const credit = findCol(header, CREDIT_WORDS);
   if (date < 0 || desc < 0 || date === desc) return null;
+  // A second text column, for a line whose first is empty (Hapoalim leaves
+  // "פרטים" empty on a plain transfer; "הפעולה" still says "העברה").
+  const desc2 = header.findIndex((h, i) => i !== desc && i !== date && h && DESC_WORDS.some((w) => h.includes(w.toLowerCase())));
   if (amount < 0 && debit < 0) return null;
   // One bank column for both ("זכות/חובה"): a signed amount, minus = money out.
-  if (debit >= 0 && debit === credit) return { date, desc, amount: -1, debit: -1, credit: -1, signed: debit, card: findCol(header, CARD_COL_WORDS) };
-  return { date, desc, amount, debit, credit, card: findCol(header, CARD_COL_WORDS) };
+  const extra = { card: findCol(header, CARD_COL_WORDS), note: findCol(header, NOTE_WORDS), chargeDate: findCol(header, CHARGE_DATE_WORDS) };
+  if (extra.chargeDate === date) extra.chargeDate = -1;
+  if (debit >= 0 && debit === credit) return { date, desc, desc2, amount: -1, debit: -1, credit: -1, signed: debit, ...extra };
+  return { date, desc, desc2, amount, debit, credit, ...extra };
 }
 
 export function rowsToTransactions(rows) {
@@ -138,7 +153,7 @@ export function rowsToTransactions(rows) {
     const title = line.match(/כרטיס[^\d]{0,20}(\d{4})(?!\d)/);
     if (title && !normalizeDate(row[cols ? cols.date : 0])) { titled = title[1]; continue; }
     if (!cols) continue;
-    const description = clean(row[cols.desc]);
+    const description = clean(row[cols.desc]) || (cols.desc2 >= 0 ? clean(row[cols.desc2]) : '');
     const date = normalizeDate(row[cols.date]);
     if (!date || !description || SKIP_ROW.test(description)) continue;
     let value;
@@ -154,7 +169,19 @@ export function rowsToTransactions(rows) {
     // On a card statement a charge is positive and a refund is negative.
     const digits = cols.card >= 0 ? String(clean(row[cols.card])).replace(/\D/g, '').slice(-4) : '';
     const card4 = digits.length === 4 ? digits : titled;
-    out.push({ date, description, amount: Math.round(Math.abs(value) * 100) / 100, type: value < 0 ? 'income' : 'expense', ...(card4 ? { card4 } : {}) });
+    // An installment payment: labelled "(תשלום 3 מתוך 12)" like the AI path,
+    // and dated by its charge (the purchase date is months back, and every
+    // payment would look like a duplicate of the one before).
+    const noteText = cols.note >= 0 ? clean(row[cols.note]) : '';
+    const nm = noteText.match(NOTE_INSTALLMENT);
+    const inst = installmentOf(description) || (nm && +nm[1] >= 1 && +nm[1] <= +nm[2] && +nm[2] > 1 ? { n: +nm[1], of: +nm[2] } : null);
+    let when = date;
+    if (inst) {
+      const charged = cols.chargeDate >= 0 ? normalizeDate(row[cols.chargeDate]) : null;
+      if (charged) when = charged;
+      else if (inst.n > 1 && !installmentOf(description)) { const [y, m, d] = date.split('-').map(Number); const t = new Date(y, m - 1 + inst.n - 1, 1); when = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(d, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())).padStart(2, '0'); }
+    }
+    out.push({ date: when, description: inst ? withInstallment(description, inst) : description, amount: Math.round(Math.abs(value) * 100) / 100, type: value < 0 ? 'income' : 'expense', ...(card4 ? { card4 } : {}) });
   }
   return out;
 }
@@ -281,7 +308,7 @@ export function applyAiCategories(items, sent, answers, categories) {
 export function categorizeByWords(items, categories) {
   const invest = (categories || []).find((c) => !c.parent_id && (c.kind || 'expense') === 'expense' && /השקע/.test(c.name || ''));
   if (!invest) return items;
-  return items.map((t) => (!t.category_id && t.type !== 'income' && INVEST.test(String(t.description || '')) ? { ...t, category_id: invest.id, subcategory_id: null, auto: 'words' } : t));
+  return items.map((t) => (!t.category_id && t.type !== 'income' && INVEST.test(String(t.description || '')) && !LOAN.test(String(t.description || '')) ? { ...t, category_id: invest.id, subcategory_id: null, auto: 'words' } : t));
 }
 
 // What this household chose for the same merchant before wins over anything else.
@@ -375,13 +402,14 @@ export function bestDuplicate(item, pool) {
 // A bank statement's monthly charge of a credit card ("מקס", "כאל", "חיוב
 // כרטיס אשראי"): the purchases themselves come from the card's statement, so
 // counting this line too counts the same money twice. Card fees ("דמי
-// כרטיס") and small amounts are left alone.
+// כרטיס") and small amounts are left alone, and so is a loan from a card
+// company ("כאל הלוואה"): it is not the month's purchases.
 const CARD_CO = /(^|[^א-תa-z])(מקס|max|כאל|cal|ישראכרט|isracard|לאומי\s*קארד|אמריקן\s*אקספרס|אמקס|amex|דיינרס|diners|ויזה|visa|מסטרקארד|mastercard)([^א-תa-z]|$)/i;
 const CARD_WORDS = /חיוב\s*(ב)?כרטיס|כרטיס(י)?\s*אשראי|חיובי\s*אשראי|חיוב\s*אשראי/;
 export function isCardCharge(t) {
   if (!t || t.type === 'income' || !(Number(t.amount) >= 150)) return false;
   const d = String(t.description || '');
-  if (/דמי|עמלה|ריבית/.test(d)) return false;
+  if (/דמי|עמלה|ריבית/.test(d) || LOAN.test(d)) return false;
   return CARD_CO.test(d) || CARD_WORDS.test(d);
 }
 

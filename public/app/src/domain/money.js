@@ -110,7 +110,21 @@ export function yearStrip(txs, months) {
 }
 
 // "שופרסל דיל 1234 ת"א" and "שופרסל דיל" are the same merchant.
+// Kept per description: a family with 5,000 lines asks for the same few
+// hundred names thousands of times on every screen (it was the slowest
+// part of opening "כסף").
+const MERCHANT_KEYS = new Map();
 export function merchantKey(description) {
+  const d = String(description || '');
+  let k = MERCHANT_KEYS.get(d);
+  if (k === undefined) {
+    k = merchantKeyOf(d);
+    if (MERCHANT_KEYS.size > 20000) MERCHANT_KEYS.clear();
+    MERCHANT_KEYS.set(d, k);
+  }
+  return k;
+}
+function merchantKeyOf(description) {
   return String(description || '')
     .toLowerCase()
     .replace(/[0-9]+/g, ' ')

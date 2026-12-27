@@ -1,6 +1,6 @@
 import { sb } from '../lib/supabase.js';
 import { api } from '../lib/api.js';
-import { certLevel, isCert, searchTerm, chainHe, looser } from '../domain/prices.js';
+import { certLevel, isCert, searchTerm, chainHe, looser, score } from '../domain/prices.js';
 import { barcodeForms } from '../domain/receipts.js';
 import { CONFIG } from '../config.js';
 import { readLocal, writeLocal } from '../lib/storage.js';
@@ -28,11 +28,12 @@ const gSet = (k, v) => writeLocal('guest:' + k, JSON.stringify(v));
 // in the same shape as searchPrices' products. Read only.
 // A store's short code ("2292999") is also asked as the full barcode
 // ("7290002292999"), and the answer is kept under the code as printed.
-export async function pricesByBarcode(codes) {
+// chain: the receipt's chain (its own produce codes are its alone).
+export async function pricesByBarcode(codes, chain = null) {
   const printed = [...new Set((codes || []).map((c) => String(c || '').replace(/\D/g, '')).filter((c) => c.length >= 4 && c.length <= 14))].slice(0, 200);
   if (!printed.length || GUEST) return {};
   const asked = new Map();
-  for (const c of printed) for (const b of barcodeForms(c)) if (!asked.has(b)) asked.set(b, c);
+  for (const c of printed) for (const b of barcodeForms(c, chain)) if (!asked.has(b)) asked.set(b, c);
   const { data, error } = await sb.rpc('price_by_barcodes', { p_barcodes: [...asked.keys()] });
   if (error) throw error;
   const out = {};
@@ -40,7 +41,8 @@ export async function pricesByBarcode(codes) {
     const p = { ...r, names: String(r.names || '').split(' | ').filter(Boolean), offers: (r.offers || []).map((o) => (o && o.chain_name ? { ...o, chain_name: chainHe(o.chain_name) } : o)) };
     out[r.barcode] = p;
     const c = asked.get(r.barcode);
-    if (c && !out[c]) out[c] = p;
+    // (The chain's own produce code before the shared one.)
+    if (c && (!out[c] || /^98\d{12}$/.test(r.barcode))) out[c] = p;
   }
   return out;
 }
@@ -83,7 +85,10 @@ export async function searchPrices(names) {
   // What found nothing as written ("חלות לשבת", "קולה 1.5 ליטר שישייה"):
   // once more, looser, for the item as it was written.
   const again = new Map();
-  for (const t of terms) { if (!found.get(t).length) { const l = looser(t); if (l && !again.has(l)) again.set(l, t); } }
+  // (Also what found only other things: "חצאי אפרסק בסירופ" found
+  // products none of which has all its words and a price; 2026-12-17.)
+  // (Those others are dropped: none of them is the item.)
+  for (const t of terms) { if (!found.get(t).some((r) => score(t, r) > 0 && (r.offers || []).some((o) => o && o.price > 0))) { const l = looser(t); if (l && !again.has(l)) { again.set(l, t); found.set(t, []); } } }
   if (again.size) { try { await run([...again.keys()], (l) => again.get(l)); } catch (_e) { /* the first answers stand */ } }
   return Object.fromEntries(list.map((n) => [n, found.get(searchTerm(n)) || []]));
 }

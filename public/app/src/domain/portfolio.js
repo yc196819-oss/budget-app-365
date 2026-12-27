@@ -101,7 +101,7 @@ export function performance(ins, value, today = new Date()) {
 export function freshness(inv, v, today = new Date()) {
   if (v && v.live) return null;
   if (inv.derived) return null;
-  const at = dayOf(inv.value_updated_at);
+  const at = dayOf(v && v.lastKnown ? v.at : inv.value_updated_at);
   if (!at) return { days: null, stale: true };
   const days = Math.max(0, Math.floor((toTime(isoOf(today)) - toTime(at)) / DAY));
   return { days, stale: days > STALE_DAYS };
@@ -114,7 +114,7 @@ export function agoText(days) {
   if (days === 1) return 'עודכן אתמול';
   if (days < 45) return 'עודכן לפני ' + days + ' ימים';
   const months = Math.round(days / 30.4);
-  if (months < 12) return 'עודכן לפני ' + (months === 2 ? 'חודשיים' : months + ' חודשים');
+  if (months < 12) return 'עודכן לפני ' + (months <= 1 ? 'חודש' : months === 2 ? 'חודשיים' : months + ' חודשים');
   const years = days / 365;
   if (years < 1.25) return 'עודכן לפני שנה';
   if (years < 1.75) return 'עודכן לפני שנה וחצי';

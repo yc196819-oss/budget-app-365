@@ -2,7 +2,7 @@ import { html } from '../../lib/html.js';
 import { Icon } from '../../components/Icon.js';
 import { useEffect, useState } from 'preact/hooks';
 import { createHousehold } from '../../data/onboarding.js';
-import { track, setScreen } from '../../lib/telemetry.js';
+import { track, setScreen, reportError } from '../../lib/telemetry.js';
 import { setAiEnabled } from '../../lib/settings.js';
 import { QUICK_START } from '../../domain/onboarding.js';
 
@@ -32,7 +32,9 @@ export function Onboarding({ session }) {
       session.refresh();
     } catch (err) {
       if (/two_step_required/.test(String(err && err.message))) { session.needTwoStep(); return; }
-      setError('לא הצלחנו לשמור. בדקו את החיבור ונסו שוב. (' + (err.message || err) + ')');
+      // The technical text goes to the error log, not to a new user.
+      reportError(err, 'onboarding:create');
+      setError('לא הצלחנו לשמור. בדקו את החיבור ונסו שוב. מה שכבר נשמר לא ילך לאיבוד.');
       setSaving(false);
     }
   };

@@ -10,6 +10,7 @@ import { money } from '../../domain/format.js';
 import { addTransaction, deleteNow } from '../../data/household.js';
 import { canListen, listen } from '../../lib/speech.js';
 import { showToast } from '../../lib/toast.js';
+import { markAdded } from '../../lib/justAdded.js';
 import { VoiceReview } from './VoiceReview.js';
 import { activeCards, defaultCard, paidWith, cardLabel } from '../../domain/cards.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
@@ -131,6 +132,7 @@ export function AddSheet({ data, onClose, onImport, startVoice = false, startInc
       const paid = paidWith(cards.find((c) => c.id === cardId));
       for (const tx of txs) added.push(await addTransaction({ ...tx, paid }));
       if (cards.length) writeLocal(lastCardKey, cardId || '');
+      markAdded(added.map((r) => r.id));
       onClose();
       const undo = () => Promise.all(added.map((r) => deleteNow(r.id))).catch(() => showToast('הביטול נכשל. אפשר למחוק מהרשימה.'));
       showToast(added.length === 1 ? 'נוסף: ' + added[0].description + ' ' + money(added[0].amount) : 'נוספו ' + added.length + ' תנועות', { undo });

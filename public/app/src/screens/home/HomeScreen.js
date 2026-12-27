@@ -27,12 +27,16 @@ import { ImportNotice } from './ImportNotice.js';
 import { RepairCard } from './RepairCard.js';
 import { AnswerNotice } from './AnswerNotice.js';
 import { MonthlyAsk } from './MonthlyAsk.js';
-import { removeMany, keepBoth } from '../../data/household.js';
+import { removeMany, keepBoth, forgetOk } from '../../data/household.js';
+import { useProperties } from '../../data/property.js';
+import { answeredKey } from '../../domain/loanAsk.js';
 import { showToast } from '../../lib/toast.js';
 import { readLocal, writeLocal } from '../../lib/storage.js';
 import { SortSheet } from '../money/SortSheet.js';
 import { TransferSheet } from './TransferSheet.js';
 import { MoveSheet } from './MoveSheet.js';
+import { DebtSheet } from './DebtSheet.js';
+import { SubSheet } from './SubSheet.js';
 import { FixedCheckCard } from './FixedCheck.js';
 import { transferDays } from '../../domain/transfers.js';
 
@@ -58,6 +62,9 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
   const [todo, setTodo] = useState(false);
   const [upOpen, setUpOpen] = useState(false);
   const trips = useTrips(data.hid);
+  // The owner's mortgages are written with the apartments.
+  const homes = useProperties(owner ? data.hid : null);
+  const properties = !owner || homes.status === 'error' ? [] : homes.status === 'ready' ? homes.list : null;
   // The owner's numbers: the first time this person sees a month built from
   // their own data (once per person on this device; nothing else is sent).
   const hasData = data.status === 'ready' && data.txs.length > 0;
@@ -82,7 +89,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
   // "Complete the picture" (its card, or the ✓ at the top) already says which
   // statement is due: the "card was charged, upload it" notes would repeat it.
   const days = transferDays(readLocal('transfer:days:' + data.hid, '2'));
-  const items = attention({ txs: data.txs, categories: data.categories, budgets: data.budgets, cards: onPicture ? [] : data.cards, today, plan, dupeOk, transferDays: days, startDay: data.monthStartDay });
+  const items = attention({ txs: data.txs, categories: data.categories, budgets: data.budgets, cards: onPicture ? [] : data.cards, today, plan, dupeOk, transferDays: days, startDay: data.monthStartDay, loans: data.loans, properties });
   const top = topCategories(data.txs, data.categories, data.budgets, today, 3, data.monthStartDay);
 
   const act = async (a) => {
@@ -100,6 +107,14 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
       return;
     }
     if (a.to === 'transfers') { planSheet.close(); setSheet({ kind: 'transfers' }); return; }
+    if (a.to === 'debt') { planSheet.close(); setSheet({ kind: 'debt', debt: a.debt, as: a.as }); return; }
+    if (a.to === 'sub') { planSheet.close(); setSheet({ kind: 'sub', sub: a.sub }); return; }
+    if (a.to === 'debt-skip' || a.to === 'sub-ok') {
+      const key = a.key || answeredKey(a.debt);
+      try { await keepBoth(key); track(a.event || 'debt_skip'); showToast(a.toast || 'נשמר. לא נשאל על זה שוב.', { undo: () => forgetOk(key).catch(() => showToast('הביטול נכשל. נסו שוב.')) }); }
+      catch (_e) { showToast('לא נשמר. נסו שוב.'); }
+      return;
+    }
     if (a.to === 'ask') { planSheet.close(); setSheet({ kind: 'ask', id: a.id, ask: a.kind }); return; }
     if (a.to === 'import') onImport();
     else if (a.to === 'sort') { planSheet.close(); setSheet({ kind: 'sort' }); }
@@ -109,6 +124,10 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
   };
   const sheetTx = sheet && sheet.kind === 'tx' ? data.txs.find((t) => t.id === sheet.id) : null;
   const askTx = sheet && sheet.kind === 'ask' ? data.txs.find((t) => t.id === sheet.id) : null;
+
+  const debtSheet = sheet && sheet.kind === 'debt' && html`<${DebtSheet} key=${sheet.debt.line.id + sheet.as} data=${data} item=${sheet.debt} as=${sheet.as} owner=${owner} today=${today}
+    onInvest=${(line) => setSheet({ kind: 'ask', id: line.id, ask: 'invest' })} onClose=${() => setSheet(null)} />`;
+  const subSheet = sheet && sheet.kind === 'sub' && html`<${SubSheet} key=${sheet.sub.line.id} sub=${sheet.sub} today=${today} onClose=${() => setSheet(null)} />`;
 
   const guide = html`<${SetupGuide} data=${data} userId=${userId} onImport=${onImport} onAdd=${onAdd} onAsk=${onAsk || (() => {})} onPicture=${onPicture} />`;
   const switchLink = html`<button type="button" class="btn-text faint home-switch" onClick=${() => setLayout(calm ? 'old' : 'new')}>${calm ? 'למסך הבית הקודם' : 'לנסות את מסך הבית החדש'}</button>`;
@@ -183,9 +202,10 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
       <${PlanSheets} data=${data} sheet=${planSheet.value} onClose=${planSheet.close} />
       ${sheet && sheet.kind === 'sort' && html`<${SortSheet} data=${data} onClose=${() => setSheet(null)} />`}
       ${askTx && html`<${MoveSheet} key=${askTx.id} data=${data} line=${askTx} kind=${sheet.ask} onClose=${() => setSheet(null)} />`}
+      ${debtSheet}${subSheet}
       ${sheet && sheet.kind === 'transfers' && html`<${TransferSheet} data=${data} dupeOk=${dupeOk} onClose=${() => setSheet(null)} onDays=${() => setDupeVer((v) => v + 1)} />`}
       ${sheet && sheet.kind === 'hero' && html`<${HeroSheet} plan=${plan} catName=${catName} onClose=${() => setSheet(null)} />`}
-      ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)} />`}
+      ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} owner=${owner} onClose=${() => setSheet(null)} />`}
     </div>`;
   }
 
@@ -226,8 +246,9 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
     <${PlanSheets} data=${data} sheet=${planSheet.value} onClose=${planSheet.close} />
     ${sheet && sheet.kind === 'sort' && html`<${SortSheet} data=${data} onClose=${() => setSheet(null)} />`}
     ${askTx && html`<${MoveSheet} key=${askTx.id} data=${data} line=${askTx} kind=${sheet.ask} onClose=${() => setSheet(null)} />`}
+    ${debtSheet}${subSheet}
     ${sheet && sheet.kind === 'transfers' && html`<${TransferSheet} data=${data} dupeOk=${dupeOk} onClose=${() => setSheet(null)} onDays=${() => setDupeVer((v) => v + 1)} />`}
     ${sheet && sheet.kind === 'hero' && html`<${HeroSheet} plan=${plan} catName=${catName} onClose=${() => setSheet(null)} />`}
-    ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} onClose=${() => setSheet(null)} />`}
+    ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} owner=${owner} onClose=${() => setSheet(null)} />`}
   </div>`;
 }

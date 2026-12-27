@@ -53,10 +53,10 @@ test('the automatic choice: the cheapest product the household\'s kashrut allows
   assert.equal(choose('חלב 3%', all, 'mehadrin').pick.barcode, '1001', 'not the chocolate milk, though it is cheaper');
 });
 
-test('nothing confirmed for a strict household: marked unsure, never guessed', () => {
+test('nothing confirmed for a strict household: still priced, marked unverified (2026-12-20)', () => {
   const r = choose('חלב 3%', [milkBig], 'mehadrin', { strict: true });
-  assert.equal(r.status, 'unsure');
-  assert.equal(r.pick, null);
+  assert.equal(r.status, 'unverified');
+  assert.equal(r.pick.barcode, '1003');
   assert.equal(r.options[0].barcode, '1003', 'still shown to choose from');
   assert.equal(choose('גבינה', [milkA], 'any').status, 'none');
 });

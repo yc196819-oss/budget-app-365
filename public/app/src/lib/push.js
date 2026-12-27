@@ -1,5 +1,8 @@
 import { sb } from './supabase.js';
 import { CONFIG } from '../config.js';
+import { shouldCheckForUpdate, reloadOnTakeover } from '../domain/appUpdate.js';
+
+const isTyping = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 // Push notifications on this device: the same service worker (/sw.js) and the
 // same push_subscriptions table the previous version uses, so a phone that
@@ -10,19 +13,32 @@ import { CONFIG } from '../config.js';
 export function registerWorker(onUpdate) {
   if (!('serviceWorker' in navigator)) return;
   const reg = navigator.serviceWorker.register('/sw.js').catch(() => null);
-  // A new version of the app took over (the worker activates at once): load
-  // it now. Without this, a phone that keeps the app alive in the background
-  // stays on the old version for days.
+  // A new version of the app took over (the worker activates at once). Right
+  // after coming back from a long break, with nothing open, it loads at once,
+  // so a phone that keeps the app alive in the background does not stay on
+  // the old version for days. Any other time it is only offered ("לרענן"),
+  // so a reload never drops what the person is doing.
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false;
+  let offered = false;
+  let hiddenAt = null;
+  let returnedAt = null;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return; // the first install, not an update
-    reloading = true;
-    location.reload();
+    const sheetOpen = !!document.querySelector('.sheet, dialog[open]');
+    if (reloadOnTakeover({ now: Date.now(), returnedAt, sheetOpen, typing: isTyping(document.activeElement) })) {
+      reloading = true;
+      location.reload();
+    } else if (!offered && onUpdate) { offered = true; onUpdate(); }
   });
-  // Coming back to the app (from the background): check for a new version.
+  // Coming back to the app: look for a new version only after a long break
+  // (not after every quick look at another app).
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') reg.then((r) => r && r.update()).catch(() => {});
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    const now = Date.now();
+    if (!shouldCheckForUpdate(hiddenAt, now)) return;
+    returnedAt = now;
+    reg.then((r) => r && r.update()).catch(() => {});
   });
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'app-updated' && onUpdate) onUpdate();

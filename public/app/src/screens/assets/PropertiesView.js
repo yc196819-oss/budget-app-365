@@ -59,7 +59,7 @@ function PropertyCard({ p, today, txs, accounts, onEdit }) {
     </div>
 
     ${flows && html`<span class="muted prop-from" style="font-size:13px">${flows.months
-      ? 'לפי ' + (acct ? acct.name : 'החשבון של הדירה') + ': ממוצע של ' + flows.months + ' החודשים האחרונים'
+      ? 'לפי ' + (acct ? acct.name : 'החשבון של הדירה') + (flows.months === 1 ? ': החודש האחרון' : ': ממוצע של ' + flows.months + ' החודשים האחרונים')
       : 'עוד אין תנועות ב' + (acct ? acct.name : 'חשבון של הדירה') + '. החישוב לפי מה שהוקלד.'}</span>`}
     <dl class="prop-lines">
       ${!p.home && (p.rented || (flows && flows.months)) && html`<div><dt>שכירות נכנסת</dt><dd class="num" style="color:var(--income)">+${money(v.rent)}</dd></div>`}

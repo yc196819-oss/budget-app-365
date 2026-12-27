@@ -113,13 +113,18 @@ export function PictureCheck({ data, onOpen }) {
 // reminders need. The cards a bank itself issued are counted apart: their
 // statement is on the bank's site.
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+// A card is charged on day 1–28 (what the database takes, and what card
+// companies offer); a salary can come on any day.
+const CARD_DAYS = DAYS.slice(0, 28);
 function Picker({ data, step, onStep, onDone }) {
   const kind = step === 'bank' ? 'bank' : 'card';
   const all = sourcesOf({ accounts: data.accounts, cards: data.cards });
   const of = (k, prov) => all.filter((x) => x.kind === k && x.provider === prov);
   const [busy, setBusy] = useState('');
   const banks = PROVIDERS.filter((p) => p.kind === 'bank' && of('bank', p.key).length);
-  const used = (id) => data.txs.some((t) => t.account_id === id);
+  // An account stays while something points at it: its lines, or a card
+  // charged to it (deleting it would leave the card without an account).
+  const used = (id) => data.txs.some((t) => t.account_id === id) || (data.cards || []).some((c) => c.bank_account_id === id && c.is_active !== false);
   const add = async (k, p) => {
     setBusy(k + p.key);
     try {
@@ -143,7 +148,7 @@ function Picker({ data, step, onStep, onDone }) {
         // An account with transactions stays: they point at it.
         const free = [...list].reverse().find((x) => !used(x.id));
         if (free) await deleteRow('bank_accounts', free.id);
-        else showToast('בחשבון הזה כבר יש תנועות, ולכן הוא נשאר ברשימה.');
+        else showToast('בחשבון הזה כבר יש תנועות או כרטיס שיורד ממנו, ולכן הוא נשאר ברשימה.');
       }
     } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
     setBusy('');
@@ -157,7 +162,7 @@ function Picker({ data, step, onStep, onDone }) {
       onClick=${() => (n === 0 ? add(kind, p) : n === 1 ? less(kind, p) : showToast('כדי להוריד אחד, לחצו על − ברשימה למטה.'))}>
       <${Logo} provider=${p.key} size="l" /><span class="sr-only">${p.name}</span>${n > 1 && html`<span class="pic-n" aria-hidden="true">${n}×</span>`}</button>`;
   };
-  const day = (k, p, label, field, value, empty) => html`<label class="pic-day">${label}<select aria-label=${label + ' ' + p.name} value=${value || ''} onChange=${(e) => set(k, p, { [field]: Number(e.currentTarget.value) || null })}>${empty && html`<option value="">${empty}</option>`}${DAYS.map((d) => html`<option value=${d}>${d}</option>`)}</select>${k === 'card' ? ' בחודש' : ''}</label>`;
+  const day = (k, p, label, field, value, empty) => html`<label class="pic-day">${label}<select aria-label=${label + ' ' + p.name} value=${value || ''} onChange=${(e) => set(k, p, { [field]: Number(e.currentTarget.value) || null })}>${empty && html`<option value="">${empty}</option>`}${(k === 'card' ? CARD_DAYS : DAYS).map((d) => html`<option value=${d}>${d}</option>`)}</select>${k === 'card' ? ' בחודש' : ''}</label>`;
   const row = (k, p, title) => {
     const list = of(k, p.key);
     const n = list.length;

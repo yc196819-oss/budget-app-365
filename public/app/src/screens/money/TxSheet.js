@@ -1,5 +1,5 @@
 import { html } from '../../lib/html.js';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { NewCategory } from '../../components/NewCategory.js';
 import { Sheet } from '../../components/Sheet.js';
 import { CatIcon } from '../../components/CatIcon.js';
@@ -8,6 +8,8 @@ import { chainQuery } from '../../domain/spend.js';
 import { money } from '../../domain/format.js';
 import { setCategory, restoreCategories, deleteWithUndo, snapshot, markTransfer, updateTx, setNature, restoreNature, keepBoth, forgetOk } from '../../data/household.js';
 import { notFixedKey } from '../../domain/recurring.js';
+import { answerOf } from '../../domain/loanAsk.js';
+import { DebtSheet } from '../home/DebtSheet.js';
 import { isRefund, fromRefund } from '../../domain/moves.js';
 import { txEdit } from '../../domain/sources.js';
 import { listRules, saveRule } from '../../data/rules.js';
@@ -19,7 +21,7 @@ import { noteText, replyStart, NOTE_MAX } from '../../domain/txNote.js';
 // Details of one transaction: change its category (optionally for all
 // transactions of the same merchant) or delete it. Both can be undone.
 // waiting: other lines without a category, for "the next one" (one after another).
-export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, waiting = [], onNext = null }) {
+export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, waiting = [], onNext = null, owner = false }) {
   const [applyAll, setApplyAll] = useState(true);
   const [busy, setBusy] = useState(false);
   // After a change: offer to keep it as a rule for this merchant.
@@ -28,7 +30,10 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
   // Fixing a mistake: the amount, the day or the name.
   const [edit, setEdit] = useState(null);
   const [editErr, setEditErr] = useState('');
-  const { hid, userId } = snapshot();
+  const { hid, userId, dupeOk, loans } = snapshot();
+  // What the household answered to "is this a loan?", to change it here.
+  const said = useMemo(() => (tx.type === 'income' ? null : answerOf(tx, txs, { categories, loans, answers: new Set(dupeOk || []) })), [tx, txs, categories, loans, dupeOk]);
+  const [change, setChange] = useState(false);
   // A note for the other member ("what is this?"): only once the database
   // has the column (then every line carries a note key, empty or not).
   // A note is a question to the other member: only when someone else is in
@@ -160,6 +165,7 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
     } catch (_e) { showToast('לא נשמר. נסו שוב.'); }
   };
 
+  if (change && said) return html`<${DebtSheet} data=${{ txs, categories }} item=${said.item} as="what" old=${said.keys} owner=${owner} onClose=${onClose} />`;
   return html`<${Sheet} title="פרטי תנועה" onClose=${onClose}>
     <div style="display:flex;align-items:center;gap:14px">
       <${CatIcon} category=${byId.get(tx.category_id)} size=${52} />
@@ -192,6 +198,10 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
       <span style="display:flex;flex-direction:column"><b>תשלום שנתי, לפרוס על 12 חודשים</b><span class="faint" style="font-size:12.5px">כמו ביטוח רכב או אגרה שנתית. נספר ${money(Math.abs(Number(tx.amount)) / 12)} בכל חודש, 12 חודשים מהחודש שלו, ונראה אותו שוב בתחזית בעוד שנה.</span></span></label>`}
     ${!refund && !yearly && html`<label class="check tx-fixed"><input type="checkbox" checked=${fixed} disabled=${busy} onChange=${toggleFixed} />
       <span style="display:flex;flex-direction:column"><b>${income ? 'הכנסה קבועה, כל חודש' : 'תשלום קבוע, כל חודש'}</b><span class="faint" style="font-size:12.5px">${auto ? 'זיהינו שזה חוזר כל חודש בערך באותו סכום. לא נכון? מורידים את הסימון. ' : ''}${others.length ? 'גם לשאר התנועות של ' + tx.description + '. ' : ''}${income ? 'כמו משכורת. כך נדע מתי היא צפויה.' : 'כמו שכר דירה, הלוואה או מנוי. כך נראה אותו מראש ב"בשבועיים הקרובים" ובתחזית.'}</span></span></label>`}
+    ${said && html`<div class="card tx-said"><span><small class="muted">עניתם שזה</small><b>${said.title}</b></span>
+      ${said.loan
+        ? html`<button type="button" class="btn-text" onClick=${() => { onClose(); location.hash = '#/assets'; }}>רשומה בנכסים ›</button>`
+        : html`<button type="button" class="btn-text" onClick=${() => setChange(true)}>לשנות</button>`}</div>`}
     ${canNote && (note !== null
       ? html`<form class="card stack tx-edit tx-note-edit" onSubmit=${saveNote} aria-label="הערה על התנועה">
         <label>הערה<textarea class="input" rows="2" maxLength=${NOTE_MAX} value=${note} placeholder="למשל: מה זה? או: זה המתנה ליום הולדת" onInput=${(e) => setNote(e.currentTarget.value)} aria-label="הערה"></textarea></label>

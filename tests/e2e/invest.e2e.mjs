@@ -232,3 +232,29 @@ test('the same deposits in an index: S&P 500 and TA-125 next to the portfolio', 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('round 1 (Shabbat 3): renaming keeps the value date; "45 אלף ש״ח" is read; words stop the save', async () => {
+  const { page, db } = await open();
+  const before = db.tables.investments.find((i) => i.id === 'i1').value_updated_at;
+  await page.locator('.row', { hasText: 'קרן מחקה בדויה' }).first().click();
+  await page.fill('.sheet input[required]', 'קרן מחקה בדויה ב');
+  await page.click('.sheet button[type="submit"]');
+  await page.waitForSelector('.toast');
+  let i1 = db.tables.investments.find((i) => i.id === 'i1');
+  assert.equal(i1.name, 'קרן מחקה בדויה ב');
+  assert.equal(i1.value_updated_at, before, 'a rename does not make an old value look fresh');
+  assert.equal(i1.current_value, 130000);
+  await page.waitForSelector('.sheet', { state: 'detached' });
+  await page.locator('.row', { hasText: 'קרן מחקה בדויה ב' }).first().click();
+  const box = page.locator('.sheet label.field', { hasText: 'שווי עכשיו' }).locator('input');
+  await box.fill('בערך מאה');
+  assert.match(await page.locator('.sheet .error').textContent(), /לא הבנתי את השווי/);
+  assert.equal(await page.locator('.sheet button[type="submit"]').isDisabled(), true);
+  await box.fill('145 אלף ש״ח');
+  await page.click('.sheet button[type="submit"]');
+  await page.waitForSelector('.toast');
+  i1 = db.tables.investments.find((i) => i.id === 'i1');
+  assert.equal(i1.current_value, 145000);
+  assert.notEqual(i1.value_updated_at, before);
+  await page.close();
+});

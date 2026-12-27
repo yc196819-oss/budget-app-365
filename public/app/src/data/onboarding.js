@@ -32,7 +32,13 @@ export async function addMissingCategories(hid) {
 
 export async function createHousehold(user, answers) {
   const existing = await myMembership(user.id);
-  if (existing) return existing;
+  if (existing) {
+    // A setup that stopped half way (the connection dropped after the
+    // household was made) is finished on the next try: the categories and
+    // the main account, when there are none. Nothing is made twice.
+    await finishSetup(existing.household_id, user, answers).catch((err) => reportError(err, 'onboarding:finish'));
+    return existing;
+  }
 
   // The id is made here, so the new household is not read back: a person
   // may read only the households they belong to, and they join it only next.
@@ -79,6 +85,15 @@ export async function createHousehold(user, answers) {
     await sb.from('goals').insert({ household_id: hid, created_by: user.id, icon: '🛟', name: 'קרן חירום', target_amount: emergencyTarget(answers), saved_amount: 0, notes: 'הפרשה חודשית: ' + pic.saving });
   }
   return { household_id: hid, display_name: String(answers.name || '').trim(), role: 'owner' };
+}
+
+export async function finishSetup(hid, user, answers = {}) {
+  await addMissingCategories(hid);
+  const { count, error } = await sb.from('bank_accounts').select('id', { count: 'exact', head: true }).eq('household_id', hid);
+  if (error || count > 0) return false;
+  const { error: insErr } = await sb.from('bank_accounts').insert({ household_id: hid, created_by: user.id, name: 'חשבון ראשי' });
+  if (insErr) throw insErr;
+  return true;
 }
 
 async function myMembership(userId) {

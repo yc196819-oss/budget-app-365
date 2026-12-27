@@ -72,7 +72,7 @@ test('a test search is started, then checked until done, with the fields the ser
   let runStatus = 'RUNNING';
   const fake = async (url) => {
     if (url.includes('/actor-runs/run123abc')) return { ok: true, json: async () => ({ data: { status: runStatus, startedAt: '2026-11-08T10:00:00Z', finishedAt: runStatus === 'SUCCEEDED' ? '2026-11-08T10:00:40Z' : null, defaultDatasetId: 'ds1', usageTotalUsd: 0.012 } }) };
-    if (url.includes('/datasets/ds1/items')) return { ok: true, json: async () => [{ chain: 'shufersal', name: 'חלב 3%', barcode: '7290000000001', price: 6.9 }] };
+    if (url.includes('/datasets/ds1/items')) return { ok: true, json: async () => [{ chain: 'shufersal', name: 'חלב 3%', barcode: '7290001000001', price: 6.9 }] };
     return { ok: false, status: 404, json: async () => ({}) };
   };
   const running = await apifyCheck(fake, 'tok', 'run123abc');
@@ -91,25 +91,25 @@ const { catalogRows, fetchInput, SEED, apifyItems } = createRequire(import.meta.
 test('rows from the price service become one product per barcode and the lowest price per chain', () => {
   // Made-up rows in the shape the service returns.
   const rows = [
-    { barcode: '7290000000011', itemName: 'חלב 3% שקית 1 ל', manufacturer: 'מחלבה א', quantity: 1, unitQty: 'ליטר', price: 6.4, chainKey: 'x', chainName: 'רשת א' },
-    { barcode: '7290000000011', itemName: 'חלב שקית 3% 1 ליטר', manufacturer: '---', quantity: 1000, unitQty: 'מיליליטר', price: 6.1, chainKey: 'x', chainName: 'רשת א' },
-    { barcode: '7290000000011', itemName: 'חלב 3% שקית 1 ל', manufacturer: '', price: 6.9, chainKey: 'y', chainName: 'רשת ב' },
+    { barcode: '7290001000011', itemName: 'חלב 3% שקית 1 ל', manufacturer: 'מחלבה א', quantity: 1, unitQty: 'ליטר', price: 6.4, chainKey: 'x', chainName: 'רשת א' },
+    { barcode: '7290001000011', itemName: 'חלב שקית 3% 1 ליטר', manufacturer: '---', quantity: 1000, unitQty: 'מיליליטר', price: 6.1, chainKey: 'x', chainName: 'רשת א' },
+    { barcode: '7290001000011', itemName: 'חלב 3% שקית 1 ל', manufacturer: '', price: 6.9, chainKey: 'y', chainName: 'רשת ב' },
     { barcode: 'abc', itemName: 'בלי ברקוד', price: 3, chainKey: 'x' },
-    { barcode: '7290000000028', itemName: 'מחיר שגוי', price: 0, chainKey: 'x' },
-    { barcode: '7290000000035', itemName: '', price: 4, chainKey: 'x' }
+    { barcode: '7290001000028', itemName: 'מחיר שגוי', price: 0, chainKey: 'x' },
+    { barcode: '7290001000035', itemName: '', price: 4, chainKey: 'x' }
   ];
   const { products, offers } = catalogRows(rows, new Date('2026-03-10T12:00:00Z'));
   assert.equal(products.length, 1);
-  assert.deepEqual(products[0], { barcode: '7290000000011', name: 'חלב שקית 3% 1 ליטר', names: 'חלב שקית 3% 1 ליטר | חלב 3% שקית 1 ל', maker: 'מחלבה א', qty: 1, unit: 'ליטר', seen_at: '2026-03-10T12:00:00.000Z' });
+  assert.deepEqual(products[0], { barcode: '7290001000011', name: 'חלב שקית 3% 1 ליטר', names: 'חלב שקית 3% 1 ליטר | חלב 3% שקית 1 ל', maker: 'מחלבה א', qty: 1, unit: 'ליטר', seen_at: '2026-03-10T12:00:00.000Z' });
   assert.deepEqual(offers.map((o) => [o.chain, o.price]), [['x', 6.1], ['y', 6.9]]);
   assert.deepEqual(catalogRows(null), { products: [], offers: [] });
 });
 
 test('a chain that cuts names short does not win: the longest name is the product name', () => {
   const rows = [
-    { barcode: '7290000000042', itemName: 'יוגורט פירות מוצק', price: 5, chainKey: 'x' },
-    { barcode: '7290000000042', itemName: 'יוגורט פירות מוצק', price: 5.2, chainKey: 'y' },
-    { barcode: '7290000000042', itemName: 'יוגורט פירות מוצק 3% 150 גרם', price: 5.5, chainKey: 'z' }
+    { barcode: '7290001000042', itemName: 'יוגורט פירות מוצק', price: 5, chainKey: 'x' },
+    { barcode: '7290001000042', itemName: 'יוגורט פירות מוצק', price: 5.2, chainKey: 'y' },
+    { barcode: '7290001000042', itemName: 'יוגורט פירות מוצק 3% 150 גרם', price: 5.5, chainKey: 'z' }
   ];
   assert.equal(catalogRows(rows).products[0].name, 'יוגורט פירות מוצק 3% 150 גרם');
 });
@@ -158,21 +158,21 @@ test('the catalog load: one name a run at two chains, then the leading barcodes 
 test('a chain\'s own price file: real barcodes only, with name, maker, size and price', async () => {
   const { parsePriceFile } = createRequire(import.meta.url)('../server/pricefiles.js');
   const xml = `<Root><ChainID>1</ChainID><Items>
-    <Item><ItemCode>7290000000017</ItemCode><ItemName>חלב בדוי 3% 1 ליטר</ItemName><ManufactureName>מחלבה בדויה</ManufactureName><Quantity>1.00</Quantity><UnitOfMeasure>ליטר</UnitOfMeasure><ItemPrice>6.90</ItemPrice></Item>
+    <Item><ItemCode>7290001000017</ItemCode><ItemName>חלב בדוי 3% 1 ליטר</ItemName><ManufactureName>מחלבה בדויה</ManufactureName><Quantity>1.00</Quantity><UnitOfMeasure>ליטר</UnitOfMeasure><ItemPrice>6.90</ItemPrice></Item>
     <Item><ItemCode>123</ItemCode><ItemName>קוד פנימי</ItemName><ItemPrice>5</ItemPrice></Item>
-    <Item><ItemCode>7290000000024</ItemCode><ItemName>חטיף &quot;בדוי&quot;</ItemName><ManufactureName>יצרן</ManufactureName><Quantity>1.32</Quantity><UnitQty>לא ידוע</UnitQty><ItemPrice>0</ItemPrice></Item>
-    <Item><ItemCode>7290000000031</ItemCode><ItemName>ביצים &amp; עוד</ItemName><Quantity>12</Quantity><UnitQty>לא ידוע</UnitQty><ItemPrice>14.90</ItemPrice></Item>
+    <Item><ItemCode>7290001000024</ItemCode><ItemName>חטיף &quot;בדוי&quot;</ItemName><ManufactureName>יצרן</ManufactureName><Quantity>1.32</Quantity><UnitQty>לא ידוע</UnitQty><ItemPrice>0</ItemPrice></Item>
+    <Item><ItemCode>7290001000031</ItemCode><ItemName>ביצים &amp; עוד</ItemName><Quantity>12</Quantity><UnitQty>לא ידוע</UnitQty><ItemPrice>14.90</ItemPrice></Item>
   </Items></Root>`;
   const rows = parsePriceFile(xml, { key: 'x', name: 'רשת בדויה' });
-  assert.deepEqual(rows.map((r) => r.barcode), ['7290000000017', '7290000000031'], 'no short codes, no zero prices');
-  assert.deepEqual(rows[0], { barcode: '7290000000017', itemName: 'חלב בדוי 3% 1 ליטר', manufacturer: 'מחלבה בדויה', quantity: 1, unitQty: 'ליטר', price: 6.9, chainKey: 'x', chainName: 'רשת בדויה' });
+  assert.deepEqual(rows.map((r) => r.barcode), ['7290001000017', '7290001000031'], 'no short codes, no zero prices');
+  assert.deepEqual(rows[0], { barcode: '7290001000017', itemName: 'חלב בדוי 3% 1 ליטר', manufacturer: 'מחלבה בדויה', quantity: 1, unitQty: 'ליטר', price: 6.9, chainKey: 'x', chainName: 'רשת בדויה' });
   assert.equal(rows[1].itemName, 'ביצים & עוד');
   assert.equal(rows[1].unitQty, '', '"לא ידוע" is no unit');
   // Into the catalog: one product, its price at this chain.
   const { catalogRows } = createRequire(import.meta.url)('../server/prices.js');
   const c = catalogRows(rows);
   assert.equal(c.products.length, 2);
-  assert.deepEqual(c.offers.map((o) => [o.barcode, o.chain, o.price]), [['7290000000017', 'x', 6.9], ['7290000000031', 'x', 14.9]]);
+  assert.deepEqual(c.offers.map((o) => [o.barcode, o.chain, o.price]), [['7290001000017', 'x', 6.9], ['7290001000031', 'x', 14.9]]);
 });
 
 test('the second shared price site: the newest full price file, a small branch passed over, links only on the chain\'s own site', async () => {
@@ -187,7 +187,7 @@ test('the second shared price site: the newest full price file, a small branch p
   const site = (link = (n) => base + '/Download/' + n) => async (url) => {
     asked.push(url);
     const body = (s) => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(s) });
-    if (url.startsWith(base + '/MainIO_Hok.aspx?')) return body(JSON.stringify([{ FileNm: 'Promo7290000000000-001-20261110-0500.gz' }, { FileNm: 'PriceFull7290000000000-000-001-20261109-050000.GZ' }, { FileNm: 'PriceFull7290000000000-000-002-20261110-050000.GZ' }, { FileNm: 'PriceFull7290000000000-000-003-20261110-040000.GZ' }]));
+    if (url.startsWith(base + '/MainIO_Hok.aspx?')) return body(JSON.stringify([{ FileNm: 'Promo7290001000000-001-20261110-0500.gz' }, { FileNm: 'PriceFull7290001000000-000-001-20261109-050000.GZ' }, { FileNm: 'PriceFull7290001000000-000-002-20261110-050000.GZ' }, { FileNm: 'PriceFull7290001000000-000-003-20261110-040000.GZ' }]));
     if (url.startsWith(base + '/Download.aspx?FileNm=')) return body(JSON.stringify([{ SPath: link(decodeURIComponent(url.split('=')[1])) }]));
     if (url.includes('-002-')) return body(zlib.gzipSync(small));
     if (url.includes('-003-')) return body(zlib.gzipSync(big));
@@ -221,7 +221,7 @@ test('chains on their own sites: each list is read, the fullest branch taken, an
   const { own, ownList, OWN, CHAINS, storePrices, chainStores } = createRequire(import.meta.url)('../server/pricefiles.js');
   const zlib = await import('node:zlib');
   const item = (code, price) => `<Item><ItemCode>${code}</ItemCode><ItemName>מוצר בדוי ${code}</ItemName><ItemPrice>${price}</ItemPrice></Item>`;
-  const file = (n) => zlib.gzipSync('<Root><ChainID>7290000000000</ChainID><Items>' + Array.from({ length: n }, (_, i) => item(7290000300000 + i, 4.5)).join('') + '</Items></Root>');
+  const file = (n) => zlib.gzipSync('<Root><ChainID>7290001000000</ChainID><Items>' + Array.from({ length: n }, (_, i) => item(7290000300000 + i, 4.5)).join('') + '</Items></Root>');
   const stores = zlib.gzipSync('<Root><Stores><Store><StoreID>97</StoreID><StoreName>סניף בדוי</StoreName><Address>רחוב בדוי 1</Address><City>עיר בדויה</City></Store></Stores></Root>');
   const ok = (b) => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(b) });
   const no = { ok: false, status: 404, arrayBuffer: async () => Buffer.from('') };
@@ -316,7 +316,7 @@ test('the second shared site: up to five branches until one is big, and a branch
   const sizes = { '005': 700, '004': 0, '003': 2300, '002': 900 };
   const site = async (url) => {
     const body = (s) => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(s) });
-    if (url.startsWith(base + '/MainIO_Hok.aspx?')) return body(JSON.stringify(['005', '004', '003', '002'].map((b, i) => ({ FileNm: 'PriceFull7290000000000-000-' + b + '-20261115-0' + (5 - i) + '0000.GZ' }))));
+    if (url.startsWith(base + '/MainIO_Hok.aspx?')) return body(JSON.stringify(['005', '004', '003', '002'].map((b, i) => ({ FileNm: 'PriceFull7290001000000-000-' + b + '-20261115-0' + (5 - i) + '0000.GZ' }))));
     if (url.startsWith(base + '/Download.aspx?FileNm=')) return body(JSON.stringify([{ SPath: base + '/Download/' + decodeURIComponent(url.split('=')[1]) }]));
     const b = (/-000-(\d{3})-/.exec(url) || [])[1];
     if (b === '004') return { ok: false, status: 500, arrayBuffer: async () => Buffer.from('') };
