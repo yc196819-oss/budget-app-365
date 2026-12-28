@@ -24,9 +24,14 @@ test('round 3 (second Shabbat): two quick taps on two rows mark those two, not t
   // a slow machine, and find the row that moved up after it).
   const first = await page.locator('.shop-check').nth(0).boundingBox();
   const second = await page.locator('.shop-check').nth(1).boundingBox();
-  await page.mouse.click(first.x + 20, first.y + first.height / 2);
-  await page.waitForTimeout(300);
-  await page.mouse.click(second.x + 20, second.y + second.height / 2);
+  // Both taps are timed inside the page, on the clock that also ends the
+  // row's wait: timed from here, a busy machine could bring the second tap
+  // after the second and a half, when the row has rightly moved.
+  await page.evaluate(([a, b]) => {
+    const tap = ([x, y]) => document.elementFromPoint(x, y).click();
+    tap(a);
+    return new Promise((ok) => setTimeout(() => { tap(b); ok(); }, 300));
+  }, [first, second].map((r) => [r.x + 20, r.y + r.height / 2]));
   await page.waitForTimeout(300);
   assert.equal(bought(db), ['לחם', 'חלב'].sort().join(','), 'bread, then the milk that was beside it');
   // A moment later both are in "בעגלה".

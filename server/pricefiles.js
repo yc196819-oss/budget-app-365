@@ -14,13 +14,15 @@ const CERBERUS = [
   { key: 'tiv-taam', name: 'טיב טעם', user: 'TivTaam' },
   { key: 'keshet', name: 'קשת טעמים', user: 'Keshet' },
   { key: 'fresh-market', name: 'פרש מרקט', user: 'freshmarket' },
-  { key: 'stop-market', name: 'סטופ מרקט', user: 'Stop_Market' },
+  { key: 'stop-market', name: 'סטופ מרקט', user: 'Stop_Market', passEnv: 'PRICE_PASS_STOP_MARKET', passOptional: true },
   { key: 'politzer', name: 'פוליצר', user: 'politzer' },
   { key: 'salach-dabach', name: 'סאלח דבאח', user: 'SalachD' },
   { key: 'dor-alon', name: 'דור אלון', user: 'doralon' },
   // These two have a password (published with the name on the government's
   // list of price sites). It is kept in the server's settings, not here; a
-  // chain without its password is simply not loaded.
+  // chain without its password is simply not loaded. (Stop Market had none
+  // until its login without one was refused, from 2026-12-21 on: its password
+  // is used when it is set, and the login is tried without one until then.)
   { key: 'yellow', name: 'יילו', user: 'Paz_bo', passEnv: 'PRICE_PASS_YELLOW' },
   { key: 'super-yuda', name: 'סופר יודה', user: 'yuda_ho', passEnv: 'PRICE_PASS_SUPER_YUDA', dir: '/Yuda' }
 ];
@@ -360,7 +362,7 @@ async function own(fetchFn, chain) {
 
 // Every chain we can reach, in order: its rows, or why not (one failing
 // chain never stops the others).
-const ready = (c) => (!c.passEnv || !!process.env[c.passEnv]) && !c.paused;
+const ready = (c) => (!c.passEnv || c.passOptional || !!process.env[c.passEnv]) && !c.paused;
 const CHAINS = [{ key: 'shufersal', name: 'שופרסל' }, ...CERBERUS, ...BINA, ...OWN].filter(ready);
 //   avoid: { chain key: Set of branch numbers } not to take as the chain's
 //   general branch (its online warehouse, compared as a chain of its own).

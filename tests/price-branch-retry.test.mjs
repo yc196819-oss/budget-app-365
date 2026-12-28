@@ -36,7 +36,7 @@ test('after the morning try a branch read now is fine, one that failed again say
   assert.equal(after[0], night[0]);
   assert.equal(after[1].error, null);
   assert.equal(after[1].retriedMorning, true);
-  assert.equal(after[2].error, 'fetch failed (גם בבוקר)');
+  assert.equal(after[2].error, 'fetch failed (ETIMEDOUT) (גם בבוקר)');
   // The try did not run (another branch load was running): nothing changes.
   assert.equal(afterBranchRetry(night, tried, null), night);
 });
