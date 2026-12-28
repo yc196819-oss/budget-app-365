@@ -216,8 +216,14 @@ export function words(s) {
 }
 // A typed word is found in a name if a name word starts with it, or with it
 // after one Hebrew prefix letter ("החלב", "וחלב").
+// A pack of several of one product, by its name ("רביעית שוקולד", "מארז").
+const multipack = (name) => words(name).some((w) => PACK_WORD.test(w) || w === 'מארז');
+// (A pack word is not a prefix letter and a word: "שמיניה" is a pack of
+// eight, not "ש" + "מיניה", so "מילקי מיני" is not the eight-pack;
+// 2026-12-28 receipt.)
+const PACK_WORD = /^(שמיני|שישי|רביעי|שלישי|חמישי)י?(ה|ת|ות|יות)$/;
 function hit(w, nameWords) {
-  return nameWords.some((n) => n === w || n.startsWith(w) || (n.length > 2 && 'הובלמש'.includes(n[0]) && n.slice(1).startsWith(w)));
+  return nameWords.some((n) => n === w || n.startsWith(w) || (n.length > 2 && 'הובלמש'.includes(n[0]) && !PACK_WORD.test(n) && n.slice(1).startsWith(w)));
 }
 // The word itself, or it with a Hebrew ending ("פרגי" → "פרגיות", "תפוח" →
 // "תפוחים"), also after one prefix letter.
@@ -582,11 +588,15 @@ function chooseIn(query, products, pref = 'any', { keep, strict = false, name = 
   // has a taste: then the taste does not count).
   const plainCount = close.filter((x) => !flavoured(x.p.name, query)).length;
   const basicCount = close.filter((x) => x.plain).length;
+  const singles = !qWords.some((w) => PACK_WORD.test(w) || w === 'מארז') && !(said && said.unit === 'unit' && said.qty > 1) && close.some((x) => !multipack(x.p.name)) && close.some((x) => multipack(x.p.name));
   const byPrice = (a, b) => {
     const af = plainCount >= 2 && flavoured(a.p.name, query), bf = plainCount >= 2 && flavoured(b.p.name, query);
     if (af !== bf) return af ? 1 : -1;
     // (the plain kind before a fancier one: a bag of salt before a jar)
     if (basicCount && a.plain !== b.plain) return a.plain ? -1 : 1;
+    // (One package, not a pack of four of it, when the list did not ask for a
+    // pack: "שוקולד פרה חלב" is one bar, not "רביעית"; 2026-12-28 receipt.)
+    if (singles) { const ap = multipack(a.p.name), bp = multipack(b.p.name); if (ap !== bp) return ap ? 1 : -1; }
     const au = usual(a), bu = usual(b);
     if (au !== bu) return au ? -1 : 1;
     const am = unitOf(a) === mainUnit, bm = unitOf(b) === mainUnit;
