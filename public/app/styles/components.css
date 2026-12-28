@@ -168,6 +168,7 @@
 .fc-lines div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 14px; }
 .fc-lines div + div { border-top: 1px dashed var(--line); }
 .fc-lines .income { color: var(--income); }
+.fc-lines b { white-space: nowrap; }
 .whatif-result { padding: 10px 12px; border-radius: var(--radius-m); background: var(--accent-tint); font-size: 14px; line-height: 1.5; }
 .stepper { display: inline-flex; align-items: center; gap: 8px; }
 .stepper button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 18px; font-weight: 800; }
@@ -2543,6 +2544,8 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .ar-acts { display: flex; gap: 8px; margin-top: 12px; }
 .ar-acts .btn { flex: 1; }
 .ar-ic-ask { background: var(--accent-tint); color: var(--accent); }
+.ar-ic-late { background: var(--danger-tint); color: var(--danger); }
+.sub-text { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
 .debt-what { font-size: 14px; line-height: 1.55; }
 .debt-cat { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .debt-cat input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
@@ -2661,6 +2664,13 @@ body.store-on .toast { z-index: 950; bottom: calc(84px + env(safe-area-inset-bot
 .phone-how code { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); }
 .phone-note { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
 .phone-note + .phone-note { border-top: 1px solid var(--line); }
+/* WhatsApp (profile) */
+.wa-code { padding: 12px 14px; border-radius: var(--radius-m); background: var(--accent-tint); gap: 10px; }
+.wa-digits { font-size: 30px; font-weight: 800; letter-spacing: 0.08em; text-align: center; color: var(--text); }
+.wa-example { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 0; }
+.wa-example + .wa-example { border-top: 1px solid var(--line); }
+.wa-view a.btn { text-decoration: none; }
+.wa-bubble { font-size: 15px; padding: 6px 12px; border-radius: var(--radius-s); border-start-start-radius: 4px; background: var(--income-tint); color: var(--text); }
 .phone-raw { font-size: 12px; overflow-wrap: anywhere; }
 
 /* Owner's dashboard: the kashrut review tab */

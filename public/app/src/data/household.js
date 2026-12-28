@@ -2,6 +2,7 @@ import { withoutSaved } from '../domain/sources.js';
 import { isTransfer, asTransfer, typeBefore } from '../domain/transfers.js';
 import { withPayday } from '../domain/payday.js';
 import { withRecurring } from '../domain/recurring.js';
+import { withMissed } from '../domain/loanPaid.js';
 import { sb } from '../lib/supabase.js';
 import { track, reportError } from '../lib/telemetry.js';
 import { addMissingCategories } from './onboarding.js';
@@ -53,6 +54,17 @@ export function setApartmentAccounts(ids) {
 }
 const ofApartment = (t) => !!t.account_id && state.aptAccounts.has(t.account_id);
 
+// The loans against the lines really charged (loanPaid.js), worked out again
+// only when the lines, the loans or the day change.
+let paidMemo = {};
+function loansNow() {
+  const day = new Date().toDateString();
+  const m = paidMemo;
+  if (m.txs === state.txs && m.loans === state.loans && m.hidden === state.hidden.size && m.day === day) return m.out;
+  paidMemo = { txs: state.txs, loans: state.loans, hidden: state.hidden.size, day, out: state.loans.length ? withMissed(state.loans, state.txs.filter((t) => !state.hidden.has(t.id))) : state.loans };
+  return paidMemo.out;
+}
+
 export function snapshot() {
   return {
     hid: state.hid,
@@ -76,7 +88,7 @@ export function snapshot() {
     cards: state.cards,
     goals: state.goals,
     installments: state.installments,
-    loans: state.loans,
+    loans: loansNow(),
     investments: state.investments,
     income: state.income,
     people: state.people || null,

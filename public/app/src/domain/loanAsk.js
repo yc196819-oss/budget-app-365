@@ -112,6 +112,8 @@ function run(byMonth, day, covered, line, now) {
 const PLAIN = /^(הלוו?א(ה|ות|ת)|משכנתא|החזר|פי?רעון|תשלום|בנק|loan|mortgage|של|חודשי)$/i;
 const words = (d) => nameOf(d).split(' ').filter((w) => w.length >= 3 && !PLAIN.test(w));
 const shareWord = (a, b) => { const B = new Set(words(b)); return words(a).some((w) => B.has(w)); };
+// The same business by name, for a loan and a line.
+export const sameName = (a, b) => shareWord(a, b) || nameOf(a) === nameOf(b);
 const loanSum = (l) => Number(l.monthly_amount) || monthlyFromNote(l.note) || 0;
 function isLoan(l, item) {
   const m = loanSum(l);

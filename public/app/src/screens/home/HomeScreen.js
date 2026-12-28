@@ -36,6 +36,7 @@ import { SortSheet } from '../money/SortSheet.js';
 import { TransferSheet } from './TransferSheet.js';
 import { MoveSheet } from './MoveSheet.js';
 import { DebtSheet } from './DebtSheet.js';
+import { SubSheet } from './SubSheet.js';
 import { FixedCheckCard } from './FixedCheck.js';
 import { transferDays } from '../../domain/transfers.js';
 
@@ -107,9 +108,10 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
     }
     if (a.to === 'transfers') { planSheet.close(); setSheet({ kind: 'transfers' }); return; }
     if (a.to === 'debt') { planSheet.close(); setSheet({ kind: 'debt', debt: a.debt, as: a.as }); return; }
-    if (a.to === 'debt-skip') {
-      const key = answeredKey(a.debt);
-      try { await keepBoth(key); track('debt_skip'); showToast('נשמר. לא נשאל על זה שוב.', { undo: () => forgetOk(key).catch(() => showToast('הביטול נכשל. נסו שוב.')) }); }
+    if (a.to === 'sub') { planSheet.close(); setSheet({ kind: 'sub', sub: a.sub }); return; }
+    if (a.to === 'debt-skip' || a.to === 'sub-ok') {
+      const key = a.key || answeredKey(a.debt);
+      try { await keepBoth(key); track(a.event || 'debt_skip'); showToast(a.toast || 'נשמר. לא נשאל על זה שוב.', { undo: () => forgetOk(key).catch(() => showToast('הביטול נכשל. נסו שוב.')) }); }
       catch (_e) { showToast('לא נשמר. נסו שוב.'); }
       return;
     }
@@ -125,6 +127,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
 
   const debtSheet = sheet && sheet.kind === 'debt' && html`<${DebtSheet} key=${sheet.debt.line.id + sheet.as} data=${data} item=${sheet.debt} as=${sheet.as} owner=${owner} today=${today}
     onInvest=${(line) => setSheet({ kind: 'ask', id: line.id, ask: 'invest' })} onClose=${() => setSheet(null)} />`;
+  const subSheet = sheet && sheet.kind === 'sub' && html`<${SubSheet} key=${sheet.sub.line.id} sub=${sheet.sub} today=${today} onClose=${() => setSheet(null)} />`;
 
   const guide = html`<${SetupGuide} data=${data} userId=${userId} onImport=${onImport} onAdd=${onAdd} onAsk=${onAsk || (() => {})} onPicture=${onPicture} />`;
   const switchLink = html`<button type="button" class="btn-text faint home-switch" onClick=${() => setLayout(calm ? 'old' : 'new')}>${calm ? 'למסך הבית הקודם' : 'לנסות את מסך הבית החדש'}</button>`;
@@ -199,7 +202,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
       <${PlanSheets} data=${data} sheet=${planSheet.value} onClose=${planSheet.close} />
       ${sheet && sheet.kind === 'sort' && html`<${SortSheet} data=${data} onClose=${() => setSheet(null)} />`}
       ${askTx && html`<${MoveSheet} key=${askTx.id} data=${data} line=${askTx} kind=${sheet.ask} onClose=${() => setSheet(null)} />`}
-      ${debtSheet}
+      ${debtSheet}${subSheet}
       ${sheet && sheet.kind === 'transfers' && html`<${TransferSheet} data=${data} dupeOk=${dupeOk} onClose=${() => setSheet(null)} onDays=${() => setDupeVer((v) => v + 1)} />`}
       ${sheet && sheet.kind === 'hero' && html`<${HeroSheet} plan=${plan} catName=${catName} onClose=${() => setSheet(null)} />`}
       ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} owner=${owner} onClose=${() => setSheet(null)} />`}
@@ -243,7 +246,7 @@ export function HomeScreen({ data, onAdd, onImport, onPicture, onLearn, onAsk, u
     <${PlanSheets} data=${data} sheet=${planSheet.value} onClose=${planSheet.close} />
     ${sheet && sheet.kind === 'sort' && html`<${SortSheet} data=${data} onClose=${() => setSheet(null)} />`}
     ${askTx && html`<${MoveSheet} key=${askTx.id} data=${data} line=${askTx} kind=${sheet.ask} onClose=${() => setSheet(null)} />`}
-    ${debtSheet}
+    ${debtSheet}${subSheet}
     ${sheet && sheet.kind === 'transfers' && html`<${TransferSheet} data=${data} dupeOk=${dupeOk} onClose=${() => setSheet(null)} onDays=${() => setDupeVer((v) => v + 1)} />`}
     ${sheet && sheet.kind === 'hero' && html`<${HeroSheet} plan=${plan} catName=${catName} onClose=${() => setSheet(null)} />`}
     ${sheetTx && html`<${TxSheet} key=${sheetTx.id} tx=${sheetTx} txs=${data.txs} categories=${data.categories} members=${data.members} owner=${owner} onClose=${() => setSheet(null)} />`}

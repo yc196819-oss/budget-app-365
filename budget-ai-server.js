@@ -36,8 +36,10 @@ const demo = require('./server/demo');
 // connection: up to 30 seconds to connect instead of 10, an IPv4 address
 // first, and the next address tried quickly.
 const undici = require('undici');
-const priceAgent = new undici.Agent({ connect: { timeout: 30000, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 500 }, headersTimeout: 120000, bodyTimeout: 300000 });
-const priceFetch = (url, opts = {}) => undici.fetch(url, { ...opts, dispatcher: priceAgent });
+const loadRetry = require('./server/loadRetry');
+const priceAgent = new undici.Agent({ connect: { timeout: 30000, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 500, lookup: loadRetry.rememberingLookup(require('dns').lookup) }, headersTimeout: 120000, bodyTimeout: 300000 });
+// A connection these sites drop at once is asked again (server/loadRetry.js).
+const priceFetch = loadRetry.sturdyFetch((url, opts = {}) => undici.fetch(url, { ...opts, dispatcher: priceAgent }));
 require('dns').setDefaultResultOrder('ipv4first');
 const twa = require('./server/twa');
 const tripsAi = require('./server/trips');
@@ -121,7 +123,8 @@ app.use(cors((req, callback) => {
   }
   callback(null, { origin: allow });
 }));
-app.use(express.json({ limit: '2mb' }));
+// (The WhatsApp webhook is signed over its exact bytes: they are kept for it.)
+app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { if (req.originalUrl && req.originalUrl.startsWith('/api/whatsapp/webhook')) req.rawBody = buf; } }));
 
 // AI requests: long text is cut before any prompt is built, and past a daily
 // cap for the whole service the AI is not called until tomorrow (server/limits.js).
@@ -2349,16 +2352,39 @@ async function loadOnline(key, storeIds) {
       const rows = await pricefiles.storePrices(priceFetch, chain, sid);
       if (rows.length < 200) { last = 'small (' + rows.length + ')'; continue; }
       if (!best || rows.length > best.rows.length) best = { sid, rows };
-    } catch (e) { last = String(e.message || e).slice(0, 60); }
+    } catch (e) { last = loadRetry.why(e).slice(0, 90); }
   }
   if (!best) return { key: okey, name, count: 0, error: last, online: true };
   try {
     await saveCatalog(online.asOnline(best.rows, chain));
   } catch (e) { return { key: okey, name, count: 0, error: 'save: ' + String(e.message || e).slice(0, 60), online: true }; }
-  const deals = await savePromos(key, best.sid, best.rows, '', okey).catch(() => null);
+  const deals = await dealsOf(key, best.sid, best.rows, okey);
   console.log('prices:', okey, best.rows.length, 'ok');
-  return { key: okey, name, count: best.rows.length, error: null, deals, online: true };
+  return { key: okey, name, count: best.rows.length, error: null, ...deals, online: true };
 }
+// A chain's deals, for the load's record: how many, or null and why not
+// (`dealsError`), with the branch they come from, so that they can be read
+// again later without reading the prices again.
+async function dealsOf(chainKey, storeId, rows, saveAs = null) {
+  const sid = storeId ? String(storeId) : null;
+  try { return { deals: await savePromos(chainKey, storeId, rows, '', saveAs), storeId: sid }; } catch (e) {
+    const dealsError = loadRetry.why(e).slice(0, 90);
+    console.error('deals ' + (saveAs || chainKey) + ':', dealsError);
+    return { deals: null, dealsError, storeId: sid };
+  }
+}
+// What a chain lost while its prices were read: its deals, or its online
+// shop. Read again (server/loadRetry.js); the record comes back updated.
+const retryParts = (done, onlineMap, hooks = {}) => loadRetry.retryParts(done, {
+  ...hooks,
+  loadOnline: async (c) => { const key = online.baseKey(c.key); return onlineMap[key] ? loadOnline(key, onlineMap[key]) : null; },
+  loadDeals: async (c) => {
+    // The regular prices, as just saved.
+    const { data } = await allRows(() => supabaseAdmin.from('price_offers').select('barcode,price').eq('chain', c.key).order('barcode'));
+    const rows = (data || []).map((x) => ({ barcode: x.barcode, price: Number(x.price) }));
+    return rows.length ? dealsOf(online.baseKey(c.key), c.storeId, rows, c.online ? c.key : null) : null;
+  }
+});
 // The free load: each chain's own full price file (the transparency law),
 // one chain at a time (one file in memory at a time), saved by barcode.
 const RETRY_WAIT_MS = Number(process.env.PRICE_RETRY_WAIT_MS || 180000);
@@ -2412,13 +2438,13 @@ async function runFreeLoad(resume = null) {
       if (r.rows.length) await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
       seedJob.added += error ? 0 : r.count;
       // The same branch's deals; a chain whose deals fail keeps its prices.
-      let deals = null;
-      if (!error && r.rows.length) deals = await savePromos(r.key, r.storeId, r.rows).catch((e) => { console.error('deals ' + r.key + ':', e.message); return null; });
-      seedJob.chainsDone.push({ key: r.key, name: r.name, count: r.count, error, deals });
+      const deals = !error && r.rows.length ? await dealsOf(r.key, r.storeId, r.rows) : { deals: null };
+      const entry = { key: r.key, name: r.name, count: r.count, error, ...deals };
+      seedJob.chainsDone.push(entry);
       console.log('prices:', r.key, r.count, error || 'ok');
       await save();
       // Its online shop, when it has one: a price of its own.
-      if (step.online) { await reading(online.onlineKey(key)); seedJob.chainsDone.push(await loadOnline(key, onlineMap[key])); await save(); }
+      if (step.online) { await reading(online.onlineKey(key)); seedJob.chainsDone.push(loadRetry.noteChainFailed(await loadOnline(key, onlineMap[key]), entry)); await save(); }
     }
     seedJob.currentKey = null;
     // A site that did not answer at all (a few minutes down at night), or had
@@ -2429,24 +2455,29 @@ async function runFreeLoad(resume = null) {
     // (A load picked up after a restart skips a round it already did.)
     for (const wait of [RETRY_WAIT_MS, LATE_RETRY_MS]) {
       const again = prices.retryLater(seedJob.chainsDone.filter((c) => !c.retriedLate && (wait === LATE_RETRY_MS || !c.retried)));
-      if (!again.length) break;
-      await new Promise((ok) => setTimeout(ok, wait));
       const late = wait === LATE_RETRY_MS;
+      // (Deals and online shops alone are not worth the long wait: the
+      // morning try reads them.)
+      const parts = !late && (loadRetry.dealsRetry(seedJob.chainsDone).length > 0 || loadRetry.onlineRetry(seedJob.chainsDone).length > 0);
+      if (!again.length && !parts) break;
+      await new Promise((ok) => setTimeout(ok, wait));
       for (const key of again) {
         seedJob.current = (pricefiles.CHAINS.find((c) => c.key === key) || {}).name || key;
         await reading(key);
         const [r] = await pricefiles.allChains(priceFetch, { only: [key], avoid: onlineMap });
         // Failed again: said so, so the morning check knows it was tried.
-        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: String(r.error || 'no rows').replace(/ \(גם בניסיון.*$/, '') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
+        if (r.error || !r.rows.length) { const at = seedJob.chainsDone.findIndex((c) => c.key === key); if (at >= 0) seedJob.chainsDone[at] = { ...seedJob.chainsDone[at], retried: true, retriedLate: late, error: loadRetry.bare(r.error || 'no rows') + (late ? ' (גם בניסיון השני והשלישי)' : ' (גם בניסיון הנוסף)') }; await save(); continue; }
         let error = null;
         await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
-        const deals = error ? null : await savePromos(r.key, r.storeId, r.rows).catch(() => null);
+        const deals = error ? { deals: null } : await dealsOf(r.key, r.storeId, r.rows);
         const at = seedJob.chainsDone.findIndex((c) => c.key === key);
-        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, deals, retried: true, retriedLate: late };
+        seedJob.chainsDone[at] = { key: r.key, name: r.name, count: r.count, error, ...deals, retried: true, retriedLate: late };
         if (!error) seedJob.added += r.count;
         console.log('prices (again):', r.key, r.count, error || 'ok');
         await save();
       }
+      // Then what chains lost beside their prices: deals, online shops.
+      seedJob.chainsDone = await retryParts(seedJob.chainsDone, onlineMap, { reading, onEach: async (list) => { seedJob.chainsDone = list; await save(); } });
     }
     await reading(null);
     // Every chain's branches, then the branches families live near (their
@@ -2537,7 +2568,8 @@ async function runMorningRetry() {
   // Branches near families that the night could not read (by day their
   // sites answer).
   const branches = prices.branchRetry(chains);
-  if (!keys.length && !branches.length) return { retried: [] };
+  const parts = loadRetry.dealsRetry(chains).length + loadRetry.onlineRetry(chains).length;
+  if (!keys.length && !branches.length && !parts) return { retried: [] };
   seedJob.running = true;
   const out = [];
   try {
@@ -2548,17 +2580,18 @@ async function runMorningRetry() {
       const at = chains.findIndex((c) => c.key === key);
       let entry;
       if (r.error || !r.rows.length) {
-        entry = { ...chains[at], retriedMorning: true, error: String(r.error || 'no rows').replace(/ \(.*$/, '') + ' (גם בבוקר)' };
+        entry = { ...chains[at], retriedMorning: true, error: loadRetry.bare(r.error || 'no rows') + ' (גם בבוקר)' };
       } else {
         let error = null;
         await saveCatalog(r.rows).catch((e) => { error = 'save: ' + String(e.message || e).slice(0, 60); });
-        const deals = error ? null : await savePromos(r.key, r.storeId, r.rows).catch(() => null);
-        entry = { key: r.key, name: r.name, count: r.count, error, deals, retried: true, retriedMorning: true };
+        const deals = error ? { deals: null } : await dealsOf(r.key, r.storeId, r.rows);
+        entry = { key: r.key, name: r.name, count: r.count, error, ...deals, retried: true, retriedMorning: true };
       }
       if (at >= 0) chains[at] = entry;
       out.push({ key, count: entry.count || 0, error: entry.error || null });
       console.log('prices (morning):', key, entry.count || 0, entry.error || 'ok');
     }
+    chains = await retryParts(chains, onlineMap);
     if (branches.length) {
       const still = await loadLocal(null, branches).catch((e) => { console.error('morning branches failed:', e.message); return null; });
       chains = prices.afterBranchRetry(chains, branches, still);
@@ -2689,7 +2722,7 @@ async function loadLocal(rows = null, only = null) {
         }
       } catch (e) {
         console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message);
-        failed.push(prices.branchEntry(chain, w.store_id, e.message));
+        failed.push(prices.branchEntry(chain, w.store_id, loadRetry.why(e)));
       }
     }
     return failed;
@@ -4664,6 +4697,192 @@ app.delete('/api/capture/key', requireAuth, captureReadLimiter, async (req, res)
     return res.status(500).json({ error: err.message || 'failed' });
   }
 });
+
+// ── WhatsApp (server/whatsapp.js, server/whatsappBot.mjs) ──
+// A person links their phone with a code from the app, then writes to the
+// app's WhatsApp number: "קפה 18", "לקנות חלב", "כמה נשאר". Without the
+// WHATSAPP_* settings (or the whatsapp_links table) none of it shows.
+// Until WHATSAPP_OPEN=1 only the owner's accounts are offered it (Meta's
+// test number reaches only a few phones).
+const whatsapp = require('./server/whatsapp');
+const waGuard = whatsapp.guard();
+const waLast = new Map(); // phone hash → { kind, ids, at }: what "בטל" undoes
+const WA_UNDO_MS = 30 * 60 * 1000;
+let waBotModule = null;
+const waBot = () => (waBotModule = waBotModule || import('./server/whatsappBot.mjs'));
+const waLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.authUserId || req.ip });
+
+async function waAvailable(userId) {
+  const cfg = whatsapp.config();
+  return !!(supabaseAdmin && cfg.ready && (cfg.open || (await isAdmin(userId))));
+}
+
+// (Without the settings the answer is "not offered", before any sign-in check.)
+const waConfigured = (req, res, next) => (supabaseAdmin && whatsapp.config().ready ? next() : res.json({ available: false }));
+app.get('/api/whatsapp/status', waConfigured, requireAuth, waLimiter, async (req, res) => {
+  try {
+    const hid = String(req.query.householdId || '');
+    if (!(await waAvailable(req.authUserId))) return res.json({ available: false });
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const { data, error } = await supabaseAdmin.from('whatsapp_links').select('phone_last4,linked_at,last_used_at').eq('household_id', hid).eq('user_id', req.authUserId).not('phone_hash', 'is', null).is('revoked_at', null).order('linked_at', { ascending: false }).limit(1);
+    // Before the table exists: not offered.
+    if (error) return res.json({ available: false });
+    return res.json({ available: true, phone: whatsapp.config().displayPhone, link: (data && data[0]) || null });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+// A new code (valid 15 minutes): any earlier code of this person here stops working.
+app.post('/api/whatsapp/code', requireAuth, waLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || '');
+    if (!(await waAvailable(req.authUserId))) return res.status(404).json({ error: 'not available' });
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const now = new Date().toISOString();
+    await supabaseAdmin.from('whatsapp_links').update({ revoked_at: now }).eq('household_id', hid).eq('user_id', req.authUserId).is('phone_hash', null).is('revoked_at', null);
+    let code = '';
+    for (let i = 0; i < 5 && !code; i++) {
+      const c = whatsapp.newCode();
+      const { data: taken } = await supabaseAdmin.from('whatsapp_links').select('id').eq('code_hash', whatsapp.codeHash(c)).is('revoked_at', null).gt('code_expires_at', now).limit(1);
+      if (!(taken && taken.length)) code = c;
+    }
+    if (!code) throw new Error('no free code');
+    const { error } = await supabaseAdmin.from('whatsapp_links').insert({ household_id: hid, user_id: req.authUserId, code_hash: whatsapp.codeHash(code), code_expires_at: whatsapp.codeExpiry() });
+    if (error) throw error;
+    const cfg = whatsapp.config();
+    return res.json({ code, minutes: whatsapp.CODE_MINUTES, link: whatsapp.waLink(cfg.displayPhone, whatsapp.codeMessage(code)) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+app.delete('/api/whatsapp/link', requireAuth, waLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || req.query.householdId || '');
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    await supabaseAdmin.from('whatsapp_links').update({ revoked_at: new Date().toISOString() }).eq('household_id', hid).eq('user_id', req.authUserId).is('revoked_at', null);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'failed' });
+  }
+});
+
+// Meta checks the webhook once, when it is set up.
+app.get('/api/whatsapp/webhook', (req, res) => {
+  const challenge = whatsapp.verifyChallenge(req.query, whatsapp.config().verifyToken);
+  if (!challenge) return res.status(403).end();
+  res.type('text/plain').send(challenge);
+});
+
+// Messages from WhatsApp: answered after the 200, so Meta does not send them again.
+app.post('/api/whatsapp/webhook', (req, res) => {
+  const cfg = whatsapp.config();
+  if (!cfg.ready || !supabaseAdmin) return res.status(404).end();
+  if (!whatsapp.signatureOk(req.rawBody, req.headers['x-hub-signature-256'], cfg.appSecret)) return res.status(401).end();
+  res.sendStatus(200);
+  for (const m of whatsapp.readIncoming(req.body)) {
+    waHandle(cfg, m).catch((err) => {
+      reportServerError(err, 'whatsapp');
+      whatsapp.send(cfg, m.from, 'משהו השתבש אצלנו ולא נשמר. נסו שוב עוד דקה.').catch(() => {});
+    });
+  }
+});
+
+// The household's rows the bot needs: the last 6 months of transactions (for
+// categories and the month), categories, budgets, its month start, rented
+// apartments' accounts and the open shopping list.
+async function waContext(hid, userId) {
+  const now = Date.now();
+  const today = new Date(israelDateOf(now) + 'T00:00:00');
+  const since = new Date(today.getFullYear(), today.getMonth() - 6, 1);
+  const sinceIso = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-01';
+  const txs = [];
+  for (let from = 0; from < 6000; from += 1000) {
+    const { data, error } = await supabaseAdmin.from('transactions').select('*').eq('household_id', hid).gte('tx_date', sinceIso).order('tx_date', { ascending: false }).range(from, from + 999);
+    if (error) throw error;
+    txs.push(...data);
+    if (data.length < 1000) break;
+  }
+  const [cats, budgets, startDay, props, items, me] = await Promise.all([
+    supabaseAdmin.from('categories').select('id,name,parent_id,kind').eq('household_id', hid),
+    supabaseAdmin.from('category_budgets').select('category_id,monthly_amount').eq('household_id', hid),
+    supabaseAdmin.from('households').select('month_start_day').eq('id', hid).maybeSingle(),
+    supabaseAdmin.from('properties').select('account_id,home').eq('household_id', hid),
+    supabaseAdmin.from('shopping_items').select('id,name,qty,aisle,done,cleared_at,list_id').eq('household_id', hid).is('cleared_at', null).limit(500),
+    supabaseAdmin.from('memberships').select('display_name').eq('household_id', hid).eq('user_id', userId).maybeSingle()
+  ]);
+  return {
+    today,
+    txs,
+    categories: cats.data || [],
+    budgets: budgets.data || [],
+    startDay: (!startDay.error && startDay.data && startDay.data.month_start_day) || 1,
+    aptAccounts: props.error ? [] : (props.data || []).filter((p) => !p.home && p.account_id).map((p) => p.account_id),
+    items: items.data || [],
+    name: ops.firstName((me.data && me.data.display_name) || '')
+  };
+}
+const israelDateOf = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+
+async function waHandle(cfg, m) {
+  if (!waGuard.firstTime(m.id) || !waGuard.allowed(m.from)) return;
+  const bot = await waBot();
+  const reply = (text) => whatsapp.send(cfg, m.from, text);
+  const ph = whatsapp.phoneHash(m.from, cfg.phoneKey);
+  const nowIso = new Date().toISOString();
+  const { data: link, error: linkErr } = await supabaseAdmin.from('whatsapp_links').select('id,household_id,user_id').eq('phone_hash', ph).is('revoked_at', null).maybeSingle();
+  if (linkErr) throw linkErr;
+
+  if (!link) {
+    const code = whatsapp.codeFrom(m.text);
+    if (!code) return reply(bot.NOT_LINKED);
+    const { data: pend } = await supabaseAdmin.from('whatsapp_links').select('id,household_id,user_id').eq('code_hash', whatsapp.codeHash(code)).is('phone_hash', null).is('revoked_at', null).gt('code_expires_at', nowIso).maybeSingle();
+    if (!pend) return reply(bot.BAD_CODE);
+    const { error } = await supabaseAdmin.from('whatsapp_links').update({ phone_hash: ph, phone_last4: whatsapp.last4(m.from), linked_at: nowIso, last_used_at: nowIso, code_hash: null, code_expires_at: null }).eq('id', pend.id);
+    if (error) throw error;
+    const { data: me } = await supabaseAdmin.from('memberships').select('display_name').eq('household_id', pend.household_id).eq('user_id', pend.user_id).maybeSingle();
+    return reply(bot.linkedText(ops.firstName((me && me.display_name) || '')));
+  }
+
+  supabaseAdmin.from('whatsapp_links').update({ last_used_at: nowIso }).eq('id', link.id).then(() => {}, () => {});
+  if (m.kind !== 'text') return reply(bot.NOT_TEXT);
+  if (whatsapp.codeFrom(m.text)) return reply(bot.ALREADY_LINKED);
+  const hid = link.household_id;
+  const ctx = await waContext(hid, link.user_id);
+  const d = bot.decide(m.text, ctx);
+
+  if (d.kind === 'unlink') {
+    await supabaseAdmin.from('whatsapp_links').update({ revoked_at: nowIso }).eq('id', link.id);
+    waLast.delete(ph);
+    return reply(d.reply);
+  }
+  if (d.kind === 'undo') {
+    const last = waLast.get(ph);
+    waLast.delete(ph);
+    if (!last || Date.now() - last.at > WA_UNDO_MS) return reply(bot.undoText([], ctx));
+    const table = last.kind === 'money' ? 'transactions' : 'shopping_items';
+    const { data: gone, error } = await supabaseAdmin.from(table).delete().eq('household_id', hid).in('id', last.ids).select(last.kind === 'money' ? 'id,description,amount' : 'id,name');
+    if (error) throw error;
+    return reply(bot.undoText(gone || [], ctx));
+  }
+  if (d.kind === 'money') {
+    const rows = d.rows.map((r) => ({ ...r, household_id: hid, created_by: link.user_id }));
+    const { data, error } = await supabaseAdmin.from('transactions').insert(rows).select('id');
+    if (error) throw error;
+    waLast.set(ph, { kind: 'money', ids: (data || []).map((r) => r.id), at: Date.now() });
+    return reply(d.reply);
+  }
+  if (d.kind === 'shop' && d.items.length) {
+    const rows = d.items.map((i) => ({ household_id: hid, name: i.name, qty: i.qty, aisle: i.aisle, added_by: link.user_id }));
+    const { data, error } = await supabaseAdmin.from('shopping_items').insert(rows).select('id');
+    if (error) throw error;
+    waLast.set(ph, { kind: 'shop', ids: (data || []).map((r) => r.id), at: Date.now() });
+    pushToShopper(hid, link.user_id, ctx.name, d.items.map((i) => i.name)).catch(() => {});
+    return reply(d.reply);
+  }
+  return reply(d.reply);
+}
 
 // Serves the frontend from this same service, so there's only one Render
 // service (and one cold-start) instead of two. Registered after every /api/*

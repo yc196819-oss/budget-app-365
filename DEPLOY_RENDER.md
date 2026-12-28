@@ -24,6 +24,16 @@ After first sync, set these values:
 - `GOOGLE_OAUTH_REDIRECT_URI` = public callback URL of `budget-ai`
   - Example: `https://budget-ai.onrender.com/api/google/callback`
 
+### WhatsApp (optional; see server/whatsapp.js)
+- `WHATSAPP_TOKEN`: a permanent System User token with `whatsapp_business_messaging`
+- `WHATSAPP_PHONE_NUMBER_ID`: from Meta → WhatsApp → API Setup
+- `WHATSAPP_APP_SECRET`: Meta app → Settings → Basic → App secret
+- `WHATSAPP_VERIFY_TOKEN`: any long random word; the same word goes in the webhook setup
+- `WHATSAPP_PHONE_KEY`: a long random secret (phone numbers are stored only as an HMAC with it; never change it, or every link breaks)
+- `WHATSAPP_DISPLAY_PHONE`: the number people write to, digits only (for the wa.me link)
+- `WHATSAPP_OPEN=1`: offer it to everyone, not only the owner
+- Webhook URL in Meta: `https://<server>/api/whatsapp/webhook`, subscribed to `messages`
+
 ### Google OAuth Console (required when deploying cloud)
 - Add authorized redirect URI for local:
   - `http://localhost:8787/api/google/callback`
