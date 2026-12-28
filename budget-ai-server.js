@@ -2326,15 +2326,36 @@ async function savePromos(chainKey, storeId, priceRows, sid = '', saveAs = null)
   const rows = promos.promoRows(promos.parsePromoFile(await pricefiles.storePromos(priceFetch, chain, storeId), chain.key), regular);
   const at = new Date().toISOString();
   const { error } = await supabaseAdmin.from('price_promos').delete().eq('chain', key).eq('store_id', sid);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error('save: ' + error.message);
   const out = rows.map((r) => ({ ...r, chain: key, store_id: sid, seen_at: at }));
   for (let i = 0; i < out.length; i += 1000) {
     const { error: e } = await supabaseAdmin.from('price_promos').insert(out.slice(i, i + 1000));
-    if (e) throw new Error(e.message);
+    if (e) throw new Error('save: ' + e.message);
   }
   return out.length;
 }
-const online = require('./server/online');
+// A step of the load that failed. A price site that did not answer goes to
+// the hosting log only: it is tried again, and the day's last try writes down
+// what is still missing (reportLoad). A failure of ours to save is written
+// down at once.
+const loadReport = require('./server/loadReport');
+const stepFailed = (what, reason) => (/^save:/.test(reason) ? console.error : console.warn)(what + ':', reason);
+// What is still missing after the day's tries, into the failures list.
+// Returns the record with it marked, so it is written once.
+//   startedAt: when the record's load began (the record before it says since
+//   when each failure goes on).
+async function reportLoad(chains, startedAt) {
+  const shared = pricefiles.CERBERUS.map((c) => c.key);
+  const { data: before } = await supabaseAdmin.from('price_load_runs').select('chains').lt('started_at', startedAt).order('started_at', { ascending: false }).limit(1).maybeSingle();
+  chains = loadReport.withDays(chains, before && before.chains);
+  for (const line of loadReport.reportLines(chains, shared)) console.error(line);
+  const { data, error } = await allRows(() => supabaseAdmin.from('price_stores').select('chain,store_id,seen_at').order('chain').order('store_id'));
+  // (Not for a chain whose prices failed too: that is the same failure.)
+  const down = new Set(chains.filter((c) => c && c.error).map((c) => c.key));
+  if (!error && data) for (const k of loadReport.staleLists(data, pricefiles.CHAINS.map((c) => c.key).filter((x) => !down.has(x)), { weekly: true })) console.error('prices: the branch list of ' + k + ' was not read for a week');
+  return loadReport.markReported(chains);
+}
+const online =require('./server/online');
 const loadResume = require('./server/loadResume');
 // A chain's online shop: its online warehouse's full price file (the first
 // that has a real catalog), kept as "<chain>-online" with its own deals.
@@ -2369,7 +2390,7 @@ async function dealsOf(chainKey, storeId, rows, saveAs = null) {
   const sid = storeId ? String(storeId) : null;
   try { return { deals: await savePromos(chainKey, storeId, rows, '', saveAs), storeId: sid }; } catch (e) {
     const dealsError = loadRetry.why(e).slice(0, 90);
-    console.error('deals ' + (saveAs || chainKey) + ':', dealsError);
+    stepFailed('deals ' + (saveAs || chainKey), dealsError);
     return { deals: null, dealsError, storeId: sid };
   }
 }
@@ -2400,6 +2421,11 @@ async function runFreeLoad(resume = null) {
   Object.assign(seedJob, { running: true, part: 0, parts: pricefiles.CHAINS.length, added: loadResume.addedOf(chainsDone), cost: 0, error: null, startedAt, endedAt: null, free: true, chainsDone, resumed: resumes });
   let runId = resume ? resume.id : null;
   if (!runId) {
+    // Yesterday's failures that no one wrote down (its last try did not run).
+    try {
+      const { data: before } = await supabaseAdmin.from('price_load_runs').select('id,started_at,chains').order('started_at', { ascending: false }).limit(1).maybeSingle();
+      if (before && Date.now() - Date.parse(before.started_at) < 36 * 3600000 && loadReport.missing(before.chains).length) await supabaseAdmin.from('price_load_runs').update({ chains: await reportLoad(before.chains, before.started_at) }).eq('id', before.id);
+    } catch (e) { console.warn('price load report skipped:', e.message); }
     // No table: the load runs as before, and its record is added at the end.
     const made = await Promise.resolve(supabaseAdmin.from('price_load_runs').insert({ started_at: startedAt, ended_at: null, added: 0, error: loadResume.runningMark(0), chains: [] }).select('id').single()).catch(() => ({}));
     runId = made && made.data && made.data.id ? made.data.id : null;
@@ -2569,7 +2595,11 @@ async function runMorningRetry() {
   // sites answer).
   const branches = prices.branchRetry(chains);
   const parts = loadRetry.dealsRetry(chains).length + loadRetry.onlineRetry(chains).length;
-  if (!keys.length && !branches.length && !parts) return { retried: [] };
+  // Branch lists the night could not read (the last ones are from before it).
+  const { data: lists } = await allRows(() => supabaseAdmin.from('price_stores').select('chain,store_id,seen_at').order('chain').order('store_id'));
+  const oldLists = lists && lists.length ? loadReport.staleLists(lists, pricefiles.CHAINS.map((c) => c.key), { days: 0.75 }) : [];
+  const last = loadReport.isLastTry();
+  if (!keys.length && !branches.length && !parts && !oldLists.length && !last) return { retried: [] };
   seedJob.running = true;
   const out = [];
   try {
@@ -2601,6 +2631,8 @@ async function runMorningRetry() {
         console.log('prices (morning branch):', b.chain + '/' + b.store_id, (e && e.error) || 'ok');
       }
     }
+    if (oldLists.length) await saveStores(oldLists);
+    if (last) chains = await reportLoad(chains, run.started_at);
     await supabaseAdmin.from('price_load_runs').update({ chains }).eq('id', run.id).then(() => {}, () => {});
   } catch (err) {
     console.error('morning price retry failed:', err.message);
@@ -2634,8 +2666,10 @@ async function locateStores() {
   return r;
 }
 // Every chain's list of branches, kept for finding the branch near a family.
-async function saveStores() {
-  for (const c of pricefiles.CHAINS) {
+//   only: these chains' lists (the day's tries read again the ones the night
+//   could not), or null for all.
+async function saveStores(only = null) {
+  for (const c of pricefiles.CHAINS.filter((x) => !only || only.includes(x.key))) {
     try {
       const list = await pricefiles.chainStores(priceFetch, c);
       const at = new Date().toISOString();
@@ -2644,9 +2678,9 @@ async function saveStores() {
       const rows = area.uniqueStores(list).map((x) => ({ chain: c.key, chain_name: c.name, store_id: x.store_id, name: x.name, address: x.address, city: x.city, seen_at: at }));
       for (let i = 0; i < rows.length; i += 500) {
         const { error } = await supabaseAdmin.from('price_stores').upsert(rows.slice(i, i + 500), { onConflict: 'chain,store_id' });
-        if (error) throw new Error(error.message);
+        if (error) throw new Error('save: ' + error.message);
       }
-    } catch (e) { console.error('stores of ' + c.key + ':', e.message); }
+    } catch (e) { stepFailed('stores of ' + c.key, loadRetry.why(e)); }
   }
 }
 // Every family's nearest branches again, after the branch lists changed: a
@@ -2709,7 +2743,7 @@ async function loadLocal(rows = null, only = null) {
           branch = await pricefiles.storePrices(priceFetch, chain, w.store_id);
         }
         // The branch's own deals (they differ between branches).
-        await savePromos(w.chain, w.store_id, branch, String(w.store_id)).catch((e) => console.error('deals ' + w.chain + '/' + w.store_id + ':', e.message));
+        await savePromos(w.chain, w.store_id, branch, String(w.store_id)).catch((e) => stepFailed('deals ' + w.chain + '/' + w.store_id, loadRetry.why(e)));
         for (const x of branch) {
           const g = base.get(x.barcode);
           if (g != null && Math.abs(g - x.price) >= 0.01 && (!diff.has(x.barcode) || x.price < diff.get(x.barcode))) diff.set(x.barcode, x.price);
@@ -2721,7 +2755,7 @@ async function loadLocal(rows = null, only = null) {
           if (error) throw new Error('save: ' + error.message);
         }
       } catch (e) {
-        console.error('branch ' + w.chain + '/' + w.store_id + ':', e.message);
+        stepFailed('branch ' + w.chain + '/' + w.store_id, loadRetry.why(e));
         failed.push(prices.branchEntry(chain, w.store_id, loadRetry.why(e)));
       }
     }
