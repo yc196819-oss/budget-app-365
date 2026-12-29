@@ -15,7 +15,7 @@ const isLastTry = (now = new Date()) => now.getUTCHours() >= LAST_TRY_HOUR;
 const SITE_DOWN = 4;
 // A refused login and a file not published are the chain's own: the site
 // answered. They keep their own line, so a login to fix is not hidden.
-const OWN = /login refused|^no file/i;
+const OWN = /login refused|^no file for branch/i;
 
 // A failure that goes on for days (Yellow's login refused, every day from
 // 2026-12-21) is one thing to fix, not a new one each day: it is said on its

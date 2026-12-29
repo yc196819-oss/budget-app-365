@@ -24,10 +24,12 @@ test('one line per chain, with everything it is missing and why', () => {
 });
 
 test('the shared site down is one line, and other chains keep their own', () => {
-  const lines = reportLines([fail('a'), fail('b'), fail('c', 'login refused'), fail('d'), fail('z', 'HTTP 403 z.example')], ['a', 'b', 'c', 'd']);
-  assert.equal(lines.length, 2);
-  assert.equal(lines[0], 'prices: the shared site failed all day for 4 chains (no files; login refused): a, b, c, d');
-  assert.equal(lines[1], 'prices: z not read all day: prices (HTTP 403 z.example)');
+  const lines = reportLines([fail('a'), fail('b'), fail('c', 'fetch failed'), fail('d'), fail('e', 'login refused'), fail('z', 'HTTP 403 z.example')], ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], 'prices: the shared site failed all day for 4 chains (no files; fetch failed): a, b, c, d');
+  // Its own line: a login to fix is not hidden behind the site's.
+  assert.equal(lines[1], 'prices: e not read all day: prices (login refused)');
+  assert.equal(lines[2], 'prices: z not read all day: prices (HTTP 403 z.example)');
 });
 
 test('a failure is written once', () => {
