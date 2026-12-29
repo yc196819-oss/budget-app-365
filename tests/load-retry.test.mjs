@@ -42,7 +42,9 @@ test('deals that failed are read again, unless they never can be', () => {
     { key: 'c', error: null, deals: null, dealsError: 'file too big (over 80 MB unpacked)', storeId: '3' },
     { key: 'd', error: 'no files', deals: null },
     { key: 'e', error: null, deals: null, dealsError: 'fetch failed', storeId: null },
-    { key: 'f-online', error: null, online: true, deals: null, dealsError: 'fetch failed', storeId: '6' }
+    { key: 'f-online', error: null, online: true, deals: null, dealsError: 'fetch failed', storeId: '6' },
+    // An online shop with no deals file of its own is not a failure.
+    { key: 'g-online', error: null, online: true, deals: null, dealsError: 'no file for branch', storeId: '7' }
   ];
   assert.deepEqual(dealsRetry(done).map((c) => c.key), ['b', 'f-online']);
   assert.deepEqual(dealsRetry(null), []);

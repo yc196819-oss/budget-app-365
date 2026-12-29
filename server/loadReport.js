@@ -4,7 +4,7 @@
 // written once, after the day's last try, one line per chain; when much of
 // the chains' shared site was down, one line for the site. Pure.
 
-const { bare } = require('./loadRetry');
+const { bare, noOwnDeals } = require('./loadRetry');
 
 // The day's last try is the second midday job (11:30 UTC). A try from this
 // hour on writes down what is still missing.
@@ -13,6 +13,9 @@ const isLastTry = (now = new Date()) => now.getUTCHours() >= LAST_TRY_HOUR;
 
 // From this many chains on, it is the shared site and not the chains.
 const SITE_DOWN = 4;
+// A refused login and a file not published are the chain's own: the site
+// answered. They keep their own line, so a login to fix is not hidden.
+const OWN = /login refused|^no file/i;
 
 // A failure that goes on for days (Yellow's login refused, every day from
 // 2026-12-21) is one thing to fix, not a new one each day: it is said on its
@@ -26,7 +29,7 @@ function withDays(chains, before) {
 const quiet = (c) => (c.failDays || 1) % 7 !== 1;
 
 // What is still missing in the record: [{ chain, what, error }]. Not counted:
-// an online shop that has no file of its own (a delivery point), what was
+// an online shop that has no file (or deals file) of its own, what was
 // already written down, and what goes on from the days before (withDays).
 function missing(chains) {
   const out = [];
@@ -36,7 +39,7 @@ function missing(chains) {
     if (c.error) {
       if (c.online && !c.chainFailed && /^(no file|small)/.test(c.error)) continue;
       out.push({ chain, what: c.branch ? 'branch ' + c.store_id : c.online ? 'online shop' : 'prices', error: bare(c.error) });
-    } else if (c.dealsError) out.push({ chain, what: c.online ? 'online shop deals' : 'deals', error: bare(c.dealsError) });
+    } else if (c.dealsError && !noOwnDeals(c)) out.push({ chain, what: c.online ? 'online shop deals' : 'deals', error: bare(c.dealsError) });
   }
   return out;
 }
@@ -46,7 +49,7 @@ function missing(chains) {
 function reportLines(chains, shared = []) {
   const byChain = new Map();
   for (const m of missing(chains)) byChain.set(m.chain, [...(byChain.get(m.chain) || []), m]);
-  const site = [...byChain.keys()].filter((k) => shared.includes(k));
+  const site = [...byChain.keys()].filter((k) => shared.includes(k) && !byChain.get(k).some((m) => OWN.test(m.error)));
   const lines = [];
   if (site.length >= SITE_DOWN) {
     const reasons = [...new Set(site.flatMap((k) => byChain.get(k).map((m) => m.error)))];

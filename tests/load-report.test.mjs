@@ -17,7 +17,8 @@ test('one line per chain, with everything it is missing and why', () => {
     { key: 'a', count: 10, error: null, dealsError: 'fetch failed (ECONNRESET)' },
     { key: 'branch:a/48', branch: true, chain: 'a', store_id: '48', error: 'login refused (גם בבוקר)' },
     { key: 'b', count: 5, error: null, deals: 3 },
-    { key: 'b-online', online: true, error: 'no file for branch' }
+    { key: 'b-online', online: true, error: 'no file for branch' },
+    { key: 'c-online', online: true, error: null, dealsError: 'no file for branch' }
   ], ['a', 'b']);
   assert.deepEqual(lines, ['prices: a not read all day: deals (fetch failed (ECONNRESET)), branch 48 (login refused)']);
 });
@@ -64,4 +65,14 @@ test('deals that fail today are new, also when the prices failed yesterday', () 
   const today = withDays([{ key: 'a', count: 5, error: null, dealsError: 'fetch failed' }], [{ ...fail('a'), failDays: 3 }]);
   assert.equal(today[0].failDays, 1);
   assert.equal(reportLines(today).length, 1);
+});
+
+test('refused logins and files not published are not "the site is down"', () => {
+  const keys = ['a', 'b', 'c', 'd'];
+  const lines = reportLines([
+    ...['a', 'b', 'c'].map((key) => ({ key, error: 'login refused' })),
+    { key: 'd', error: null, dealsError: 'no file for branch' }
+  ], keys);
+  assert.equal(lines.length, 4);
+  assert.match(lines[0], /a not read all day: prices \(login refused\)/);
 });
