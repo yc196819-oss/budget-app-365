@@ -52,9 +52,13 @@ function rememberingLookup(lookup, { keepMs = 86400000, now = Date.now } = {}) {
 // and a failure of ours to save.
 const FINAL = /HTTP 40[13]|too big|^save:/i;
 
+// An online shop that publishes prices and no deals file of its own (King
+// Store's, every night): nothing failed, so nothing to try again or report.
+const noOwnDeals = (c) => !!(c && c.online && /^no file/.test(c.dealsError || ''));
+
 // Chains (and online shops) whose prices were read and whose deals were not.
 function dealsRetry(done) {
-  return (done || []).filter((c) => c && !c.branch && !c.error && c.dealsError && c.storeId && !FINAL.test(c.dealsError));
+  return (done || []).filter((c) => c && !c.branch && !c.error && c.dealsError && c.storeId && !FINAL.test(c.dealsError) && !noOwnDeals(c));
 }
 
 // Online shops that were not read. One that has no file of its own (a
@@ -95,4 +99,4 @@ async function retryParts(done, { loadOnline, loadDeals, reading = async () => {
   return list;
 }
 
-module.exports = { rememberingLookup, retryParts, why, sturdyFetch, dealsRetry, onlineRetry, noteChainFailed, bare };
+module.exports = { rememberingLookup, retryParts, why, sturdyFetch, dealsRetry, onlineRetry, noteChainFailed, noOwnDeals, bare };
