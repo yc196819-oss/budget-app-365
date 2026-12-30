@@ -92,7 +92,7 @@ test('payments from the phone: a key shown once, the steps, and what arrived', a
     assert.match(notes[0], /מאפיית הכיכר.*45\.90.*כרטיס 4821.*נוסף להוצאות/s);
     assert.match(notes[1], /CORNER DINER.*התשלום נדחה, אז לא נוסף/s);
     assert.match(notes[2], /Book Shop.*12 USD.*עוד לא נוסף להוצאות/s);
-    if (SHOT) await page.locator('.sheet').screenshot({ path: SHOT + '/phone-recent-' + scheme + '.png' });
+    if (SHOT) await page.locator('[aria-label="מה הגיע לאחרונה"]').screenshot({ path: SHOT + '/phone-recent-' + scheme + '.png' });
 
     // One that is not an expense yet: added with a tap; the added one has no button.
     assert.equal(await page.locator('.phone-note button').count(), 2);
