@@ -4,8 +4,9 @@ import { track, reportError } from '../../lib/telemetry.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Sheet } from '../../components/Sheet.js';
 import { readStatement, ImportError } from '../../data/importer.js';
-import { addImported, removeMany, removeImport, saveRow, undoRepair } from '../../data/household.js';
+import { addImported, removeMany, removeImport, saveRow, undoRepair, confirmWallet } from '../../data/household.js';
 import { toRows, installmentDeals, coveredCharges } from '../../domain/statement.js';
+import { flagWallet, confirmations } from '../../domain/wallet.js';
 import { showToast } from '../../lib/toast.js';
 import { PickFile } from './PickFile.js';
 import { Steps, Checked } from './Steps.js';
@@ -56,6 +57,10 @@ export function ImportSheet({ data, onClose, source: preset = null, file: given 
   // The source chips in the review, opened by "לשנות".
   const [change, setChange] = useState(false);
   const [dropCharges, setDropCharges] = useState(true);
+  // The lines that already came in from the phone (Google Wallet) depend on
+  // the card: marked again when another one is chosen.
+  const flag = (list, card, isCard) => flagWallet(list, data.txs, { cardId: card, cards: data.cards, fromCard: isCard });
+  useEffect(() => { if (items.length) setItems((list) => flag(list, cardId, fromCard)); }, [cardId]);
   // A check left mid-way before: offered when the upload opens.
   const [draft, setDraft] = useState(() => (given ? null : (() => { const d = readDraft(data.hid); return draftFits(d, preset) ? d : null; })()));
   useEffect(() => {
@@ -66,7 +71,7 @@ export function ImportSheet({ data, onClose, source: preset = null, file: given 
     const d = draft;
     setDraft(null);
     setFileName(d.fileName || '');
-    setItems(d.items);
+    setItems(flag(d.items, d.cardId || cardId, !!d.fromCard));
     setFromCard(!!d.fromCard);
     setIssuer(d.issuer || null);
     if (!preset && d.sourceId && sources.some((x) => x.id === d.sourceId)) setSourceId(d.sourceId);
@@ -93,18 +98,19 @@ export function ImportSheet({ data, onClose, source: preset = null, file: given 
         onStep: (s) => { if (run.current === id) setStep(s); }
       });
       if (run.current !== id) return;
-      setItems(out.items);
       setFromCard(!!out.fromCard);
       setIssuer(out.issuer || null);
       // No account chosen yet: the one the file points at, when there is one.
+      let card = cardId;
       if (!sourceId) {
         const fours = new Set(out.items.map((t) => t.card4).filter(Boolean));
         const cardsOnly = sources.filter((x) => x.kind === 'card');
         const banks = sources.filter((x) => x.kind === 'bank');
         const byFour = cardsOnly.find((c) => c.last4 && fours.has(String(c.last4)));
         const guess = out.fromCard ? byFour || (cardsOnly.length === 1 ? cardsOnly[0] : null) : banks.length === 1 ? banks[0] : null;
-        if (guess) pickSource(guess);
+        if (guess) { pickSource(guess); card = guess.kind === 'card' ? guess.id : null; }
       }
+      setItems(flag(out.items, card, !!out.fromCard));
       setDropCharges(true);
       // A file for a chosen account or card: first what the check found.
       // All fine: a moment to see it, then on to the lines by itself.
@@ -161,16 +167,22 @@ export function ImportSheet({ data, onClose, source: preset = null, file: given 
     // The bank's monthly charge for these same purchases, already saved: out,
     // so the money is not counted twice (back with "בטל", or from the bin).
     const covered = isCard && dropCharges ? coveredCharges(items, data.txs).map((t) => t.id) : [];
+    // Already here from the phone: not saved again, only confirmed.
+    const fromPhone = items.filter((t) => t.wallet && !t.include && !t.saved);
+    const phoneRows = toRows(fromPhone.map((t) => ({ ...t, include: true })), { cardId, cards: data.cards, fromCard: isCard });
+    const confirm = confirmations(fromPhone, phoneRows, data.txs);
     // A second tap before the screen updates must not save the file twice.
-    if (!rows.length || saving || busySave.current) return;
+    if (!(rows.length || fromPhone.length) || saving || busySave.current) return;
     busySave.current = true;
     setSaving(true);
     try {
       const added = await addImported(rows, { fileName, kind: String(fileName).split('.').pop().toLowerCase().slice(0, 5), source });
+      const sure = await confirmWallet(confirm);
+      if (!added.length && fromPhone.length && !rows.length) { busySave.current = false; saved.current = true; dropDraft(data.hid); onClose(); showToast('כל הקניות בפירוט כבר נכנסו מהטלפון. שום דבר לא נספר פעמיים.'); return; }
       if (!added.length) { busySave.current = false; saved.current = true; dropDraft(data.hid); onClose(); showToast('כל התנועות בפירוט הזה כבר שמורות. לא נשמרו פעמיים.'); return; }
       // Installment payments create (or correct) their deal, so the payments
       // still to come are in the forecast. Never holds up the import.
-      const deals = installmentDeals(rows, data.installments);
+      const deals = installmentDeals([...rows, ...phoneRows], data.installments);
       for (const d of deals.create) await saveRow('installments', d).catch(() => {});
       for (const u of deals.update) await saveRow('installments', u).catch(() => {});
       saved.current = true;
@@ -184,10 +196,11 @@ export function ImportSheet({ data, onClose, source: preset = null, file: given 
       const ids = added.map((r) => r.id);
       const importId = added[0] && added[0].import_id;
       track('import_done');
-      showToast('נשמרו ' + added.length + ' תנועות מהפירוט' + (covered.length ? ', והחיוב הכפול מהבנק הוסר' : ''), {
+      showToast('נשמרו ' + added.length + ' תנועות מהפירוט' + (fromPhone.length ? ', ' + fromPhone.length + ' כבר היו מהטלפון' : '') + (covered.length ? ', והחיוב הכפול מהבנק הוסר' : ''), {
         ms: 8000,
         undo: () => (importId ? removeImport(importId) : removeMany(ids))
           .then(() => (covered.length ? undoRepair({ drop: covered }) : null))
+          .then(() => confirmWallet(sure.map((c) => ({ id: c.id, patch: c.before }))))
           .then(() => showToast('הייבוא בוטל')).catch(() => showToast('הביטול נכשל. אפשר למחוק את הקובץ מ"קבצים שהועלו" בפרופיל.'))
       });
     } catch (err) {

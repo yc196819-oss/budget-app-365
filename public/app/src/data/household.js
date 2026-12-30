@@ -450,6 +450,20 @@ export async function updateTx(id, patch) {
   }
 }
 
+// Payments from the phone that a card's statement confirmed (see
+// domain/wallet.js). One that fails is only not marked: the line itself was
+// already left out, and the next upload finds it again.
+export async function confirmWallet(list) {
+  const done = [];
+  for (const c of list) {
+    try { await updateTx(c.id, c.patch); done.push(c); } catch (_e) { /* as above */ }
+  }
+  return done;
+}
+
+// The household as it is now on the server (something was saved there).
+export const refresh = () => load(state.hid, state.userId, { force: true });
+
 // How many people live at home (for "per person" amounts).
 export async function setPeople(n) {
   const value = Math.max(1, Math.min(20, Math.round(Number(n) || 0)));

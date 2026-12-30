@@ -492,7 +492,9 @@ export function prepare(items, history, opts) {
   // A shopping expense (from "סיימתי לקנות") is not a reason to leave a
   // card's line out: the line is saved, and the household is asked which
   // of the two to keep (see shopTwins).
-  history = (history || []).filter((t) => t.source !== 'shop');
+  // A payment from the phone is matched to a card's file by its card, amount
+  // and day, not by its name (see domain/wallet.js).
+  history = (history || []).filter((t) => t.source !== 'shop' && !(opts && opts.fromCard && t.source === 'wallet'));
   const { items: fixed } = fixChargeDay(items, history);
   return flagDuplicates(withKeys(fixed), history, opts).map((t) => (t.dupeHere
     ? { ...t, dupe: 'likely', dupeOf: t.dupeHere, include: false }
@@ -508,7 +510,8 @@ export function summary(items) {
     byRule: chosen.filter((t) => t.auto === 'rule').length,
     waiting: chosen.filter((t) => !t.category_id).length,
     likely: items.filter((t) => t.dupe === 'likely').length,
-    maybe: items.filter((t) => t.dupe === 'maybe').length,
+    maybe: items.filter((t) => t.dupe === 'maybe' && !t.wallet).length,
+    wallet: items.filter((t) => t.wallet).length,
     cardCharges: items.filter((t) => t.cardCharge).length,
     chargeDay: (items.find((t) => t.chargeDay) || {}).chargeDay || null,
     movedTo: (items.find((t) => t.chargeDay) || {}).date || null,

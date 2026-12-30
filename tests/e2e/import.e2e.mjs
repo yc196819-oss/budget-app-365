@@ -388,3 +388,45 @@ test('the same statement saved twice: its lines are saved once, and the person i
   assert.equal(db.tables.transactions.length, before + 2, 'still two');
   await page.close();
 });
+
+// Two purchases of the file came in from the phone when they were made
+// (Google Wallet, the business in English): not saved again, only confirmed.
+test('a purchase that already came in from the phone is left out, confirmed, and back with undo', async () => {
+  const SHOT = process.env.SHOT_DIR;
+  for (const scheme of SHOT ? ['light', 'dark'] : ['light']) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: scheme, deviceScaleFactor: SHOT ? 2 : 1 });
+    const db = makeFakeDb();
+    db.tables.credit_cards[0].last4 = '4821';
+    const phone = (id, amount, description, day) => ({ id, household_id: 'h1', created_by: 'u1', type: 'expense', amount, description, tx_date: iso(prev(day)), category_id: 'car', subcategory_id: null, nature: 'variable', spread: 'month', source: 'wallet', payment_method: 'credit', card_id: 'c1', account_id: 'a1', created_at: iso(prev(day)) + 'T10:00:00Z' });
+    db.tables.transactions.push(phone('w1', 900, 'NORTH GARAGE', 5), phone('w2', 300, 'PAZ EILAT', 3));
+    const errors = collectErrors(page);
+    await mockSupabase(page, db);
+    await mockAi(page);
+    await signIn(page, server.base);
+    await page.goto(server.base + '/app/#/money');
+    await page.waitForSelector('.month-nav');
+    const before = db.tables.transactions.length;
+    await page.click('text=העלאת פירוט כרטיס');
+    await page.setInputFiles('.sheet input[type="file"]', { name: 'max.xlsx', mimeType: '', buffer: statementXlsx() });
+    await page.waitForSelector('.import-summary');
+    assert.match(await page.locator('.import-summary').textContent(), /2 כבר נכנסו מהטלפון/);
+    await page.locator('.sheet button', { hasText: /^כפולות/ }).click();
+    const garage = page.locator('.import-line', { hasText: 'מוסך הצפון' });
+    assert.match(await garage.textContent(), /כבר נכנסה מהטלפון.*NORTH GARAGE/);
+    assert.equal(await garage.locator('input[type="checkbox"]').isChecked(), false);
+    if (SHOT) await page.screenshot({ path: SHOT + '/import-wallet-' + scheme + '.png' });
+    await page.click('text=לשמור 3 תנועות');
+    await page.waitForSelector('.toast:has-text("נשמרו 3 תנועות")');
+    assert.match(await page.locator('.toast').textContent(), /2 כבר היו מהטלפון/);
+    assert.equal(db.tables.transactions.length, before + 3);
+    const w1 = () => db.tables.transactions.find((t) => t.id === 'w1');
+    assert.equal(w1().original.description, 'מוסך הצפון');
+    assert.equal(w1().description, 'NORTH GARAGE');
+    await page.click('.toast button');
+    await page.waitForSelector('.toast:has-text("הייבוא בוטל")');
+    assert.equal(db.tables.transactions.length, before);
+    assert.equal(w1().original, null);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

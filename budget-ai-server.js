@@ -1482,12 +1482,9 @@ app.get('/api/market/quote', requireAuth, marketLimiter, async (req, res) => {
 // ═══ stage 2: market quotes for any holdings ═══
 // ═══ exchange rate for a date (adding an expense in dollars, euros, pounds) ═══
 const fxCache = new Map(); // "USD:2026-09-15" -> { rate, date, source }
-app.get('/api/fx/rate', requireAuth, marketLimiter, async (req, res) => {
-  const currency = String(req.query.currency || '').toUpperCase();
-  const date = String(req.query.date || '');
-  if (!fx.validRequest(currency, date, israelToday())) return res.status(400).json({ error: 'bad request' });
+async function ilsRate(currency, date) {
   const key = currency + ':' + date;
-  if (fxCache.has(key)) return res.json(fxCache.get(key));
+  if (fxCache.has(key)) return fxCache.get(key);
   let hit = null;
   try {
     const r = await fetch(fx.boiUrl(currency, date));
@@ -1502,9 +1499,16 @@ app.get('/api/fx/rate', requireAuth, marketLimiter, async (req, res) => {
   if (!hit && currency === 'USD' && date === israelToday()) {
     try { const b = await fetchBoiUsd(); hit = { rate: b.rate, date, source: 'boi' }; } catch (_e) { /* none */ }
   }
-  if (!hit) return res.status(502).json({ error: 'לא הצלחנו להביא שער לתאריך הזה. אפשר להקליד את הסכום בשקלים.' });
   // Past days do not change; today's rate may still be published later.
-  if (date < israelToday()) fxCache.set(key, hit);
+  if (hit && date < israelToday()) fxCache.set(key, hit);
+  return hit;
+}
+app.get('/api/fx/rate', requireAuth, marketLimiter, async (req, res) => {
+  const currency = String(req.query.currency || '').toUpperCase();
+  const date = String(req.query.date || '');
+  if (!fx.validRequest(currency, date, israelToday())) return res.status(400).json({ error: 'bad request' });
+  const hit = await ilsRate(currency, date);
+  if (!hit) return res.status(502).json({ error: 'לא הצלחנו להביא שער לתאריך הזה. אפשר להקליד את הסכום בשקלים.' });
   return res.json(hit);
 });
 
@@ -4608,8 +4612,29 @@ app.post('/api/import/commit', requireAuth, aiLimiter, async (req, res) => {
 // ═══ payment notifications from the household's own phone ═══
 // An automation app on the phone (MacroDroid) forwards each Google Wallet
 // notification here with a personal key. The key can only add notifications
-// to its own household; for now they are only kept, word for word, with what
-// was read from them (no transaction is made yet). See server/capture.js.
+// to its own household. Each is kept, word for word, with what was read from
+// it (server/capture.js), and a payment becomes an expense by itself
+// (server/walletTx.mjs). What did not is shown to the person with the
+// reason, and a button to add it.
+const walletExpense = require('./server/walletSave')({
+  db: supabaseAdmin,
+  ilsRate,
+  israelDateOf: (t) => israelDateOf(t),
+  report: (err, where) => reportServerError(err, where),
+  parseList: parseImport,
+  // Counted in the household's monthly AI quota, like a statement upload.
+  askAi: async ({ hid, prompt, text }) => {
+    if (!ANTHROPIC_KEY && !GEMINI_KEY && !GROK_KEY) return null;
+    const month = israelToday().slice(0, 7);
+    const giveBack = () => supabaseAdmin.rpc('unbump_ai_usage', { p_household: hid, p_month: month }).then(() => {}, () => {});
+    const { data: hh } = await supabaseAdmin.from('households').select('ai_monthly_limit').eq('id', hid).maybeSingle();
+    const { data: used } = await supabaseAdmin.rpc('bump_ai_usage', { p_household: hid, p_month: month });
+    if (Number(used) > ops.aiMonthlyLimit(hh && hh.ai_monthly_limit, process.env.AI_MONTHLY_DEFAULT) || !aiDay.take(israelToday())) { giveBack(); return null; }
+    try {
+      return (await generateWithFallback({ prompt, text, effort: 'low', maxTokens: 2000, json: true, model: ANTHROPIC_FILES_MODEL })).output;
+    } catch (err) { giveBack(); throw err; }
+  }
+});
 const captureLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 60,
@@ -4628,7 +4653,7 @@ app.post('/api/capture/wallet', captureLimiter, express.urlencoded({ extended: f
     if (!supabaseAdmin) return res.status(503).json({ error: 'not configured' });
     const key = capture.keyFrom(req.headers.authorization);
     if (!key) return res.status(401).json({ error: 'missing key' });
-    const { data: k } = await supabaseAdmin.from('capture_keys').select('id,household_id').eq('key_hash', capture.hashKey(key)).is('revoked_at', null).maybeSingle();
+    const { data: k } = await supabaseAdmin.from('capture_keys').select('id,household_id,user_id').eq('key_hash', capture.hashKey(key)).is('revoked_at', null).maybeSingle();
     if (!k) return res.status(401).json({ error: 'unknown key' });
     const note = capture.readBody(req.body);
     if (!note) return res.status(400).json({ error: 'title or text is required' });
@@ -4644,12 +4669,31 @@ app.post('/api/capture/wallet', captureLimiter, express.urlencoded({ extended: f
       parsed: capture.parseWallet(note),
       status: 'logged'
     };
-    const { data, error } = await supabaseAdmin.from('captured_notifications').upsert(row, { onConflict: 'household_id,fingerprint', ignoreDuplicates: true }).select('id');
+    const { data, error } = await supabaseAdmin.from('captured_notifications').upsert(row, { onConflict: 'household_id,fingerprint', ignoreDuplicates: true }).select('id,received_at,title,body,parsed,transaction_id');
     if (error) throw error;
     supabaseAdmin.from('capture_keys').update({ last_used_at: now.toISOString() }).eq('id', k.id).then(() => {}, () => {});
-    return res.json({ ok: true, duplicate: !(data && data.length) });
+    res.json({ ok: true, duplicate: !(data && data.length) });
+    // The phone does not wait for the expense. A failure leaves the
+    // notification in the list, with the button to add it.
+    if (data && data.length) walletExpense(data[0], k.household_id, k.user_id).catch((err) => reportServerError(err, 'capture:expense'));
+    return undefined;
   } catch (err) {
     console.error('capture failed:', err.message);
+    return res.status(500).json({ error: 'failed' });
+  }
+});
+
+// "Add to the expenses", on a notification that did not become one.
+app.post('/api/capture/add', requireAuth, captureReadLimiter, async (req, res) => {
+  try {
+    const hid = String(req.body?.householdId || '');
+    if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
+    const { data: note, error } = await supabaseAdmin.from('captured_notifications').select('id,received_at,title,body,parsed,transaction_id').eq('id', String(req.body?.id || '')).eq('household_id', hid).maybeSingle();
+    if (error) throw error;
+    if (!note) return res.status(404).json({ error: 'not found' });
+    return res.json(await walletExpense(note, hid, req.authUserId, { asked: true }));
+  } catch (err) {
+    reportServerError(err, 'POST /api/capture/add');
     return res.status(500).json({ error: 'failed' });
   }
 });
@@ -4662,7 +4706,7 @@ app.get('/api/capture/status', requireAuth, captureReadLimiter, async (req, res)
     if (!(await isHouseholdMember(req.authUserId, hid))) return res.status(403).json({ error: 'not allowed' });
     const [{ data: keys }, { data: recent }] = await Promise.all([
       supabaseAdmin.from('capture_keys').select('created_at,last_used_at').eq('household_id', hid).eq('user_id', req.authUserId).is('revoked_at', null).order('created_at', { ascending: false }).limit(1),
-      supabaseAdmin.from('captured_notifications').select('id,received_at,title,body,parsed,status').eq('household_id', hid).order('received_at', { ascending: false }).limit(20)
+      supabaseAdmin.from('captured_notifications').select('id,received_at,title,body,parsed,status,transaction_id').eq('household_id', hid).order('received_at', { ascending: false }).limit(20)
     ]);
     return res.json({ key: (keys && keys[0]) || null, recent: recent || [] });
   } catch (err) {

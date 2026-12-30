@@ -191,7 +191,7 @@ export function TxSheet({ tx, txs, categories, members, onClose, onMerchant, wai
     })()}
     <div class="facts">
       ${tx.payment_method && html`<div><span>אמצעי תשלום</span><b>${tx.payment_method}</b></div>`}
-      <div><span>נוסף על ידי</span><b>${members[tx.created_by] || '—'}</b></div>
+      <div><span>נוסף על ידי</span><b>${(members[tx.created_by] || '—') + (tx.source === 'wallet' ? ' · לבד, מהטלפון' : '')}</b></div>
       ${(refund || tx.spread === 'year') && html`<div><span>סוג</span><b>${tx.nature === 'fixed' ? 'קבועה' : refund ? 'החזר' : 'משתנה'}${tx.spread === 'year' ? ' · מחולקת על 12 חודשים' : ''}</b></div>`}
     </div>
     ${!income && (yearly || Math.abs(Number(tx.amount)) >= 500) && html`<label class="check tx-year"><input type="checkbox" checked=${yearly} disabled=${busy} onChange=${toggleYear} />

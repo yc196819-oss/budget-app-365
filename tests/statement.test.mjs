@@ -228,11 +228,11 @@ test('fromAi: one installment label, the charge-date the AI gives, and the card 
 
 test('rows go on the card the statement shows for each line, else the chosen card', () => {
   const items = prepare([
-    { date: '2026-10-05', amount: 40, type: 'expense', description: 'x', card4: '7518' },
+    { date: '2026-10-05', amount: 40, type: 'expense', description: 'x', card4: '7315' },
     { date: '2026-10-05', amount: 50, type: 'expense', description: 'y', card4: '0000' },
     { date: '2026-10-05', amount: 60, type: 'expense', description: 'z' }
   ], []);
-  const rows = toRows(items, { cardId: 'main', cards: [{ id: 'sky', last4: '7518' }, { id: 'other' }] });
+  const rows = toRows(items, { cardId: 'main', cards: [{ id: 'sky', last4: '7315' }, { id: 'other' }] });
   assert.deepEqual(rows.map((r) => r.card_id), ['sky', 'main', 'main']);
 });
 
@@ -249,7 +249,7 @@ test('summary and rows to save', () => {
     { date: '2026-08-12', amount: 100, type: 'expense', description: 'a', category_id: 'food', subcategory_id: null }
   ], []);
   const s = summary(items);
-  assert.deepEqual({ ...s }, { found: 4, chosen: 4, auto: 2, byRule: 0, waiting: 2, likely: 0, maybe: 1, cardCharges: 0, chargeDay: null, movedTo: null, moved: 0, expense: 240, income: 20, from: '2026-08-12', to: '2026-08-15' });
+  assert.deepEqual({ ...s }, { found: 4, chosen: 4, auto: 2, byRule: 0, waiting: 2, likely: 0, maybe: 1, wallet: 0, cardCharges: 0, chargeDay: null, movedTo: null, moved: 0, expense: 240, income: 20, from: '2026-08-12', to: '2026-08-15' });
   const rows = toRows(items);
   assert.equal(rows.length, 4);
   assert.deepEqual(rows[0], { type: 'expense', amount: 100, description: 'a', tx_date: '2026-08-12', category_id: 'food', subcategory_id: null, nature: 'variable', spread: 'month', source: 'pdf' });

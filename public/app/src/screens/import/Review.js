@@ -13,7 +13,7 @@ export function Review({ items, categories, cards = [], cardId, onCard, onChange
   const [open, setOpen] = useState(null);
   const byId = new Map(categories.map((c) => [c.id, c]));
   const s = summary(items);
-  const visible = items.filter((t) => !t.saved && (filter === 'all' || (filter === 'waiting' ? t.include && !t.category_id : t.dupe || t.cardCharge)));
+  const visible = items.filter((t) => !t.saved && (filter === 'all' || (filter === 'waiting' ? t.include && !t.category_id : t.dupe || t.cardCharge || t.wallet)));
 
   const toggle = (key) => onChange(items.map((t) => (t.key === key ? { ...t, include: !t.include } : t)));
   const choose = (key, category_id, subcategory_id) => onChange(setItemCategory(items, key, category_id, subcategory_id));
@@ -26,6 +26,7 @@ export function Review({ items, categories, cards = [], cardId, onCard, onChange
         s.byRule ? s.byRule + ' מהן לפי הכללים שלכם' : null,
         s.waiting ? s.waiting + ' מחכות לכם' : null,
         s.likely ? s.likely + ' כבר במערכת ולא יישמרו' : null,
+        s.wallet ? s.wallet + ' כבר נכנסו מהטלפון' : null,
         s.maybe ? s.maybe + ' אולי כפולות' : null
       ].filter(Boolean).join(' · ')}</span>
       ${s.from && html`<span>${'מ-' + shortDate(s.from) + ' עד ' + shortDate(s.to) + ' · הוצאות ' + money(s.expense) + (s.income ? ' · זיכויים ' + money(s.income) : '')}</span>`}
@@ -48,7 +49,7 @@ export function Review({ items, categories, cards = [], cardId, onCard, onChange
     </div>`}
     <${Segmented} variant="tabs" label="סינון" value=${filter} onChange=${(f) => { setFilter(f); setOpen(null); }} options=${[
       { key: 'waiting', label: 'מחכות (' + s.waiting + ')' },
-      { key: 'dupes', label: 'כפולות (' + (s.likely + s.maybe + s.cardCharges) + ')' },
+      { key: 'dupes', label: 'כפולות (' + (s.likely + s.maybe + s.wallet + s.cardCharges) + ')' },
       { key: 'all', label: 'הכול (' + s.found + ')' }
     ]} />
     ${visible.length === 0 && html`<div class="empty">${filter === 'waiting' ? 'כל התנועות מסווגות.' : filter === 'dupes' ? 'לא נמצאו כפילויות.' : 'אין תנועות.'}</div>`}
@@ -57,7 +58,7 @@ export function Review({ items, categories, cards = [], cardId, onCard, onChange
         onToggle=${() => toggle(t.key)} onOpen=${() => setOpen(open === t.key ? null : t.key)} onChoose=${(c, sub) => choose(t.key, c, sub)} />`)}
     </div>`}
     <div class="import-actions">
-      <button type="button" class="btn" disabled=${!s.chosen || saving} onClick=${onSave}>${saving ? 'שומר…' : 'לשמור ' + s.chosen + ' תנועות'}</button>
+      <button type="button" class="btn" disabled=${!(s.chosen || s.wallet) || saving} onClick=${onSave}>${saving ? 'שומר…' : !s.chosen && s.wallet ? 'לסיים: הכול כבר נכנס מהטלפון' : 'לשמור ' + s.chosen + ' תנועות'}</button>
       <button type="button" class="btn btn-ghost" disabled=${saving} onClick=${onAnother}>קובץ אחר</button>
     </div>`;
 }
@@ -70,6 +71,7 @@ function Line({ t, byId, categories, open, onToggle, onOpen, onChoose }) {
   const subs = t.category_id ? categories.filter((c) => c.parent_id === t.category_id) : [];
   let note;
   if (t.cardCharge) note = html`<span class="warn">${t.include ? 'נספרת: ' : ''}חיוב של כרטיס אשראי מהבנק. הקניות עצמן נספרות מהפירוט של הכרטיס, אז היא לא מסומנת. אם לא תעלו את פירוט הכרטיס, סמנו אותה.</span>`;
+  else if (t.wallet) note = html`<span class="warn">${t.include ? 'נספרת פעמיים: ' : ''}כבר נכנסה מהטלפון: <bdi>${t.wallet.description}</bdi></span>`;
   else if (t.dupe === 'likely') note = html`<span class="warn">כבר קיימת: ${shortDate(t.dupeOf.date)} ${t.dupeOf.description}</span>`;
   else if (t.dupe === 'maybe') note = html`<span class="warn">אולי כפולה: ${shortDate(t.dupeOf.date)} ${t.dupeOf.description}</span>`;
   else if (!cat) note = html`<span class="warn">מחכה לקטגוריה</span>`;
