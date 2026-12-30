@@ -63,7 +63,7 @@ test('payments from the phone: a key shown once, the steps, and what arrived', a
     await page.click('text=תשלומים מהטלפון');
     await page.waitForSelector('.phone-capture .badge');
     assert.match(await page.locator('.phone-capture .badge').textContent(), /לא מחובר/);
-    assert.match(await page.locator('.phone-how').textContent(), /MacroDroid.*Google Wallet.*POST.*Authorization.*\[notification_title\].*\[notification\]/s);
+    assert.match(await page.locator('.phone-how').textContent(), /MacroDroid.*Google Wallet.*POST.*Authorization.*\{not_title\}.*\{notification\}/s);
 
     await page.click('button:has-text("ליצור קוד לטלפון")');
     await page.waitForSelector('.phone-key');
@@ -79,8 +79,9 @@ test('payments from the phone: a key shown once, the steps, and what arrived', a
     status = {
       key: { created_at: '2026-11-27T10:00:00Z', last_used_at: '2026-11-27T11:40:00Z' },
       recent: [
-        { id: 'n1', received_at: '2026-11-27T11:40:00Z', title: 'מאפיית הכיכר', body: '₪45.90 באמצעות Mastercard •••• 4821', parsed: { amount: 45.9, currency: 'ILS', merchant: 'מאפיית הכיכר', last4: '4821' }, status: 'logged' },
-        { id: 'n2', received_at: '2026-11-26T18:05:00Z', title: 'Book Shop', body: '$12.00 with Visa •••• 1234', parsed: { amount: 12, currency: 'USD', merchant: 'Book Shop', last4: '1234' }, status: 'logged' }
+        { id: 'n1', received_at: '2026-11-27T11:40:00Z', title: 'מאפיית הכיכר', body: '₪45.90 באמצעות Mastercard •••• 4821', parsed: { amount: 45.9, currency: 'ILS', merchant: 'מאפיית הכיכר', last4: '4821' }, status: 'created', transaction_id: 't1' },
+        { id: 'n3', received_at: '2026-11-27T09:10:00Z', title: 'CORNER DINER', body: '₪18.00 declined with Example Card ••4821', parsed: { amount: 18, currency: 'ILS', merchant: 'CORNER DINER', last4: '4821', why: 'declined' }, status: 'ignored', transaction_id: null },
+        { id: 'n2', received_at: '2026-11-26T18:05:00Z', title: 'Book Shop', body: '$12.00 with Visa •••• 1234', parsed: { amount: 12, currency: 'USD', merchant: 'Book Shop', last4: '1234' }, status: 'logged', transaction_id: null }
       ]
     };
     await page.click('.phone-capture .btn-text:has-text("חזרה")');
@@ -88,9 +89,23 @@ test('payments from the phone: a key shown once, the steps, and what arrived', a
     await page.waitForSelector('.phone-note');
     assert.equal(await page.locator('.phone-key').count(), 0);
     const notes = await page.locator('.phone-note').allTextContents();
-    assert.match(notes[0], /מאפיית הכיכר.*45\.90.*כרטיס 4821.*עוד בלי תנועה/s);
-    assert.match(notes[1], /Book Shop.*12 USD/s);
-    if (SHOT) await page.locator('.sheet').screenshot({ path: SHOT + '/phone-recent-' + scheme + '.png' });
+    assert.match(notes[0], /מאפיית הכיכר.*45\.90.*כרטיס 4821.*נוסף להוצאות/s);
+    assert.match(notes[1], /CORNER DINER.*התשלום נדחה, אז לא נוסף/s);
+    assert.match(notes[2], /Book Shop.*12 USD.*עוד לא נוסף להוצאות/s);
+    if (SHOT) await page.locator('[aria-label="מה הגיע לאחרונה"]').screenshot({ path: SHOT + '/phone-recent-' + scheme + '.png' });
+
+    // One that is not an expense yet: added with a tap; the added one has no button.
+    assert.equal(await page.locator('.phone-note button').count(), 2);
+    const asked = [];
+    await page.route('**/api/capture/add', (r) => {
+      asked.push(JSON.parse(r.request().postData()));
+      status.recent[2] = { ...status.recent[2], status: 'created', transaction_id: 't2' };
+      return r.fulfill(json({ id: 't2' }));
+    });
+    await page.locator('.phone-note', { hasText: 'Book Shop' }).locator('button').click();
+    await page.waitForSelector('.toast:has-text("נוסף להוצאות")');
+    assert.deepEqual(asked, [{ householdId: 'h1', id: 'n2' }]);
+    assert.equal(await page.locator('.phone-note button').count(), 1);
 
     // Stopping asks once more, then the phone can no longer send.
     await page.click('button:has-text("לבטל את הקוד")');

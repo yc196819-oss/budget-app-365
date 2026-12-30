@@ -17,7 +17,7 @@ const round = (n) => Math.round(n * 100) / 100;
 export function isCreditLine(t) {
   if (!t || t.type === 'income' || isCardCharge(t)) return false;
   if (t.card_id) return true;
-  return !t.account_id && t.payment_method === 'credit' && (t.source === 'pdf' || t.source === 'ai-file');
+  return !t.account_id && t.payment_method === 'credit' && (t.source === 'pdf' || t.source === 'ai-file' || t.source === 'wallet');
 }
 
 // The month before a household month ({ y, m, s }).
